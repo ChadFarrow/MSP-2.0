@@ -105,9 +105,9 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 **Hot spots: a fixed bug that came back.** A diff that touches one keeps its pin, or adds one where there is none.
 - An import → re-save deletes what the parser does not model: 2092f1b, #103, #155, e7b20f6, f75af77, 6650b3d. Pins: `src/utils/feedCorpus.roundTrip.test.ts` and its snapshot, `xmlParser.test.ts`, `xmlGenerator.test.ts`.
 - A feed URL built from the page's host instead of the canonical domain: b3a9786, f239f6f, #81 (3324050), #164 (1e7a277). Pin: `hostedFeed.test.ts` tests `buildHostedUrl()` only; no test pins a call site.
-- A save path that does not refresh `lastBuildDate`: 274322b, 22730fc, b47e691, 244d264 ("remaining paths"). No pin: each path sets it by hand.
+- A save path that does not refresh `lastBuildDate`: 22730fc, b47e691, 244d264 ("remaining paths"). No pin: each path sets it by hand.
 - A podping without the feed's `medium`: 67e52f4, then ac31cbe a day later (the toolbar Podping button). Pins: `api/pubnotify.test.ts` (`medium=music`); the client trigger paths have none.
-- A hosted save that overwrites another feed or inherits its URL: 65602b3, 63584a4, a357e00, b50a89b, baa38b2. Pins: `api/hosted/index-create-guard.test.ts`, `api/hosted/feedId-takeover.test.ts`.
+- A save that overwrites another hosted feed: 65602b3 (a create over an existing feed), 63584a4 (stale pending credentials after New). Pins: `api/hosted/index-create-guard.test.ts` (the 409), `api/hosted/feedId-takeover.test.ts`; the client side has none.
 - An `InfoIcon` tooltip off screen on a phone: 3b35e76, 912a22c, a4c85b9, 197b792, c68292c. No pin: check it in the phone screenshot.
 
 **UI job screenshots** (`UI: yes`): start `./node_modules/.bin/vite --host 127.0.0.1 --port <5100–5199> --strictPort` (sandbox: 4000–4099), then `node tools/review-screens.mjs --url http://127.0.0.1:<port> --out <job>/round-<N>/screens 'name|/path|what changed' [--setup <file.js>] [--target <css>] [--light]`. It saves `<name>-phone.png` (390×844, CDP `mobile: true`), `<name>-desktop.png` and `notes.md`, fails every non-GET request to `/api` (the dev server proxies it to production), and quits and deletes its muted Chrome. Stop the server after. → `docs/claude/browser-testing.md` ("Review gate screenshots").

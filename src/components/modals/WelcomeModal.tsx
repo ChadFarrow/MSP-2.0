@@ -58,8 +58,8 @@ export function WelcomeModal() {
           When you are done, download the feed and host it yourself.
         </p>
         <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-          New here? Watch the MSP 2.0 tutorial video by Øys. It opens on Patreon in a
-          new tab, and it stays in the ☰ menu for later.
+          New here? Watch the MSP 2.0 tutorial video by Oystein. It opens on Patreon in
+          a new tab, and it stays in the ☰ menu for later.
         </p>
       </div>
     </ModalWrapper>

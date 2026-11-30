@@ -40,7 +40,9 @@ export function WelcomeModal() {
             ▶ Watch the tutorial
           </a>
           <div style={{ flex: 1 }} />
-          <button className="btn btn-secondary" onClick={close}>
+          {/* It opens by itself on load: put keyboard and screen-reader focus in
+              the dialog, on the button that dismisses it, not on the page behind. */}
+          <button className="btn btn-secondary" onClick={close} autoFocus>
             Get started
           </button>
         </div>

@@ -37,7 +37,7 @@ What it does not remove: the URL that Podcast Index and listeners' apps keep nam
 - `musicsideproject.com` subdomains serving anybody's web pages or scripts (phishing, malware, blocklisting of the MSP domain).
 - A feed URL that breaks when the gateway image, the host or the domain setup changes. URLs go to Podcast Index and into listeners' apps and must last for years (compare `msp.podtards.com`, still alive only for its old feeds).
 - Podcast Index or a podping fetching an old copy right after a publish.
-- Anything on a home server, or a paid service or DNS change made without Chad's yes.
+- Running the gateway inside a home network, or a paid service or DNS change made without Chad's yes.
 
 ## Current state
 
@@ -57,7 +57,7 @@ What it does not remove: the URL that Podcast Index and listeners' apps keep nam
 | B | Same, no filter (open gateway) | Anybody's website on an MSP subdomain; upstream has no pubkey allowlist and no rate limit | Rejected for now; A can become B later by removing the filter |
 | C | MSP's own feed resolver in `api/` on Vercel, routed by Host | No new server or repo, MSP's tests and fetch guards; but feeds depend on MSP's Vercel project again, the resolver is ours to maintain, and a Vercel wildcard needs `_acme-challenge` delegated to Vercel's nameservers | Rejected |
 | — | Public gateway only (keep `nsite.lol`) | Nothing to run, but every MSP feed depends on a host Chad does not control | Rejected by Chad |
-| — | A home server | Ports 80/443 are already in use there, and the gateway fetches URLs named in other people's events: inside a private network those reach other devices (upstream: the default Docker command gives "no private-network SSRF protection") | Rejected |
+| — | A home server | The gateway fetches URLs named in other people's events: inside a home network those reach other devices (upstream: the default Docker command gives "no private-network SSRF protection") | Rejected |
 | — | VPS with the upstream Compose stack | OS upkeep; a wildcard certificate needs a custom Caddy build with a DNS module, and Squarespace has no DNS API, so it also needs an ACME delegation | Rejected |
 
 ## Design
@@ -79,22 +79,22 @@ Railway (TLS, wildcard cert)  ──►  container, Railway project "msp-nsite-g
                                      volume /data: KV cache, verified blobs, stats
 ```
 
-### New repo (needs Chad's yes)
+### The gateway repo
 
-The gateway config cannot live in MSP-2.0: that repo syncs to the Desktop fork and its `checks.sh`, lint and CI are for the web app. Proposed: `ChadFarrow/msp-nsite-gateway`, **public** (my call: it holds no secrets — the gateway needs none — and upstream is MIT). Contents:
+The gateway config cannot live in MSP-2.0: that repo syncs to the Desktop fork and its `checks.sh`, lint and CI are for the web app. It is `ChadFarrow/msp-nsite-gateway`, **public** (my call: it holds no secrets — the gateway needs none — and upstream is MIT). Contents:
 
 - `Dockerfile`: `FROM ghcr.io/hzrd149/nsite-gateway@sha256:<digest>` (pinned by digest, never `:master`), plus the static `caddy` binary copied from a pinned `caddy` image.
 - `entrypoint.sh`: starts the gateway with `NSITE_HOST=127.0.0.1 NSITE_PORT=3000` and Caddy on `$PORT`; `wait -n` so either exit restarts the container (same as msp-podping-service).
 - `Caddyfile`: the filter below.
 - `README.md`: what it is, the env values, the update step, the DNS records, how to test.
-- `.github/dependabot.yml` for Docker digests (my call; the builder checks it can follow a ghcr `:master` digest — if not, the README's update step is the process).
-- CI: build the image and run the smoke checks below. Whether the repo gets a `checks.sh` (and so the review gate) is the builder's call.
+- `.github/dependabot.yml` for Docker digests (my call; if Dependabot cannot follow a ghcr `:master` digest, the README's update step is the process).
+- CI: build the image and run `tools/smoke.sh`. The repo has no `checks.sh`, so no review gate, for now.
 
 The daily Gitea job mirrors the new repo with no extra step.
 
 ### The filter (Caddy)
 
-Draft, for the builder to finish and test:
+The design draft (the tested file is named below the block):
 
 ```
 {
@@ -131,7 +131,7 @@ Draft, for the builder to finish and test:
 }
 ```
 
-The tested version, with plain-text error bodies (and CORS on them) added, is the `Caddyfile` in `ChadFarrow/msp-nsite-gateway`.
+The tested version, with plain-text error bodies (and CORS on them) added, is the `Caddyfile` in `ChadFarrow/msp-nsite-gateway`. Caddy's `path` matcher is case-sensitive, so `/FEED.XML` gets the 404; MSP always writes `/feed.xml`.
 
 - Only `GET`/`HEAD`, only hosts under the wildcard, only paths ending `.xml`. Everything else is a plain-text 404, so the gateway's own HTML pages (home, `/sites`, `/search`, `/status/…`) are never public.
 - The forced type and CSP keep an XML file script-free in a browser: no script, no stylesheet, no subresource. Podcast apps and Podcast Index are not browsers and ignore these headers, and `Content-Disposition` too.
@@ -162,10 +162,10 @@ Values are my calls unless marked; the builder measures and adjusts them in the 
 
 ### Railway
 
-- A **separate Railway project** `msp-nsite-gateway` with this one service and one volume at `/data`. Its private network then holds nothing else, so an event that names an internal address reaches nothing of Chad's. (Upstream's IPv4-only network-deny profile cannot run on Railway: it refuses to bind `0.0.0.0`.)
+- A **separate Railway project** `msp-nsite-gateway` with this one service and one volume at `/data`. Its private network then holds nothing else, so an event that names an internal address reaches no other service. (Upstream's IPv4-only network-deny profile cannot run on Railway: it refuses to bind `0.0.0.0`.)
 - Custom domain `*.nsite.musicsideproject.com`. Per Railway's docs (read 2026-11-30): a wildcard needs a wildcard CNAME, an `_acme-challenge` CNAME and a TXT ownership record, all values shown in the dashboard; certificates are Let's Encrypt, renewed automatically; Hobby allows 2 custom domains per service; subdomains and wildcards may not overlap. The bare `nsite.musicsideproject.com` is not added (my call; nothing public lives there).
-- **No hard usage limit** — my reading of Chad's answer (2026-11-30: "I don't think there's a hard limit on railway. I've just been trying to keep it down."), which states a belief rather than a choice. All of Chad's Railway projects share one workspace, and Railway's docs describe the hard limit as workspace-wide: reaching it would stop every one of them. So none is set for the gateway. If Railway offers a usage email alert, the builder tells Chad where it is and Chad picks the amount.
-- **Keep the cost down.** Chad reviews each Railway bill for savings. The gateway joins that bill and that review, so its README names its expected monthly cost. The feed-only filter and the 4 MiB cap keep a flood small. The builder sizes the service from sandbox measurements: a container memory limit just above measured peak, full `NOSTR_RELAYS` hydration only if its memory cost is small (otherwise a short `RELAY_SYNC_LOOKBACK` — see Risks), and a small volume. Railway's app sleeping is not an option: per railway.com/pricing (2026-11-30) only the Free plan sleeps; paid plans run always-on (and a live relay subscription would keep it awake anyway).
+- **No hard usage limit** (Chad, 2026-11-30). Railway's docs describe the hard limit as workspace-wide: in a workspace shared with other services, reaching it would stop every one of them. So none is set for the gateway. If Railway offers a usage email alert, the builder tells Chad where it is and Chad picks the amount.
+- **Keep the cost down.** The README names the expected monthly cost. The feed-only filter and the 4 MiB cap keep a flood small. The service is sized from sandbox measurements: a container memory limit just above measured peak, full `NOSTR_RELAYS` hydration only if its memory cost is small (otherwise a short `RELAY_SYNC_LOOKBACK` — see Risks), and a small volume. Railway's app sleeping is not an option: per railway.com/pricing (2026-11-30) only the Free plan sleeps; paid plans run always-on (and a live relay subscription would keep it awake anyway).
 - Cost: measured memory and CPU in the sandbox, then priced from Railway's current price page, go to Chad before the service is created.
 
 ### MSP changes (dev-only)
@@ -231,21 +231,28 @@ Strange Love can be the first real band, but only with the band's own Nostr logi
 
 - **Squarespace wildcard CNAME** support is untested. It decides step 4.
 - **Upstream changes fast** (commit on the day of this plan). The digest pin keeps upgrades deliberate; read the changelog before each bump, and check that env names (including the `RLEAY_` spelling) still hold.
-- **No rate limit and no hard spending cap.** Caddy's stock build has no rate limit, and a Railway hard limit would stop all of Chad's services (see Railway). The feed-only filter and the 4 MiB cap bound the damage; a rate-limit module (custom Caddy build) is the later option if a flood ever shows in the bill.
+- **No rate limit and no hard spending cap.** Caddy's stock build has no rate limit, and a Railway hard limit is workspace-wide (see Railway). The feed-only filter and the 4 MiB cap bound the damage; a rate-limit module (custom Caddy build) is the later option if a flood ever shows in the usage.
 - **Hydration off means the manifest must be findable on demand.** Without `NOSTR_RELAYS`, the gateway looks only in the author's kind 10002 relays. MSP publishes to `NSITE_RELAYS`, which may not be in a musician's 10002 list. If the builder turns hydration off for cost, `NOSTR_RELAYS` can still be set with a short `RELAY_SYNC_LOOKBACK` (on-demand lookups ignore the lookback), so the lists still meet.
-- **SSRF residue on Railway.** The gateway fetches any server an event names. A separate project leaves nothing of Chad's on its private network; what else a Railway container can reach (for example link-local addresses) is unknown — the builder probes it from a shell in the container (see Tests).
-- **Hydration memory** is measured (see "Spike results"); with the one-day lookback it grows slowly between redeploys — watch it on the Railway bill review.
+- **SSRF residue on Railway.** The gateway fetches any server an event names. A separate project leaves no other service on its private network; what else a Railway container can reach (for example link-local addresses) is unknown — the builder probes it from a shell in the container (see Tests).
+- **Hydration memory** is measured (see "Spike results"); with the one-day lookback it grows slowly between redeploys — watch it in Railway's usage view.
 - **The relay lists** in `nsite.ts` and the gateway's `NOSTR_RELAYS` can drift apart. The README and `hosting-and-indexing.md` both say to change them together.
 - **`.xml` Content-Type** from upstream is unknown; the Caddy header makes it moot.
 - **Permanence.** Once a URL is in Podcast Index, the domain, the Railway domain setup and the label format must not change. Moving hosts later means pointing the same DNS name at the new host.
 
 ## Left to the builder
 
-- The final Caddyfile and entrypoint, and whether `/health` can stay private.
-- Dependabot vs a documented manual digest bump.
-- `RELAY_SYNC_LOOKBACK` and memory limits, from measurement.
-- Which local relay and Blossom server to use for the republish test.
-- Whether the new repo gets a `checks.sh`.
+Settled in `ChadFarrow/msp-nsite-gateway` (2026-11-30):
+
+- The Caddyfile and entrypoint. `/health` stays public: it is the gateway's own JSON (version, uptime, site and author counts), and Railway's health check needs it.
+- Dependabot is on for the Docker digests and the Actions.
+- `RELAY_SYNC_LOOKBACK=86400` and a 512 MB memory limit, from measurement.
+- The republish test: `scsibug/nostr-rs-relay` and a static file server, on a local Docker network (the repo README).
+- No `checks.sh` for now; CI runs `tools/smoke.sh`.
+
+Still open:
+
+- Whether Dependabot can follow the ghcr `:master` digest (shows at its first monthly run).
+- The Railway network probe after the first deploy (see Risks).
 - Exact settle-step timing and copy in `SaveModal.tsx`.
 
 ## Sources

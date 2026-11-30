@@ -55,9 +55,8 @@ export function WelcomeModal() {
           Podcasting 2.0 apps play.
         </p>
         <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-          When you are done, download the feed and host it yourself, or let MSP host
-          it and send it to the Podcast Index. Lightning payments and Nostr are
-          optional.
+          When you are done, download the feed and host it yourself. Lightning
+          payments and Nostr are optional.
         </p>
         <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
           New here? Watch the MSP 2.0 tutorial video by Øys. It opens on Patreon in a

@@ -36,8 +36,9 @@ export type FeedAction =
   // New GUIDs the user asked for: the feed's, some tracks' (by track id), or both.
   // Nothing else changes a track's GUID (see TrackGuidField).
   | { type: 'RENEW_GUIDS'; payload: { podcastGuid?: string; trackGuids?: Record<string, string> } }
-  // The feed on screen was just opened, so it owns its track GUIDs (see knownFeeds.ts).
-  | { type: 'REMEMBER_OPENED_FEED' }
+  // The feed on screen owns its track GUIDs: it was just opened, or the user said
+  // to keep them (see knownFeeds.ts).
+  | { type: 'CLAIM_TRACK_GUIDS' }
   // A Podcast Index lookup that lands late: by URL, never by position (see withPartyGuid).
   | { type: 'SET_PUBLISHER_GUID'; payload: { feedUrl: string; feedGuid: string } }
   // A size or height lookup that lands late: by id, never by index (see withMeasured).
@@ -380,7 +381,7 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
         : { ...next, knownFeeds: rememberReplacedFeed(state.knownFeeds, activeAlbum) };
     }
 
-    case 'REMEMBER_OPENED_FEED':
+    case 'CLAIM_TRACK_GUIDS':
       // A publisher feed has no tracks.
       if (state.feedType === 'publisher') return state;
       return { ...state, knownFeeds: rememberOpenedFeed(state.knownFeeds, activeAlbum) };

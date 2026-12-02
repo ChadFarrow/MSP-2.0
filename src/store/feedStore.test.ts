@@ -500,23 +500,35 @@ describe('feedReducer RENEW_GUIDS', () => {
   });
 
   it('an opened feed that keeps its own GUID never matches, whatever else was opened', () => {
-    let state = feedReducer(stateWith(), { type: 'REMEMBER_OPENED_FEED' });
+    let state = feedReducer(stateWith(), { type: 'CLAIM_TRACK_GUIDS' });
     // Another published feed with the same track GUIDs is opened next.
     state = feedReducer(state, { type: 'SET_ALBUM', payload: { ...state.album, podcastGuid: 'ep-feed', title: 'EP' } });
-    state = feedReducer(state, { type: 'REMEMBER_OPENED_FEED' });
+    state = feedReducer(state, { type: 'CLAIM_TRACK_GUIDS' });
     expect(matched(state)).toEqual([]);
     // And the first one again.
     state = feedReducer(state, { type: 'SET_ALBUM', payload: { ...state.album, podcastGuid: 'old-feed', title: 'Old single' } });
-    state = feedReducer(state, { type: 'REMEMBER_OPENED_FEED' });
+    state = feedReducer(state, { type: 'CLAIM_TRACK_GUIDS' });
     expect(matched(state)).toEqual([]);
   });
 
   it('matches when the GUID field of an opened feed is typed over, until the old GUID is back', () => {
-    let state = feedReducer(stateWith(), { type: 'REMEMBER_OPENED_FEED' });
+    let state = feedReducer(stateWith(), { type: 'CLAIM_TRACK_GUIDS' });
     state = feedReducer(state, { type: 'UPDATE_ALBUM', payload: { podcastGuid: 'typed-feed' } });
     expect(matched(state)).toEqual(['id-1', 'id-2']);
     state = feedReducer(state, { type: 'UPDATE_ALBUM', payload: { podcastGuid: 'OLD-FEED ' } });
     expect(matched(state)).toEqual([]);
+  });
+
+  it('keeping the GUIDs ends the match, for this feed only', () => {
+    let state = feedReducer(stateWith(), { type: 'RENEW_GUIDS', payload: { podcastGuid: 'new-feed' } });
+    expect(matched(state)).toHaveLength(2);
+    state = feedReducer(state, { type: 'CLAIM_TRACK_GUIDS' });
+    expect(matched(state)).toEqual([]);
+    expect(guids(state.album)).toEqual(['guid-1', 'guid-2']);
+    // The old feed is still quiet, and the next copy still warns.
+    expect(trackGuidMatches({ ...state.album, podcastGuid: 'old-feed' }, state.knownFeeds).size).toBe(0);
+    state = feedReducer(state, { type: 'RENEW_GUIDS', payload: { podcastGuid: 'third-feed' } });
+    expect(matched(state)).toHaveLength(2);
   });
 
   it('a blank start never matches when its GUID is replaced before a track has a file', () => {
@@ -527,11 +539,11 @@ describe('feedReducer RENEW_GUIDS', () => {
 
   it('remembers nothing for a publisher feed', () => {
     const before = stateWith({ feedType: 'publisher', publisherFeed: createEmptyPublisherFeed() });
-    expect(feedReducer(before, { type: 'REMEMBER_OPENED_FEED' })).toBe(before);
+    expect(feedReducer(before, { type: 'CLAIM_TRACK_GUIDS' })).toBe(before);
   });
 
   it('keeps the known feeds across New and a reset', () => {
-    let state = feedReducer(stateWith(), { type: 'REMEMBER_OPENED_FEED' });
+    let state = feedReducer(stateWith(), { type: 'CLAIM_TRACK_GUIDS' });
     const known = state.knownFeeds;
     expect(known).toHaveLength(1);
     state = feedReducer(state, { type: 'SET_ALBUM', payload: createEmptyAlbum() });

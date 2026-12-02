@@ -186,7 +186,7 @@ function AppContent() {
     // says. Dispatched after SET_*, so findings bind to the new feed's tracks.
     // A template gets new GUIDs, so it is not the feed that owns the source's.
     const openFeedCheck = () => {
-      if (!regenerateGuids) dispatch({ type: 'REMEMBER_OPENED_FEED' });
+      if (!regenerateGuids) dispatch({ type: 'CLAIM_TRACK_GUIDS' });
       dispatch({ type: 'OPEN_FEED_CHECK', payload: { sourceFindings: inspectFeedXml(xml) } });
     };
     try {
@@ -255,7 +255,7 @@ function AppContent() {
     dispatch({ type: 'SET_ALBUM', payload: album });
     // Nostr Music events carry no feed GUID: MSP makes one up on each load, and a
     // feed under a made-up GUID must not own the tracks.
-    if (hasFeedGuid) dispatch({ type: 'REMEMBER_OPENED_FEED' });
+    if (hasFeedGuid) dispatch({ type: 'CLAIM_TRACK_GUIDS' });
     // No source XML on the Nostr paths, so only the live checks and links.
     dispatch({ type: 'OPEN_FEED_CHECK' });
     backfillEnclosureSizes(album.tracks);

@@ -64,23 +64,30 @@ interface TrackGuidBannerProps {
   indexes: number[];
   isVideo: boolean;
   onNew: () => void;
+  /** The same album under a new feed GUID: these GUIDs are its own, so the warning goes. */
+  onKeep: () => void;
 }
 
 /** At the top of the track list: which tracks share a GUID with another feed. Shows when the rows are collapsed too. */
-export function TrackGuidBanner({ indexes, isVideo, onNew }: TrackGuidBannerProps) {
+export function TrackGuidBanner({ indexes, isVideo, onNew, onKeep }: TrackGuidBannerProps) {
   if (indexes.length === 0) return null;
   const one = indexes.length === 1;
   const word = isVideo ? 'Video' : 'Track';
   const feed = isVideo ? 'video feed' : 'album';
   return (
-    <div className="track-guid-warning track-guid-banner" role="status">
-      <span>
+    <div className="track-guid-warning track-guid-banner">
+      <span role="status">
         ⚠ {word}{one ? '' : 's'} {listNumbers(indexes)} {one ? 'has' : 'have'} the GUID of a {word.toLowerCase()} in another feed.{' '}
         New {feed}? Make {one ? 'a new GUID' : 'new GUIDs'}. Same {feed}? Keep {one ? 'it' : 'them'}.
       </span>
-      <button type="button" className="btn btn-secondary btn-small" onClick={onNew}>
-        {one ? 'Make a new GUID' : `Make ${indexes.length} new GUIDs`}
-      </button>
+      <div className="track-guid-banner-actions">
+        <button type="button" className="btn btn-secondary btn-small" onClick={onNew}>
+          {one ? 'Make a new GUID' : `Make ${indexes.length} new GUIDs`}
+        </button>
+        <button type="button" className="btn btn-secondary btn-small" onClick={onKeep}>
+          {one ? 'Keep it' : 'Keep them'}
+        </button>
+      </div>
     </div>
   );
 }

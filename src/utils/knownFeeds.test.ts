@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   describeGuidMatch,
+  GUID_LIMIT,
   KNOWN_FEEDS_LIMIT,
   KNOWN_TRACKS_LIMIT,
   rememberOpenedFeed,
@@ -139,6 +140,13 @@ describe('the size of the list', () => {
     const known = rememberOpenedFeed(rememberOpenedFeed([], feed('small', ['one'])), feed('huge', guids));
     expect(known.map(f => f.podcastGuid)).toEqual(['huge']);
     expect(known[0].tracks).toHaveLength(KNOWN_TRACKS_LIMIT);
+  });
+
+  it('leaves out a GUID too long to be real', () => {
+    const long = 'x'.repeat(GUID_LIMIT + 1);
+    expect(rememberOpenedFeed([], feed(long, ['one']))).toEqual([]);
+    expect(rememberReplacedFeed([], feed(long, ['one']))).toEqual([]);
+    expect(rememberOpenedFeed([], feed('a', [long, 'one']))[0].tracks.map(t => t.guid)).toEqual(['one']);
   });
 
   it('cuts long titles', () => {

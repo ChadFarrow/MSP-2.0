@@ -50,6 +50,12 @@
   font-size: 0.875rem;
 }
 
+.track-guid-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .track-guid-banner > span {
   flex: 1 1 15rem;
   min-width: 0;

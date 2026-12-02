@@ -35,17 +35,20 @@ export interface GuidMatch {
 export const KNOWN_FEEDS_LIMIT = 50;
 export const KNOWN_TRACKS_LIMIT = 2000;
 const TITLE_LIMIT = 80;
+// A real GUID is a UUID or a URL. A longer one is left out, so no feed can fill the storage.
+export const GUID_LIMIT = 500;
 
 type FeedIdentity = Pick<Album, 'podcastGuid' | 'title' | 'tracks'>;
 
 // Feed GUIDs are UUIDs, so case means nothing. A track GUID is any string, so it does.
 const feedKey = (podcastGuid: string | undefined): string => (podcastGuid ?? '').trim().toLowerCase();
 const trackKey = (guid: string | undefined): string => (guid ?? '').trim();
+const isStorable = (guid: string): boolean => guid.length > 0 && guid.length <= GUID_LIMIT;
 const shortTitle = (title: string | undefined): string => (title ?? '').trim().slice(0, TITLE_LIMIT);
 
 function ownedTracks(tracks: Track[]): KnownTrack[] {
   return tracks
-    .filter(track => trackKey(track.guid))
+    .filter(track => isStorable(trackKey(track.guid)))
     .map(track => ({ guid: trackKey(track.guid), title: shortTitle(track.title) }));
 }
 
@@ -64,12 +67,12 @@ function withFeed(known: KnownFeed[], feed: KnownFeed): KnownFeed[] {
 }
 
 /**
- * A feed was opened: it owns every track GUID in it. A feed with no feed GUID is
+ * A feed was opened, or the user said to keep its GUIDs: it owns every track GUID in it. A feed with no feed GUID is
  * not kept, because nothing could tell it apart from the feed on screen.
  */
 export function rememberOpenedFeed(known: KnownFeed[], feed: FeedIdentity): KnownFeed[] {
   const tracks = ownedTracks(feed.tracks);
-  if (!feedKey(feed.podcastGuid) || tracks.length === 0) return known;
+  if (!isStorable(feedKey(feed.podcastGuid)) || tracks.length === 0) return known;
   return withFeed(known, { podcastGuid: feed.podcastGuid.trim(), title: shortTitle(feed.title), tracks });
 }
 
@@ -80,7 +83,7 @@ export function rememberOpenedFeed(known: KnownFeed[], feed: FeedIdentity): Know
  */
 export function rememberReplacedFeed(known: KnownFeed[], feed: FeedIdentity): KnownFeed[] {
   const key = feedKey(feed.podcastGuid);
-  if (!key) return known;
+  if (!isStorable(key)) return known;
   const matches = trackGuidMatches(feed, known);
   const tracks = ownedTracks(feed.tracks.filter(track => !matches.has(track.id) && track.enclosureUrl?.trim()));
   // The names it was opened with win: the user may have typed the new album's

@@ -52,11 +52,11 @@ export function NewFeedGuidModal({ isOpen, isVideo, hasGuid, trackCount, onRenew
         {trackCount > 0 && (
           <>
             <p>
-              <strong>New {feed}?</strong> Replace the {item} {one ? 'GUID' : 'GUIDs'} too. If you
+              <strong>New {feed}?</strong> {hasGuid ? 'Replace' : 'Change'} the {item} {one ? 'GUID' : 'GUIDs'} too. If you
               keep {one ? 'it' : 'them'}, apps can mix up the new {one ? `${item} with the old one` : `${item}s with the old ones`}.
             </p>
             <p>
-              <strong>Same {feed}?</strong> Replace the feed GUID only. If you change
+              <strong>Same {feed}?</strong> {hasGuid ? 'Replace' : 'Make'} the feed GUID only. If you change
               the {item} {one ? 'GUID' : 'GUIDs'}, apps show {one ? `a published ${item} as a new episode` : `published ${item}s as new episodes`}.
             </p>
           </>

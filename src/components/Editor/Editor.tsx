@@ -866,6 +866,7 @@ export function Editor() {
               indexes={guidMatchIndexes}
               isVideo={isVideo}
               onNew={() => setNewGuidTrackIds([...guidMatches.keys()])}
+              onKeep={() => dispatch({ type: 'CLAIM_TRACK_GUIDS' })}
             />
             {album.tracks.length > 0 && (
               <div style={{ marginBottom: '12px', textAlign: 'right' }}>
@@ -1721,7 +1722,9 @@ export function Editor() {
       <ConfirmModal
         isOpen={newGuidTracks.length > 0}
         title={newGuidTracks.length === 1 ? 'New GUID' : 'New GUIDs'}
-        message={`Make ${newGuidTracks.length === 1 ? 'a new GUID' : 'new GUIDs'} for ${newGuidName}? ${newGuidTracks.length === 1 ? 'If it is already published, apps will show it as a new episode' : 'If they are already published, apps will show them as new episodes'}.`}
+        message={newGuidTracks.length === 1
+          ? `Make a new GUID for ${newGuidName}? If it is already published, apps will show it as a new episode.${nostrState.isLoggedIn ? ' If it is on Nostr Music, unpublish it first: MSP finds it there by its GUID.' : ''}`
+          : `Make new GUIDs for ${newGuidName}? If they are already published, apps will show them as new episodes.${nostrState.isLoggedIn ? ' If they are on Nostr Music, unpublish them first: MSP finds them there by GUID.' : ''}`}
         confirmText={newGuidTracks.length === 1 ? 'New GUID' : 'New GUIDs'}
         onConfirm={() => {
           dispatch({ type: 'RENEW_GUIDS', payload: { trackGuids: freshTrackGuids(newGuidTracks) } });

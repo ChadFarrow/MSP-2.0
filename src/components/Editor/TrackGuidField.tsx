@@ -71,11 +71,12 @@ export function TrackGuidBanner({ indexes, isVideo, onNew }: TrackGuidBannerProp
   if (indexes.length === 0) return null;
   const one = indexes.length === 1;
   const word = isVideo ? 'Video' : 'Track';
+  const feed = isVideo ? 'video feed' : 'album';
   return (
     <div className="track-guid-warning track-guid-banner" role="status">
       <span>
         ⚠ {word}{one ? '' : 's'} {listNumbers(indexes)} {one ? 'has' : 'have'} the GUID of a {word.toLowerCase()} in another feed.{' '}
-        For a new {isVideo ? 'video feed' : 'album'}, make {one ? 'a new GUID' : 'new GUIDs'}.
+        New {feed}? Make {one ? 'a new GUID' : 'new GUIDs'}. Same {feed}? Keep {one ? 'it' : 'them'}.
       </span>
       <button type="button" className="btn btn-secondary btn-small" onClick={onNew}>
         {one ? 'Make a new GUID' : `Make ${indexes.length} new GUIDs`}

@@ -302,7 +302,7 @@ export function Editor() {
     <>
       <div className="main-content">
         <div className="editor-panel">
-          <FeedCheckPanel />
+          <FeedCheckPanel knownFeeds={state.knownFeeds} />
           {/* Album/Video Info Section */}
           <Section title={isVideo ? "Video Info" : "Album Info"} icon={isVideo ? "🎬" : "💿"}>
             <div className="form-grid">
@@ -1722,8 +1722,7 @@ export function Editor() {
         isOpen={newGuidTracks.length > 0}
         title={newGuidTracks.length === 1 ? 'New GUID' : 'New GUIDs'}
         message={`Make ${newGuidTracks.length === 1 ? 'a new GUID' : 'new GUIDs'} for ${newGuidName}? ${newGuidTracks.length === 1 ? 'If it is already published, apps will show it as a new episode' : 'If they are already published, apps will show them as new episodes'}.`}
-        confirmText={newGuidTracks.length === 1 ? 'Make a new GUID' : 'Make new GUIDs'}
-        variant="warning"
+        confirmText={newGuidTracks.length === 1 ? 'New GUID' : 'New GUIDs'}
         onConfirm={() => {
           dispatch({ type: 'RENEW_GUIDS', payload: { trackGuids: freshTrackGuids(newGuidTracks) } });
           setNewGuidTrackIds([]);

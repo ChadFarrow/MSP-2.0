@@ -292,7 +292,7 @@ export function getShouldFixIssues(feed: FeedSnapshot): FeedIssue[] {
 
     const match = otherFeedGuids.get(track.id);
     if (match) {
-      should('guid-other-feed', 'tracks', `Has the same GUID as ${describeGuidMatch(match, isVideo)}. Apps can take the two for one episode. Is it a new ${itemWord}? Press "New" beside its GUID. Is it the same ${itemWord}? Keep the GUID.`, track.id);
+      should('guid-other-feed', 'tracks', `Has the same GUID as ${describeGuidMatch(match, isVideo)}. Apps can mix up the two. Is this a new ${itemWord}? Press "New" beside its GUID. Is it the same ${itemWord}? Keep this GUID.`, track.id);
     }
 
     issues.push(...urlIssues(track.enclosureUrl, urlLabel, 'tracks', track.id));

@@ -51,8 +51,8 @@ export function TrackGuidField({ track, label, isVideo, match, onNew }: TrackGui
       </p>
       {match && (
         <p className="track-guid-warning" id={`${id}-warning`}>
-          ⚠ Same GUID as {describeGuidMatch(match, isVideo)}. Apps can take the two for one episode.{' '}
-          Is it a new {word}? Press New. Is it the same {word}? Keep the GUID.
+          ⚠ Same GUID as {describeGuidMatch(match, isVideo)}. Apps can mix up the two.{' '}
+          Is this a new {word}? Press New. Is it the same {word}? Keep this GUID.
         </p>
       )}
     </div>

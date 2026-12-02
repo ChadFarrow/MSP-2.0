@@ -83,10 +83,16 @@ export function rememberReplacedFeed(known: KnownFeed[], feed: FeedIdentity): Kn
   if (!key) return known;
   const matches = trackGuidMatches(feed, known);
   const tracks = ownedTracks(feed.tracks.filter(track => !matches.has(track.id) && track.enclosureUrl?.trim()));
-  const before = known.find(other => feedKey(other.podcastGuid) === key)?.tracks ?? [];
-  const merged = new Map([...before, ...tracks].map(track => [track.guid, track]));
+  // The names it was opened with win: the user may have typed the new album's
+  // names over them before replacing the GUID, and the warning names the old one.
+  const before = known.find(other => feedKey(other.podcastGuid) === key);
+  const merged = new Map([...tracks, ...(before?.tracks ?? [])].map(track => [track.guid, track]));
   if (merged.size === 0) return known;
-  return withFeed(known, { podcastGuid: feed.podcastGuid.trim(), title: shortTitle(feed.title), tracks: [...merged.values()] });
+  return withFeed(known, {
+    podcastGuid: feed.podcastGuid.trim(),
+    title: before?.title || shortTitle(feed.title),
+    tracks: [...merged.values()]
+  });
 }
 
 /** The tracks, by id, whose GUID belongs to another known feed and not to this one. */

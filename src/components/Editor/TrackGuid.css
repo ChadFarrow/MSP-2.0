@@ -7,9 +7,12 @@
   gap: 8px;
 }
 
-/* An ID to read and copy, not to type in. */
+/* An ID to read and copy, not to type in. The width is what keeps its default
+   size out of the grid's minimum: with min-width alone it made every field of
+   the track wider than its card on a 320px phone. */
 .track-guid-row .form-input {
   flex: 1;
+  width: 100%;
   min-width: 0;
   color: var(--text-secondary);
   text-overflow: ellipsis;
@@ -52,6 +55,13 @@
   min-width: 0;
 }
 
+/* Wide enough for the three buttons on one row. */
+@media (min-width: 769px) {
+  .modal.new-feed-guid-modal {
+    max-width: 520px;
+  }
+}
+
 .new-feed-guid p {
   margin: 0 0 12px;
   color: var(--text-secondary);
@@ -73,7 +83,15 @@
   width: 100%;
 }
 
+.new-feed-guid-spacer {
+  flex: 1;
+}
+
 @media (max-width: 480px) {
+  .new-feed-guid-spacer {
+    display: none;
+  }
+
   .new-feed-guid-footer .btn {
     flex: 1 1 100%;
   }

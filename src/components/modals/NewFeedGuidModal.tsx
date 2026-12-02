@@ -25,7 +25,7 @@ export function NewFeedGuidModal({ isOpen, isVideo, hasGuid, trackCount, onRenew
       isOpen={isOpen}
       onClose={onCancel}
       title="New feed GUID"
-      className="confirm-modal"
+      className="confirm-modal new-feed-guid-modal"
       footer={
         <div className="new-feed-guid-footer">
           {trackCount > 0 && (
@@ -36,7 +36,7 @@ export function NewFeedGuidModal({ isOpen, isVideo, hasGuid, trackCount, onRenew
           <button type="button" className={`btn ${hasGuid && trackCount > 0 ? 'btn-secondary' : 'btn-primary'}`} onClick={() => onRenew(false)}>
             Feed GUID only
           </button>
-          <div style={{ flex: 1 }} />
+          <div className="new-feed-guid-spacer" />
           <button type="button" className="btn btn-secondary" onClick={onCancel}>
             Cancel
           </button>
@@ -46,18 +46,18 @@ export function NewFeedGuidModal({ isOpen, isVideo, hasGuid, trackCount, onRenew
       <div className="new-feed-guid">
         <p>
           {hasGuid
-            ? `With a new GUID, apps see a new feed. Do this only to make a new ${feed} from this one.`
+            ? `Apps will see a new feed. Do this only to make a new ${feed} from this one.`
             : 'This feed has no GUID yet.'}
         </p>
         {trackCount > 0 && (
           <>
             <p>
-              <strong>New {feed}?</strong> Replace the {item} {one ? 'GUID' : 'GUIDs'} too. If not, apps can
-              take {one ? `the ${item}` : `its ${trackCount} ${item}s`} for the old {one ? 'one' : 'ones'}.
+              <strong>New {feed}?</strong> Replace the {item} {one ? 'GUID' : 'GUIDs'} too. If you
+              keep {one ? 'it' : 'them'}, apps can mix up the new {one ? `${item} with the old one` : `${item}s with the old ones`}.
             </p>
             <p>
-              <strong>Same {feed}?</strong> Replace the feed GUID only. With {one ? 'a new GUID' : 'new GUIDs'}, apps
-              show published {item}s as new episodes.
+              <strong>Same {feed}?</strong> Replace the feed GUID only. If you change
+              the {item} {one ? 'GUID' : 'GUIDs'}, apps show {one ? `a published ${item} as a new episode` : `published ${item}s as new episodes`}.
             </p>
           </>
         )}

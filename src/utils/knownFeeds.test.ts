@@ -112,6 +112,14 @@ describe('rememberReplacedFeed', () => {
     expect(matchedGuids(feed('b', ['one', 'two']), known)).toEqual(['one', 'two']);
   });
 
+  it('keeps the names the feed was opened with, not the ones typed over them', () => {
+    const known = rememberOpenedFeed([], feed('a', ['one'], 'Old single'));
+    const renamed: Album = { ...feed('a', [], 'New EP'), tracks: [track('one', { title: 'New song' })] };
+    const album = { ...renamed, podcastGuid: 'b' };
+    expect(trackGuidMatches(album, rememberReplacedFeed(known, renamed)).get(album.tracks[0].id))
+      .toEqual({ feedTitle: 'Old single', trackTitle: 'Song one' });
+  });
+
   it('leaves out a track with no file', () => {
     const album = { ...feed('a', []), tracks: [track('one', { enclosureUrl: '' })] };
     expect(rememberReplacedFeed([], album)).toEqual([]);

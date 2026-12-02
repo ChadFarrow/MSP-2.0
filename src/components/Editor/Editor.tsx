@@ -1721,7 +1721,7 @@ export function Editor() {
       <ConfirmModal
         isOpen={newGuidTracks.length > 0}
         title={newGuidTracks.length === 1 ? 'New GUID' : 'New GUIDs'}
-        message={`Make ${newGuidTracks.length === 1 ? 'a new GUID' : 'new GUIDs'} for ${newGuidName}? If already published, apps will show ${newGuidTracks.length === 1 ? 'it as a new episode' : 'them as new episodes'}.`}
+        message={`Make ${newGuidTracks.length === 1 ? 'a new GUID' : 'new GUIDs'} for ${newGuidName}? ${newGuidTracks.length === 1 ? 'If it is already published, apps will show it as a new episode' : 'If they are already published, apps will show them as new episodes'}.`}
         confirmText={newGuidTracks.length === 1 ? 'Make a new GUID' : 'Make new GUIDs'}
         variant="warning"
         onConfirm={() => {

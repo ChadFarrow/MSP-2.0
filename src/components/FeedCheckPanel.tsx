@@ -21,8 +21,8 @@ export function FeedCheckPanel() {
 
   const album = state.feedType === 'video' && state.videoFeed ? state.videoFeed : state.album;
   const feed: FeedSnapshot = useMemo(
-    () => ({ feedType: state.feedType, album, publisherFeed: state.publisherFeed }),
-    [state.feedType, album, state.publisherFeed]
+    () => ({ feedType: state.feedType, album, publisherFeed: state.publisherFeed, knownFeeds: state.knownFeeds }),
+    [state.feedType, album, state.publisherFeed, state.knownFeeds]
   );
   const report = useMemo(
     () => (isOpen ? checkFeed(feed, check.sourceFindings, check.links) : null),

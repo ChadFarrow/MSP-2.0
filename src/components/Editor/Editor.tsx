@@ -11,6 +11,8 @@ import { getVideoMimeType } from '../../utils/videoUtils';
 import { isNaddrString, resolveNostrVideo } from '../../utils/nostrVideoConverter';
 import { getFeedUrlError, normalizeFeedUrl } from '../../utils/urlValidation';
 import { trackOrderIssue } from '../../utils/trackOrder';
+import { trackGuidMatches } from '../../utils/knownFeeds';
+import { freshTrackGuids } from '../../utils/regenerateGuids';
 import { verifyFeedUrl, isGuardRefusal, FORCED_SUBMIT_NOTE } from '../../utils/verifyFeedUrl';
 import { lookupPublisherFeed, PUBLISHER_NOT_FOUND } from '../../utils/publisherLookup';
 import { isUsableParty } from '../../utils/publisherParties';
@@ -31,6 +33,9 @@ import { RolePicker } from '../RolePicker';
 import { showsAlternateVersions } from '../../utils/alternateEnclosure';
 import { FeedCheckPanel } from '../FeedCheckPanel';
 import { PubDateInput } from '../PubDateInput';
+import { ConfirmModal } from '../modals/ConfirmModal';
+import { NewFeedGuidModal } from '../modals/NewFeedGuidModal';
+import { TrackGuidBanner, TrackGuidField } from './TrackGuidField';
 
 // Roles Reference Modal
 function RolesModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
@@ -136,6 +141,9 @@ export function Editor() {
   // Editor remounts on album change (via key prop), so this always starts fresh
   const [collapsedTracks, setCollapsedTracks] = useState<Record<string, boolean>>({});
   const [showRolesModal, setShowRolesModal] = useState(false);
+  const [showNewFeedGuid, setShowNewFeedGuid] = useState(false);
+  // The tracks, by id, that wait for a yes to a new GUID.
+  const [newGuidTrackIds, setNewGuidTrackIds] = useState<string[]>([]);
   const [publisherLookup, setPublisherLookup] = useState<{
     loading: boolean;
     error: string | null;
@@ -260,6 +268,17 @@ export function Editor() {
   // out of order; offer a one-click repair rather than rewriting an import behind their back.
   const orderIssue = useMemo(() => trackOrderIssue(album.tracks), [album.tracks]);
 
+  // Tracks that still have the GUID of a track in another feed. Always empty for a
+  // feed that was opened and kept its own GUID.
+  const guidMatches = useMemo(() => trackGuidMatches(album, state.knownFeeds), [album, state.knownFeeds]);
+  const guidMatchIndexes = album.tracks.flatMap((track, i) => (guidMatches.has(track.id) ? [i] : []));
+
+  // By id: the list can change while the question is open.
+  const newGuidTracks = album.tracks.filter(track => newGuidTrackIds.includes(track.id));
+  const newGuidName = newGuidTracks.length === 1
+    ? newGuidTracks[0].title ? `"${newGuidTracks[0].title}"` : `this ${isVideo ? 'video' : 'track'}`
+    : `${newGuidTracks.length} ${isVideo ? 'videos' : 'tracks'}`;
+
   const toggleTrackCollapse = (trackId: string) => {
     setCollapsedTracks(prev => ({
       ...prev,
@@ -382,11 +401,7 @@ export function Editor() {
                     type="button"
                     className="btn btn-secondary btn-small"
                     title="Generate new GUID"
-                    onClick={() => {
-                      if (confirm('Generate a new GUID? This will create a new feed identity. Only do this if you are using this feed as a template for a new album.')) {
-                        dispatch({ type: 'UPDATE_ALBUM', payload: { podcastGuid: crypto.randomUUID() } });
-                      }
-                    }}
+                    onClick={() => setShowNewFeedGuid(true)}
                   >
                     New
                   </button>
@@ -847,6 +862,11 @@ export function Editor() {
                 </button>
               </div>
             )}
+            <TrackGuidBanner
+              indexes={guidMatchIndexes}
+              isVideo={isVideo}
+              onNew={() => setNewGuidTrackIds([...guidMatches.keys()])}
+            />
             {album.tracks.length > 0 && (
               <div style={{ marginBottom: '12px', textAlign: 'right' }}>
                 <button
@@ -1104,6 +1124,13 @@ export function Editor() {
                         }}
                       />
                     </div>
+                    <TrackGuidField
+                      track={track}
+                      label={`${isVideo ? 'Video' : 'Track'} ${index + 1}`}
+                      isVideo={isVideo}
+                      match={guidMatches.get(track.id)}
+                      onNew={() => setNewGuidTrackIds([track.id])}
+                    />
                     <div className="form-group full-width">
                       <div className="track-preview-container" style={{ display: 'flex', gap: '16px', alignItems: 'flex-start' }}>
                         {/* Left column: Description */}
@@ -1674,6 +1701,35 @@ export function Editor() {
         </div>
       </div>
       <RolesModal isOpen={showRolesModal} onClose={() => setShowRolesModal(false)} />
+      <NewFeedGuidModal
+        isOpen={showNewFeedGuid}
+        isVideo={isVideo}
+        hasGuid={!!album.podcastGuid?.trim()}
+        trackCount={album.tracks.length}
+        onRenew={withTracks => {
+          setShowNewFeedGuid(false);
+          dispatch({
+            type: 'RENEW_GUIDS',
+            payload: {
+              podcastGuid: crypto.randomUUID(),
+              ...(withTracks ? { trackGuids: freshTrackGuids(album.tracks) } : {})
+            }
+          });
+        }}
+        onCancel={() => setShowNewFeedGuid(false)}
+      />
+      <ConfirmModal
+        isOpen={newGuidTracks.length > 0}
+        title={newGuidTracks.length === 1 ? 'New GUID' : 'New GUIDs'}
+        message={`Make ${newGuidTracks.length === 1 ? 'a new GUID' : 'new GUIDs'} for ${newGuidName}? If already published, apps will show ${newGuidTracks.length === 1 ? 'it as a new episode' : 'them as new episodes'}.`}
+        confirmText={newGuidTracks.length === 1 ? 'Make a new GUID' : 'Make new GUIDs'}
+        variant="warning"
+        onConfirm={() => {
+          dispatch({ type: 'RENEW_GUIDS', payload: { trackGuids: freshTrackGuids(newGuidTracks) } });
+          setNewGuidTrackIds([]);
+        }}
+        onCancel={() => setNewGuidTrackIds([])}
+      />
     </>
   );
 }

@@ -1723,9 +1723,9 @@ export function Editor() {
         isOpen={newGuidTracks.length > 0}
         title={newGuidTracks.length === 1 ? 'New GUID' : 'New GUIDs'}
         message={newGuidTracks.length === 1
-          ? `Make a new GUID for ${newGuidName}? If it is already published, apps will show it as a new episode.${nostrState.isLoggedIn ? ' If it is on Nostr Music, unpublish it first: MSP finds it there by its GUID.' : ''}`
-          : `Make new GUIDs for ${newGuidName}? If they are already published, apps will show them as new episodes.${nostrState.isLoggedIn ? ' If they are on Nostr Music, unpublish them first: MSP finds them there by GUID.' : ''}`}
-        confirmText={newGuidTracks.length === 1 ? 'New GUID' : 'New GUIDs'}
+          ? `Make a new GUID for ${newGuidName}? If it is already published, apps will show it as a new episode.${nostrState.isLoggedIn ? ' On Nostr Music, a copy with the old GUID stays.' : ''}`
+          : `Make new GUIDs for ${newGuidName}? If they are already published, apps will show them as new episodes.${nostrState.isLoggedIn ? ' On Nostr Music, copies with the old GUIDs stay.' : ''}`}
+        confirmText={newGuidTracks.length === 1 ? 'New\u00a0GUID' : 'New\u00a0GUIDs'}
         onConfirm={() => {
           dispatch({ type: 'RENEW_GUIDS', payload: { trackGuids: freshTrackGuids(newGuidTracks) } });
           setNewGuidTrackIds([]);

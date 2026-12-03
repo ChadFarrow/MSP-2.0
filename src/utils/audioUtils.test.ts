@@ -160,6 +160,18 @@ describe('measureMediaSize and resolveMediaSize', () => {
     expect(calls).toEqual([`HEAD ${FILE}`]);
   });
 
+  it.each([
+    'https://exa',
+    'https://user:secret@artist.example/a.mp3',
+    'ftp://artist.example/a.mp3',
+    'https://',
+    'not an address'
+  ])('never sends %s to the server', async url => {
+    const calls = serve(corsBlocked, json({ bytes: 41_667_743, type: 'audio/mpeg' }));
+    expect((await resolveMediaSize(url, 211)).guess).toBe(true);
+    expect(calls.filter(call => call.includes('/api/'))).toEqual([]);
+  });
+
   it('asks the server when the browser is blocked (Bandzoogle: no CORS on the first hop)', async () => {
     const calls = serve(corsBlocked, json({ bytes: 41_667_743, type: 'audio/x-flac' }));
     expect(await resolveMediaSize(FILE, 211)).toEqual({ bytes: 41_667_743, guess: false });

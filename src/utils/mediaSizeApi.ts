@@ -15,7 +15,7 @@ let pausedUntil = 0;
  * request per track.
  */
 export async function fetchMediaSize(url: string): Promise<number | null> {
-  if (!/^https?:\/\//i.test(url) || Date.now() < pausedUntil) return null;
+  if (!isWorthAsking(url) || Date.now() < pausedUntil) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
@@ -32,6 +32,19 @@ export async function fetchMediaSize(url: string): Promise<number | null> {
     return null; // offline, timed out, or a dev server with no such route
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/**
+ * Leaves out what the server refuses anyway: a name and password, which must not
+ * end up in its request log, and a host with no dot, such as a URL half typed.
+ */
+function isWorthAsking(url: string): boolean {
+  try {
+    const { protocol, hostname, username, password } = new URL(url);
+    return ['https:', 'http:'].includes(protocol) && hostname.includes('.') && !username && !password;
+  } catch {
+    return false;
   }
 }
 

@@ -67,11 +67,12 @@ function Offer({ offer, label, onUse }: { offer: LargerImage; label: string; onU
 
   return (
     <div ref={ref} className="larger-image">
-      {size && (
-        <div className="media-note">
-          <span role="status">
-            This picture is small ({offer.from} px). Apps want {ARTWORK_MIN_PX}–{ARTWORK_MAX_PX} px. Bandzoogle can send it at {size.width}×{size.height}.
-          </span>
+      <div className={size ? 'media-note' : undefined}>
+        {/* Always there, so a screen reader announces the text when it arrives. */}
+        <span role="status">
+          {size && `This picture is small (${offer.from} px). Apps want ${ARTWORK_MIN_PX}–${ARTWORK_MAX_PX} px. Bandzoogle can send it at ${size.width}×${size.height}.`}
+        </span>
+        {size && (
           <span className="media-note-actions">
             <button type="button" className="btn btn-secondary btn-small" aria-label={`Use the larger picture for ${label}`} onClick={() => onUse(offer.url)}>
               Use the larger picture
@@ -80,8 +81,8 @@ function Offer({ offer, label, onUse }: { offer: LargerImage; label: string; onU
               See it first
             </a>
           </span>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

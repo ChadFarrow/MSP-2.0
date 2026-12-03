@@ -57,7 +57,12 @@ describe('largerImage', () => {
     ['a resize that is not a number', plainUrl([['resize', '660']])],
     ['a resize of 0', plainUrl([['resize', 0]])],
     ['a crop that is not square', plainUrl([['resize', [600, 200]], ['crop']])],
-    ['a crop with one side', plainUrl([['resize', [600]], ['crop']])]
+    ['a crop with one side', plainUrl([['resize', [600]], ['crop']])],
+    // Plain ASCII in the address, but not once parsed: btoa() refuses it. A throw
+    // here blanks the editor, since this runs while it renders.
+    ['a character base64 cannot hold', `${BASE}b:${btoa('[["resize",200],["\\u2603"]]')}/meta.jpg`],
+    ['steps nested too deep to write back', `${BASE}b:${btoa(`[["resize",200],${'['.repeat(20000)}${']'.repeat(20000)}]`)}/meta.jpg`],
+    ['an address that is not a web address', plainUrl([['resize', 660]]).replace('https:', 'javascript:')]
   ])('offers nothing for %s', (_name, url) => {
     expect(largerImage(url)).toBeNull();
   });

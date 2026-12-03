@@ -27,22 +27,24 @@ export interface LargerImage {
  * was 13 MB at 3000 px and 3.8 MB at 1400 px (Sara Jade's feed, Dec 2026).
  */
 export function largerImage(rawUrl: string | undefined): LargerImage | null {
-  const url = rawUrl?.trim() ?? '';
+  // The address comes from someone's feed and this runs while the editor renders,
+  // where a throw blanks the whole page: whatever goes wrong, there is no offer.
   try {
-    if (new URL(url).hostname.toLowerCase() !== HOST) return null;
+    return findLargerImage(rawUrl?.trim() ?? '');
   } catch {
     return null;
   }
+}
+
+/** Throws on an address it can't read. */
+function findLargerImage(url: string): LargerImage | null {
+  const { protocol, hostname } = new URL(url);
+  if (!['https:', 'http:'].includes(protocol) || hostname.toLowerCase() !== HOST) return null;
   const match = SIZE_STEP_RE.exec(url);
   if (!match) return null;
   const [step, prefix, payload] = match;
 
-  let steps: unknown;
-  try {
-    steps = JSON.parse(atob(decodeURIComponent(payload)));
-  } catch {
-    return null;
-  }
+  const steps: unknown = JSON.parse(atob(decodeURIComponent(payload)));
   if (!Array.isArray(steps)) return null;
   const resizes = steps.filter(s => Array.isArray(s) && s[0] === 'resize');
   if (resizes.length !== 1 || resizes[0].length !== 2) return null;
@@ -56,6 +58,7 @@ export function largerImage(rawUrl: string | undefined): LargerImage | null {
 
   const to = /\.png$/i.test(url.split(/[?#]/)[0]) ? ARTWORK_MIN_PX : ARTWORK_MAX_PX;
   const larger = steps.map(s => (s === resizes[0] ? ['resize', pair ? [to, to] : to] : s));
+  // btoa() throws on a character above 255, which a JSON escape can produce.
   const encoded = btoa(JSON.stringify(larger));
   // Percent-encode it only if the address did.
   const written = `/${prefix}${payload.includes('%') ? encodeURIComponent(encoded) : encoded}`;

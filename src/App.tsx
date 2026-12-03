@@ -12,6 +12,8 @@ import { generateTestAlbum } from './utils/testData';
 import { regenerateAlbumGuids, withoutIdentityPassthrough } from './utils/regenerateGuids';
 import { listingFlags } from './utils/listing';
 import { resolveMediaSize, hhmmssToSeconds } from './utils/audioUtils';
+import { tracksToMeasure } from './utils/enclosureSize';
+import { LINK_CHECK_CONCURRENCY } from './utils/linkCheck';
 import { describeImportError, inspectFeedXml } from './utils/feedInspect';
 import { NostrLoginButton } from './components/NostrLoginButton';
 import { ImportModal } from './components/modals/ImportModal';
@@ -166,17 +168,21 @@ function AppContent() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Imported feeds routinely arrive with no usable enclosure length — the parser drops
-  // `0` and generator placeholders like MSP's old literal `33`. Measure the real sizes
-  // in the background so the feed is publishable without hand-typing byte counts.
-  // Dispatched by index like the Editor's own async duration/size handlers.
-  const backfillEnclosureSizes = (tracks: Track[]) => {
-    tracks.forEach((track, index) => {
-      if (track.enclosureLength || !track.enclosureUrl?.startsWith('http')) return;
-      void resolveMediaSize(track.enclosureUrl, hhmmssToSeconds(track.duration)).then(bytes => {
-        dispatch({ type: 'UPDATE_TRACK', payload: { index, track: { enclosureLength: String(bytes) } } });
-      });
-    });
+  // A feed just opened can lack a file size (the parser drops `0` and generator
+  // placeholders like MSP's old literal `33`) or carry one that MSP guessed when it
+  // was made. Measure those files in the background, a few at a time, so the feed is
+  // publishable without hand-typing byte counts and a wrong size gets corrected.
+  const measureOpenedSizes = (tracks: Track[]) => {
+    const queue = tracksToMeasure(tracks);
+    const worker = async () => {
+      for (let track = queue.shift(); track; track = queue.shift()) {
+        const { id: trackId, enclosureUrl: url } = track;
+        // A guess never replaces a size the feed states (withEnclosureMeasured).
+        const size = await resolveMediaSize(url, hhmmssToSeconds(track.duration));
+        dispatch({ type: 'SET_TRACK_MEASURED', payload: { trackId, url, size } });
+      }
+    };
+    for (let i = 0; i < LINK_CHECK_CONCURRENCY; i++) void worker();
   };
 
   // regenerateGuids: used by the template/"duplicate this feed" flow so a new feed
@@ -219,7 +225,7 @@ function AppContent() {
         const videoFeed = parseRssFeed(xml);
         dispatch({ type: 'SET_VIDEO_FEED', payload: regenerateGuids ? regenerateAlbumGuids(videoFeed) : videoFeed });
         openFeedCheck();
-        backfillEnclosureSizes(videoFeed.tracks);
+        measureOpenedSizes(videoFeed.tracks);
         return;
       }
 
@@ -240,7 +246,7 @@ function AppContent() {
 
       dispatch({ type: 'SET_ALBUM', payload: regenerateGuids ? regenerateAlbumGuids(album) : album });
       openFeedCheck();
-      backfillEnclosureSizes(album.tracks);
+      measureOpenedSizes(album.tracks);
     } catch (err) {
       // Thrown, not alert()ed: every caller (ImportModal's handlers, SaveModal's
       // Import & Restore) already catches and shows the message inline, and an
@@ -258,7 +264,7 @@ function AppContent() {
     if (hasFeedGuid) dispatch({ type: 'CLAIM_TRACK_GUIDS' });
     // No source XML on the Nostr paths, so only the live checks and links.
     dispatch({ type: 'OPEN_FEED_CHECK' });
-    backfillEnclosureSizes(album.tracks);
+    measureOpenedSizes(album.tracks);
   };
 
   const handleNew = (feedType: FeedType = 'album') => {
@@ -297,6 +303,7 @@ function AppContent() {
     pendingHostedStorage.clear();
     dispatch({ type: 'SET_ALBUM', payload: regenerateAlbumGuids(album) });
     dispatch({ type: 'OPEN_FEED_CHECK' });
+    measureOpenedSizes(album.tracks);
   };
 
   const handleSwitchFeedType = (feedType: FeedType) => {

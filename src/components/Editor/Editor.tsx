@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useFeed } from '../../store/feedStore';
 import { useNostr } from '../../store/nostrStore';
 import { useExperimental } from '../../store/experimentalStore';
-import { LANGUAGES, PERSON_GROUPS, PERSON_ROLES, personGroupSelect, personRoleSelect, createEmptyPersonRole, createEmptyTrack, isVideoMedium, isCommunitySupport, createSupportRecipients, hasUserRecipients, TRANSCRIPT_TYPES, DEFAULT_TRANSCRIPT_TYPE } from '../../types/feed';
+import { LANGUAGES, PERSON_GROUPS, PERSON_ROLES, personGroupSelect, personRoleSelect, firstPersonRole, createEmptyPersonRole, createEmptyTrack, isVideoMedium, isCommunitySupport, createSupportRecipients, hasUserRecipients, TRANSCRIPT_TYPES, DEFAULT_TRANSCRIPT_TYPE } from '../../types/feed';
 import type { PersonGroup } from '../../types/feed';
 import { FIELD_INFO } from '../../data/fieldInfo';
 import { detectAddressType } from '../../utils/addressUtils';
@@ -576,7 +576,7 @@ export function Editor() {
                               value={personGroupSelect(role.group).value}
                               onChange={e => {
                                 const newGroup = e.target.value as PersonGroup;
-                                const newRole = PERSON_ROLES[newGroup]?.[0]?.value || 'band';
+                                const newRole = firstPersonRole(newGroup);
                                 dispatch({
                                   type: 'UPDATE_PERSON_ROLE',
                                   payload: { personIndex, roleIndex, role: { group: newGroup, role: newRole } }
@@ -1409,7 +1409,7 @@ export function Editor() {
                                         value={personGroupSelect(role.group).value}
                                         onChange={e => {
                                           const newGroup = e.target.value as PersonGroup;
-                                          const newRole = PERSON_ROLES[newGroup]?.[0]?.value || 'band';
+                                          const newRole = firstPersonRole(newGroup);
                                           dispatch({
                                             type: 'UPDATE_TRACK_PERSON_ROLE',
                                             payload: { trackIndex: index, personIndex, roleIndex, role: { group: newGroup, role: newRole } }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createEmptyAlbum, createEmptyVideoAlbum, createEmptyTrack, PODCAST_IMAGE_PURPOSES, fillPersonalSplitDefault, rebalancePersonalForSupport, createSupportRecipients, isCommunitySupport, createEmptyAlternateEnclosure, PERSON_GROUPS, PERSON_ROLES, LEGACY_PERSON_GROUPS, migratePersonGroup, findPersonGroup, findPersonRole, personGroupSelect, personRoleSelect, createEmptyPersonRole } from './feed';
+import { createEmptyAlbum, createEmptyVideoAlbum, createEmptyTrack, PODCAST_IMAGE_PURPOSES, fillPersonalSplitDefault, rebalancePersonalForSupport, createSupportRecipients, isCommunitySupport, createEmptyAlternateEnclosure, PERSON_GROUPS, PERSON_ROLES, LEGACY_PERSON_GROUPS, migratePersonGroup, findPersonGroup, findPersonRole, personGroupSelect, personRoleSelect, firstPersonRole, createEmptyPersonRole } from './feed';
 import type { ValueRecipient } from './feed';
 
 const support = createSupportRecipients(); // MSP 1 + Podcast Index 1
@@ -196,6 +196,15 @@ describe('person groups and roles (podcast:person taxonomy)', () => {
     const role = personRoleSelect('band', 'guitar');
     expect(role.value).toBe('guitar');
     expect(role.options).toEqual([...PERSON_ROLES.music, { value: 'guitar', label: 'guitar (custom)' }]);
+  });
+
+  it('gives a row the first role of the group the user picks, and no role for Not set', () => {
+    expect(firstPersonRole('writing')).toBe('author');
+    expect(firstPersonRole('Visuals')).toBe('graphic designer');
+    expect(firstPersonRole('music')).toBe('band');
+    expect(firstPersonRole('band')).toBe('band');
+    expect(firstPersonRole('')).toBe('');
+    expect(firstPersonRole(' ')).toBe('');
   });
 
   it('keeps music / band for a role the user adds', () => {

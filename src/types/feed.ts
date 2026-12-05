@@ -857,6 +857,16 @@ export function personRolesFor(group: string): { value: string; label: string }[
   return PERSON_ROLES[findPersonGroup(group) ?? 'music'];
 }
 
+/**
+ * The role a row gets when the user picks a group: none for Not set (an
+ * unset group with a role reads as cast / that role), else the group's first
+ * role, the music roles' first for a group in no list.
+ */
+export function firstPersonRole(group: string): string {
+  if (!group.trim()) return '';
+  return personRolesFor(group)[0]?.value ?? '';
+}
+
 /** The known role that `role` names within the roles of `group`, compared case-insensitively. */
 export function findPersonRole(group: string, role: string): string | undefined {
   const key = role.trim().toLowerCase();

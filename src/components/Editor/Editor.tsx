@@ -572,6 +572,7 @@ export function Editor() {
                             <select
                               className="form-select"
                               style={{ minWidth: '180px', padding: '8px 12px', fontSize: '14px' }}
+                              aria-label="Group"
                               value={personGroupSelect(role.group).value}
                               onChange={e => {
                                 const newGroup = e.target.value as PersonGroup;
@@ -589,6 +590,7 @@ export function Editor() {
                             <select
                               className="form-select"
                               style={{ minWidth: '200px', padding: '8px 12px', fontSize: '14px' }}
+                              aria-label="Role"
                               value={personRoleSelect(role.group, role.role).value}
                               onChange={e => dispatch({
                                 type: 'UPDATE_PERSON_ROLE',
@@ -1403,6 +1405,7 @@ export function Editor() {
                                       <select
                                         className="form-select"
                                         style={{ minWidth: '180px', padding: '8px 12px', fontSize: '14px' }}
+                                        aria-label="Group"
                                         value={personGroupSelect(role.group).value}
                                         onChange={e => {
                                           const newGroup = e.target.value as PersonGroup;
@@ -1420,6 +1423,7 @@ export function Editor() {
                                       <select
                                         className="form-select"
                                         style={{ minWidth: '200px', padding: '8px 12px', fontSize: '14px' }}
+                                        aria-label="Role"
                                         value={personRoleSelect(role.group, role.role).value}
                                         onChange={e => dispatch({
                                           type: 'UPDATE_TRACK_PERSON_ROLE',

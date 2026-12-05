@@ -168,6 +168,12 @@ describe('podcast:person group and role, as the spec writes them', () => {
     expect(personTags(generateRssFeed(album))).toEqual(['<podcast:person>Artist</podcast:person>']);
   });
 
+  it('reads a blank group or role as absent, as the editor shows it', () => {
+    const album = parseRssFeed(buildRssWithPersonTags('<podcast:person group=" " role="">Blank</podcast:person>'));
+    expect(album.persons[0].roles).toEqual([{ group: '', role: '' }]);
+    expect(personTags(generateRssFeed(album))).toEqual(['<podcast:person>Blank</podcast:person>']);
+  });
+
   it('keeps a role without a group as it is', () => {
     const album = parseRssFeed(buildRssWithPersonTags('<podcast:person role="guest">Guest</podcast:person>'));
     expect(album.persons[0].roles).toEqual([{ group: '', role: 'guest' }]);

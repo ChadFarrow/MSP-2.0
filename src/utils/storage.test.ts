@@ -102,6 +102,26 @@ describe('person groups of a stored draft', () => {
     expect(publisherStorage.load()!.persons[0].roles[0]).toEqual({ group: 'video post-production', role: 'editor' });
   });
 
+  it('loads a draft whose roles are not well formed, instead of stopping the app', () => {
+    const data = stubLocalStorage();
+    const draft = {
+      ...createEmptyAlbum(),
+      persons: [
+        { name: 'Number', roles: [{ group: 7, role: null }] },
+        { name: 'Null role', roles: [null] },
+        null,
+        { name: 'Old number', group: 7, role: 8 }
+      ]
+    };
+    data.set(STORAGE_KEYS.ALBUM_DATA, JSON.stringify(draft));
+    const album = albumStorage.load()!;
+    expect(album.persons.map(p => [p.name, p.roles])).toEqual([
+      ['Number', [{ group: '', role: '' }]],
+      ['Null role', [{ group: '', role: '' }]],
+      ['Old number', [{ group: 'music', role: 'band' }]]
+    ]);
+  });
+
   it('migrates a person of the oldest format, which held one group and role', () => {
     const data = stubLocalStorage();
     const draft = { ...createEmptyAlbum(), persons: [{ name: 'Old', group: 'audio-production', role: 'audio engineer' }] };

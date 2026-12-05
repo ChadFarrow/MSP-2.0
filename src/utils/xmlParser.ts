@@ -455,19 +455,21 @@ interface ParsedPersonTag {
 }
 
 // Parse a single person tag from XML. group and role keep the feed's text as
-// written, and '' when the attribute is absent: the spec reads that as
-// cast / host, so filling in music / band changed an imported feed on save.
+// written, and '' when the attribute is absent or blank: the spec reads that
+// as cast / host, so filling in music / band changed an imported feed on save.
 // Only MSP's old hyphen groups become their taxonomy names.
 function parsePersonTag(node: unknown): ParsedPersonTag | null {
   if (!node) return null;
 
+  const group = getAttr(node, 'group');
+  const role = getAttr(node, 'role');
   return {
     name: getText(node),
     href: getAttr(node, 'href') || undefined,
     img: getAttr(node, 'img') || undefined,
     npub: getAttr(node, 'npub') || undefined,
-    group: migratePersonGroup(getAttr(node, 'group')),
-    role: getAttr(node, 'role')
+    group: migratePersonGroup(group.trim() ? group : ''),
+    role: role.trim() ? role : ''
   };
 }
 

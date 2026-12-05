@@ -1,5 +1,6 @@
 // Centralized localStorage utilities for MSP 2.0
-import type { Album, Person, PersonRole, PersonGroup, PublisherFeed, FeedType, Track } from '../types/feed';
+import type { Album, Person, PersonRole, PublisherFeed, FeedType, Track } from '../types/feed';
+import { migratePersonGroup } from '../types/feed';
 import { migrateStoredAlternateEnclosures } from './xmlParser';
 import { parseKnownFeeds, type KnownFeed } from './knownFeeds';
 import type { NostrUser } from '../types/nostr';
@@ -30,13 +31,18 @@ interface OldPerson {
   roles?: PersonRole[];
 }
 
+// A draft saved before 2026-12 holds MSP's old hyphen groups
+// ('creative-direction'); migratePersonGroup() gives their taxonomy names.
 function migratePerson(person: OldPerson): Person {
   // Already migrated
   if (person.roles && Array.isArray(person.roles)) {
-    return person as Person;
+    return {
+      ...(person as Person),
+      roles: person.roles.map(role => ({ ...role, group: migratePersonGroup(role.group ?? '') }))
+    };
   }
-  // Migrate old format
-  const group = (person.group || 'music') as PersonGroup;
+  // Migrate old format (the editor always set both, so music / band stays here)
+  const group = migratePersonGroup(person.group || 'music');
   const role = person.role || 'band';
   return {
     name: person.name || '',
@@ -132,7 +138,13 @@ export const videoStorage = {
 
 // Publisher feed storage operations
 export const publisherStorage = {
-  load: (): PublisherFeed | null => getItem<PublisherFeed>(STORAGE_KEYS.PUBLISHER_DATA),
+  load: (): PublisherFeed | null => {
+    const feed = getItem<PublisherFeed & { persons?: OldPerson[] }>(STORAGE_KEYS.PUBLISHER_DATA);
+    if (feed?.persons) {
+      feed.persons = feed.persons.map(migratePerson);
+    }
+    return feed;
+  },
   save: (feed: PublisherFeed): boolean => setItem(STORAGE_KEYS.PUBLISHER_DATA, feed),
   clear: (): boolean => removeItem(STORAGE_KEYS.PUBLISHER_DATA)
 };

@@ -11,7 +11,7 @@ export function generateTestAlbum(): Album {
   const testPersons: Person[] = [
     { name: 'Jane Doe', roles: [{ group: 'music', role: 'vocalist' }], href: 'https://example.com/jane', img: '' },
     { name: 'John Smith', roles: [{ group: 'music', role: 'guitarist' }], href: '', img: '' },
-    { name: 'Bob Wilson', roles: [{ group: 'audio-production', role: 'producer' }], href: '', img: '' }
+    { name: 'Bob Wilson', roles: [{ group: 'audio production', role: 'producer' }], href: '', img: '' }
   ];
 
   const testRecipients: ValueRecipient[] = [

@@ -167,7 +167,7 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 
 - `docs/claude/api-security.md` — before changing anything in `api/` that fetches a URL, validates a feed URL, rate-limits, sets CORS or checks auth; also the dependency posture and the audited security follow-ups still open.
 - `docs/claude/hosting-and-indexing.md` — hosted feeds, Podcast Index, podping, domains and redirects, email magic-link ownership.
-- `docs/claude/xml-round-trip.md` — parser/generator rules, tags MSP keeps, Listing (block tags), pinned tracks, alternate versions, enclosure size, `podcast:image`, track order, OP3, the corpus round-trip test.
+- `docs/claude/xml-round-trip.md` — parser/generator rules, tags MSP keeps, Listing (block tags), people (`podcast:person` groups and roles), pinned tracks, alternate versions, enclosure size, `podcast:image`, track order, OP3, the corpus round-trip test.
 - `docs/claude/feed-check.md` — the import health report, Save gate rules and the link check.
 - `docs/claude/publisher-catalog.md` — publisher feeds, link-back rules, several publishers per album, `<podcast:publisher>` shapes.
 - `docs/claude/save-modal-and-beta.md` — Save modal destinations and the experimental/beta gates.

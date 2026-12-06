@@ -26,6 +26,7 @@ interface OldPerson {
   name: string;
   href?: string;
   img?: string;
+  npub?: string;
   group?: string;
   role?: string;
   roles?: PersonRole[];
@@ -34,7 +35,18 @@ interface OldPerson {
 // Stored JSON has no type: a value that is not a string reads as absent. This
 // runs at store load, outside getItem's try, so a throw here stops the app.
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
-const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null;
+// An object that is not a list: what a stored person, role, track or draft must be.
+const isRecord = (value: unknown): value is object => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+// The generator calls string methods on a person's name, href, img and npub
+// (escapeXml), so a stored number, list, object or null there made View Feed and
+// Save throw ("str.charCodeAt is not a function"). No code path of MSP writes
+// such a value: it comes from a hand edit or another script on this origin, and
+// the load is the place to clean it. A name that is a number keeps its digits;
+// any other name that is not text reads as ''. A link that is not text is dropped.
+const storedName = (value: unknown): string =>
+  typeof value === 'string' ? value : typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
+const storedLink = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
 
 // A draft saved before 2026-12 holds MSP's old hyphen groups
 // ('creative-direction'); migratePersonGroup() gives their taxonomy names.
@@ -42,43 +54,51 @@ function migratePerson(person: OldPerson): Person {
   // Already migrated
   if (Array.isArray(person.roles)) {
     const roles = person.roles
-      .filter(isObject)
+      .filter(isRecord)
       .map(role => ({ group: migratePersonGroup(text(role.group)), role: text(role.role) }));
-    return {
+    const migrated: Person = {
       ...(person as Person),
+      name: storedName(person.name),
       // A person keeps a tag: with no role left it is written bare (cast / host).
       roles: roles.length > 0 ? roles : [{ group: '' as PersonGroup, role: '' }]
     };
+    for (const key of ['href', 'img', 'npub'] as const) {
+      const link = storedLink(person[key]);
+      if (link === undefined) delete migrated[key];
+      else migrated[key] = link;
+    }
+    return migrated;
   }
   // Migrate old format (the editor always set both, so music / band stays here)
   const group = migratePersonGroup(text(person.group) || 'music');
   const role = text(person.role) || 'band';
-  return {
-    name: person.name || '',
-    href: person.href,
-    img: person.img,
-    roles: [{ group, role }]
-  };
+  const migrated: Person = { name: storedName(person.name), roles: [{ group, role }] };
+  const href = storedLink(person.href);
+  const img = storedLink(person.img);
+  if (href !== undefined) migrated.href = href;
+  if (img !== undefined) migrated.img = img;
+  return migrated;
 }
 
-function migratePersons(persons: unknown): Person[] {
-  return Array.isArray(persons) ? persons.filter(isObject).map(person => migratePerson(person as OldPerson)) : [];
-}
+// A stored person list that is not a list reads as empty, and an entry that is
+// not an object (null, a list) is skipped: the generator runs forEach over the
+// list and the editor maps it, so either one stopped the app at start or made
+// Save throw.
+const migratePersons = (persons: unknown): Person[] =>
+  Array.isArray(persons) ? persons.filter(isRecord).map(person => migratePerson(person as OldPerson)) : [];
 
-function migrateAlbum(album: Album & { persons?: OldPerson[]; tracks?: Array<{ persons?: OldPerson[] }> }): Album {
+function migrateAlbum(album: Album & { persons?: unknown; tracks?: Array<{ persons?: unknown }> }): Album {
   // Migrate album-level persons
-  if (album.persons) {
-    album.persons = migratePersons(album.persons);
-  }
-  // Migrate track-level persons and alternate versions
-  if (album.tracks) {
-    album.tracks = album.tracks.map(track => {
-      if (track.persons) {
-        track.persons = migratePersons(track.persons);
-      }
+  album.persons = migratePersons(album.persons);
+  // Migrate track-level persons and alternate versions. A track list that is not
+  // a list reads as empty (the editor maps it), and a track that is not an
+  // object is skipped, as a damaged person is.
+  album.tracks = Array.isArray(album.tracks)
+    ? album.tracks.filter(isRecord).map(track => {
+      track.persons = migratePersons(track.persons);
       return migrateStoredAlternateEnclosures(track as Track, album.op3);
-    });
-  }
+    })
+    : [];
   return album as Album;
 }
 
@@ -95,6 +115,16 @@ function getItem<T>(key: string): T | null {
     console.error(`Failed to load from localStorage (${key}):`, e);
   }
   return null;
+}
+
+/**
+ * A stored draft that is not a plain object (a hand edit, or another script on
+ * this origin) reads as no draft: the migration sets fields on it, which throws
+ * on a string or a boolean, at store load, before the app starts.
+ */
+function getDraft<T>(key: string): T | null {
+  const draft = getItem<unknown>(key);
+  return isRecord(draft) ? (draft as T) : null;
 }
 
 /**
@@ -126,11 +156,8 @@ function removeItem(key: string): boolean {
 // Album storage operations
 export const albumStorage = {
   load: (): Album | null => {
-    const album = getItem<Album>(STORAGE_KEYS.ALBUM_DATA);
-    if (album) {
-      return migrateAlbum(album);
-    }
-    return null;
+    const album = getDraft<Album>(STORAGE_KEYS.ALBUM_DATA);
+    return album ? migrateAlbum(album) : null;
   },
   save: (album: Album): boolean => setItem(STORAGE_KEYS.ALBUM_DATA, album),
   clear: (): boolean => removeItem(STORAGE_KEYS.ALBUM_DATA)
@@ -139,11 +166,8 @@ export const albumStorage = {
 // Video feed storage operations
 export const videoStorage = {
   load: (): Album | null => {
-    const album = getItem<Album>(STORAGE_KEYS.VIDEO_DATA);
-    if (album) {
-      return migrateAlbum(album);
-    }
-    return null;
+    const album = getDraft<Album>(STORAGE_KEYS.VIDEO_DATA);
+    return album ? migrateAlbum(album) : null;
   },
   save: (album: Album): boolean => setItem(STORAGE_KEYS.VIDEO_DATA, album),
   clear: (): boolean => removeItem(STORAGE_KEYS.VIDEO_DATA)
@@ -152,10 +176,8 @@ export const videoStorage = {
 // Publisher feed storage operations
 export const publisherStorage = {
   load: (): PublisherFeed | null => {
-    const feed = getItem<PublisherFeed & { persons?: OldPerson[] }>(STORAGE_KEYS.PUBLISHER_DATA);
-    if (feed?.persons) {
-      feed.persons = migratePersons(feed.persons);
-    }
+    const feed = getDraft<PublisherFeed>(STORAGE_KEYS.PUBLISHER_DATA);
+    if (feed) feed.persons = migratePersons(feed.persons);
     return feed;
   },
   save: (feed: PublisherFeed): boolean => setItem(STORAGE_KEYS.PUBLISHER_DATA, feed),

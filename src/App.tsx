@@ -30,6 +30,7 @@ import { AdminPage } from './components/admin/AdminPage';
 import { VerifyMagicLink } from './pages/VerifyMagicLink';
 import { ChartsPage } from './pages/ChartsPage';
 import { MovePage, type MovePick } from './pages/MovePage';
+import { MoveChecklist } from './components/MoveChecklist';
 import type { Album, Track } from './types/feed';
 // The 40px header logo. Points at the 192px file in public/ rather than importing
 // assets/msp-logo.png, which is a 1024x1024 PNG weighing 1,810,143 bytes — the
@@ -459,6 +460,7 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
           </div>
         </header>
         <BetaBanner />
+        {moveImport && <MoveChecklist album={state.album} />}
         {state.feedType === 'publisher' ? <PublisherEditor /> : <Editor key={`${state.feedType}-${state.album?.podcastGuid}-${state.videoFeed?.podcastGuid}`} />}
         <div className="bottom-toolbar">
           {!moveImport && (

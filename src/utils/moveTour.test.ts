@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createEmptyAlbum } from '../types/feed';
-import { draftHasContent, hostLabel, isWavlakeFeedUrl, moveSearchRows } from './moveTour';
+import { draftHasContent, hostLabel, isWavlakeFeedUrl, moveChecks, moveSearchRows, type MoveCheck } from './moveTour';
 
 const FEED_GUID = '7192ec54-3aa2-5c61-987b-51bf75f68568';
 
@@ -82,5 +82,70 @@ describe('draftHasContent', () => {
     expect(draftHasContent({ ...base, tracks: [{ ...track, title: '', enclosureUrl: '' }] })).toBe(false);
     expect(draftHasContent({ ...base, tracks: [{ ...track, title: 'Song', enclosureUrl: '' }] })).toBe(true);
     expect(draftHasContent({ ...base, tracks: [{ ...track, title: '', enclosureUrl: 'https://a.test/x.mp3' }] })).toBe(true);
+  });
+});
+
+describe('moveChecks', () => {
+  const WAV_NODE = '02682b7c86f474d082fa9d274c3751291225448468691784c6f112187de975a8c2';
+  const wavlakeAlbum = () => {
+    const base = createEmptyAlbum();
+    const track = { ...base.tracks[0], title: 'Song', enclosureUrl: `https://op3.dev/e,pg=${FEED_GUID}/stream.wavlake.com/v1/feed-audio/abc`, trackArtUrl: '' };
+    return {
+      ...base,
+      author: 'Sara Jade (Wavlake)',
+      link: 'https://feeds.wavlake.com/v1/album/naddr1abc',
+      ownerEmail: 'support@wavlake.com',
+      imageUrl: 'https://storage.googleapis.com/wavlake-images/migrated/60a5.jpg',
+      value: { ...base.value, recipients: [
+        { name: 'Artist', address: 'sara@strike.me', split: 90, type: 'lnaddress' as const },
+        { name: 'Wavlake', address: 'wavlake@wavlake.com', split: 10, type: 'lnaddress' as const, fee: true }
+      ] },
+      tracks: [track, { ...track, title: 'Song 2', enclosureUrl: 'https://cdn.example.org/two.mp3' }]
+    };
+  };
+  const byId = (checks: MoveCheck[]) => Object.fromEntries(checks.map(c => [c.id, c]));
+
+  it('flags every Wavlake value of a Wavlake album, and counts the tracks', () => {
+    const c = byId(moveChecks(wavlakeAlbum()));
+    expect(Object.keys(c)).toEqual(['artist', 'website', 'ownerEmail', 'payment', 'audio', 'art']);
+    for (const id of ['artist', 'website', 'ownerEmail', 'payment', 'art']) expect(c[id].done).toBe(false);
+    expect(c.audio.done).toBe(false);
+    expect(c.audio.count).toBe(1);
+  });
+  it('marks each item done once the value no longer points to Wavlake', () => {
+    const fixed = {
+      ...wavlakeAlbum(), author: 'Sara Jade', link: 'https://sarajade.example',
+      ownerEmail: 'sara@example.org', imageUrl: 'https://sarajade.example/cover.jpg',
+      value: { ...wavlakeAlbum().value, recipients: [{ name: 'Sara', address: 'sara@strike.me', split: 100, type: 'lnaddress' as const }] },
+      tracks: wavlakeAlbum().tracks.map(t => ({ ...t, enclosureUrl: 'https://cdn.example.org/a.mp3' }))
+    };
+    const checks = moveChecks(fixed);
+    expect(checks.every(c => c.done)).toBe(true);
+  });
+  it('sees the Wavlake node address, and a Wavlake split inside a track value', () => {
+    const a = wavlakeAlbum();
+    const node = { name: 'x', address: WAV_NODE, split: 5, type: 'node' as const };
+    const noChannel = { ...a, value: { ...a.value, recipients: [{ name: 'Sara', address: 'sara@strike.me', split: 100, type: 'lnaddress' as const }] } };
+    expect(byId(moveChecks(noChannel)).payment.done).toBe(true);
+    const inTrack = { ...noChannel, tracks: [{ ...noChannel.tracks[0], overrideValue: true, value: { ...a.value, recipients: [node] } }] };
+    expect(byId(moveChecks(inTrack)).payment.done).toBe(false);
+  });
+  it('sees Wavlake cover art on a track, and the old cloudfront hosts', () => {
+    const a = { ...wavlakeAlbum(), imageUrl: 'https://sarajade.example/c.jpg' };
+    expect(byId(moveChecks(a)).art.done).toBe(true);
+    const t0 = { ...a.tracks[0], enclosureUrl: 'https://d12wklypp119aj.cloudfront.net/track/x.mp3', trackArtUrl: 'https://d12wklypp119aj.cloudfront.net/image/x.jpg' };
+    const c = byId(moveChecks({ ...a, tracks: [t0] }));
+    expect(c.art.done).toBe(false);
+    expect(c.audio.done).toBe(false);
+  });
+  it('does not flag look-alike hosts or a track with no address', () => {
+    const a = { ...wavlakeAlbum(), link: 'https://wavlake.com.evil.test/x', ownerEmail: 'a@notwavlake.com',
+      tracks: [{ ...wavlakeAlbum().tracks[0], enclosureUrl: '' }], imageUrl: '', author: 'Wavlake Fan Club' };
+    const c = byId(moveChecks({ ...a, value: { ...a.value, recipients: [] } }));
+    expect(c.website.done).toBe(true);
+    expect(c.ownerEmail.done).toBe(true);
+    expect(c.audio.done).toBe(true);
+    expect(c.art.done).toBe(true);
+    expect(c.artist.done).toBe(true);
   });
 });

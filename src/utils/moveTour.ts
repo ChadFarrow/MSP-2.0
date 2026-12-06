@@ -3,7 +3,7 @@
  * Pure functions, so they run in the node test setup.
  */
 
-import type { Album } from '../types/feed';
+import type { Album, ValueBlock } from '../types/feed';
 
 /** One feed as /api/pisearch returns it. */
 export interface PiSearchFeed {
@@ -79,4 +79,65 @@ export function draftHasContent(album: Album | null): boolean {
   if (!album) return false;
   if ((album.title ?? '').trim()) return true;
   return (album.tracks ?? []).some(track => (track.title ?? '').trim() || (track.enclosureUrl ?? '').trim());
+}
+
+/** One thing in the feed that points to Wavlake and that the artist must change. */
+export interface MoveCheck {
+  id: 'artist' | 'website' | 'ownerEmail' | 'payment' | 'audio' | 'art';
+  /** Short name of the item, as the checklist shows it. */
+  label: string;
+  /** True when the value no longer points to Wavlake. */
+  done: boolean;
+  /** For audio and art: how many addresses still point to Wavlake. */
+  count?: number;
+}
+
+// Wavlake's own Lightning node (seen in a Wavlake feed on 2026-12-06).
+const WAVLAKE_NODE = '02682b7c86f474d082fa9d274c3751291225448468691784c6f112187de975a8c2';
+
+/** Take the OP3 stats prefix off an audio address: `https://op3.dev/e,pg=x/host/path` -> `https://host/path`. */
+export function unwrapOp3(url: string): string {
+  const m = /^https?:\/\/op3\.dev\/e[^/]*\/(.+)$/i.exec(url.trim());
+  if (!m) return url;
+  return /^https?:\/\//i.test(m[1]) ? m[1] : `https://${m[1]}`;
+}
+
+/** True when an address is on a Wavlake host, or in Wavlake's image or audio storage. */
+function isWavlakeAddress(url: string): boolean {
+  const parts = hostAndPath(unwrapOp3(url));
+  if (!parts) return false;
+  if (isHostOrSubdomain(parts.host, 'wavlake.com')) return true;
+  if (parts.host === 'd12wklypp119aj.cloudfront.net') return true;
+  return parts.host === 'storage.googleapis.com' && parts.path.startsWith('/wavlake-images/');
+}
+
+function valueHasWavlake(value: ValueBlock | undefined): boolean {
+  return (value?.recipients ?? []).some(r => {
+    const address = (r.address ?? '').trim().toLowerCase();
+    if (address === WAVLAKE_NODE) return true;
+    if ((r.name ?? '').trim().toLowerCase() === 'wavlake') return true;
+    const domain = address.includes('@') ? address.split('@').pop() ?? '' : '';
+    return domain === 'wavlake.com' || domain.endsWith('.wavlake.com');
+  });
+}
+
+/**
+ * What in the loaded feed still points to Wavlake. Read live from the editor's feed, so an item
+ * turns done by itself when the artist changes the value. The owner name has no field in MSP, so it
+ * is not here: MSP sets it when it saves.
+ */
+export function moveChecks(album: Album): MoveCheck[] {
+  const tracks = album.tracks ?? [];
+  const audio = tracks.filter(t => isWavlakeAddress(t.enclosureUrl ?? '')).length;
+  const art = (isWavlakeAddress(album.imageUrl ?? '') ? 1 : 0) + tracks.filter(t => isWavlakeAddress(t.trackArtUrl ?? '')).length;
+  const ownerDomain = (album.ownerEmail ?? '').trim().toLowerCase().split('@').slice(1).join('@');
+  const payment = valueHasWavlake(album.value) || tracks.some(t => t.overrideValue && valueHasWavlake(t.value));
+  return [
+    { id: 'artist', label: 'Artist name', done: !/\(wavlake\)/i.test(album.author ?? '') },
+    { id: 'website', label: 'Website', done: !isWavlakeAddress(album.link ?? '') },
+    { id: 'ownerEmail', label: 'Owner email', done: !(ownerDomain === 'wavlake.com' || ownerDomain.endsWith('.wavlake.com')) },
+    { id: 'payment', label: 'Wavlake payment split', done: !payment },
+    { id: 'audio', label: 'Audio files', done: audio === 0, count: audio },
+    { id: 'art', label: 'Cover art', done: art === 0, count: art }
+  ];
 }

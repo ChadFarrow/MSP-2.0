@@ -24,16 +24,21 @@
 .move-row:disabled { opacity: .6; cursor: default; }
 
 /* The checklist above the editor (src/components/MoveChecklist.tsx). Orange = still to change. */
-.move-checklist { margin: 1rem; padding: 1rem; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-card); }
-.move-checklist-title { margin: 0 0 .25rem; font-size: 1.1rem; color: var(--text-primary); }
-.move-checklist-sum { margin: 0 0 .75rem; color: var(--text-muted); }
-.move-checklist-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
-.move-check { display: flex; align-items: center; gap: .75rem; min-height: 44px; padding: .4rem .6rem; border-radius: 10px; border: 1px solid transparent; }
+.move-checklist { margin: .5rem 1rem; padding: .6rem .75rem; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-card); }
+.move-checklist-head { display: flex; align-items: center; gap: .5rem; }
+.move-checklist-title { margin: 0; font-size: .95rem; color: var(--text-primary); }
+.move-checklist-sum { color: var(--text-muted); font-size: .85rem; flex: 1 1 auto; white-space: nowrap; }
+.move-checklist-toggle { min-height: 32px; padding: 0 .75rem; border: 1px solid var(--border-color); border-radius: 8px; background: transparent; color: var(--text-secondary); font: inherit; font-size: .9rem; cursor: pointer; }
+.move-checklist-toggle:focus-visible { outline: 3px solid var(--accent-secondary); outline-offset: 2px; }
+.move-chips { list-style: none; margin: .5rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem; }
+.move-chip { display: inline-flex; align-items: center; gap: .3rem; min-height: 28px; padding: 0 .6rem; border-radius: 999px; font-size: .85rem; border: 1px solid var(--border-color); color: var(--text-secondary); }
+.move-chip-todo { color: var(--warning); background: var(--warning-bg); border-color: var(--warning); font-weight: 600; }
+.move-chip-done { color: var(--success); }
+.move-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.move-checklist-list { list-style: none; margin: .6rem 0 0; padding: 0; display: grid; gap: .4rem; }
+.move-check { padding: .4rem .6rem; border-radius: 10px; border: 1px solid transparent; }
 .move-check-todo { background: var(--warning-bg); border-color: var(--warning); }
 .move-check-done { border-color: var(--border-color); }
-.move-check-mark { flex: none; width: 1.75rem; height: 1.75rem; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
-.move-check-todo .move-check-mark { background: var(--warning); color: #1a1000; }
-.move-check-done .move-check-mark { background: var(--success); color: #00170f; }
 .move-check-text { display: flex; flex-direction: column; min-width: 0; }
 .move-check-label { color: var(--text-primary); font-weight: 600; }
 .move-check-state { color: var(--text-muted); font-size: .9rem; }

@@ -112,6 +112,15 @@ describe('moveChecks', () => {
     expect(c.audio.done).toBe(false);
     expect(c.audio.count).toBe(1);
   });
+  it('lists the artist name only when it has Wavlake in it, in any case and place', () => {
+    const ids = (author: string) => moveChecks({ ...wavlakeAlbum(), author }).map(c => c.id);
+    expect(ids('Sara Jade')).toEqual(['website', 'ownerEmail', 'payment', 'audio', 'art']);
+    expect(ids('')).not.toContain('artist');
+    for (const name of ['Sara Jade (Wavlake)', 'Sara Jade (wavlake)', 'WAVLAKE: Sara Jade']) {
+      const c = byId(moveChecks({ ...wavlakeAlbum(), author: name }));
+      expect(c.artist.done).toBe(false);
+    }
+  });
   it('marks each item done once the value no longer points to Wavlake', () => {
     const fixed = {
       ...wavlakeAlbum(), author: 'Sara Jade', link: 'https://sarajade.example',
@@ -140,12 +149,12 @@ describe('moveChecks', () => {
   });
   it('does not flag look-alike hosts or a track with no address', () => {
     const a = { ...wavlakeAlbum(), link: 'https://wavlake.com.evil.test/x', ownerEmail: 'a@notwavlake.com',
-      tracks: [{ ...wavlakeAlbum().tracks[0], enclosureUrl: '' }], imageUrl: '', author: 'Wavlake Fan Club' };
+      tracks: [{ ...wavlakeAlbum().tracks[0], enclosureUrl: '' }], imageUrl: '', author: 'Sara Jade' };
     const c = byId(moveChecks({ ...a, value: { ...a.value, recipients: [] } }));
     expect(c.website.done).toBe(true);
     expect(c.ownerEmail.done).toBe(true);
     expect(c.audio.done).toBe(true);
     expect(c.art.done).toBe(true);
-    expect(c.artist.done).toBe(true);
+    expect(c.artist).toBeUndefined();
   });
 });

@@ -132,8 +132,11 @@ export function moveChecks(album: Album): MoveCheck[] {
   const art = (isWavlakeAddress(album.imageUrl ?? '') ? 1 : 0) + tracks.filter(t => isWavlakeAddress(t.trackArtUrl ?? '')).length;
   const ownerDomain = (album.ownerEmail ?? '').trim().toLowerCase().split('@').slice(1).join('@');
   const payment = valueHasWavlake(album.value) || tracks.some(t => t.overrideValue && valueHasWavlake(t.value));
+  // Some artists add "(Wavlake)" to their name on purpose, to tell their hosts apart. The item is
+  // listed only when the name has Wavlake in it, and it goes away when the artist removes it.
+  const artist: MoveCheck[] = /wavlake/i.test(album.author ?? '') ? [{ id: 'artist', label: 'Artist name', done: false }] : [];
   return [
-    { id: 'artist', label: 'Artist name', done: !/\(wavlake\)/i.test(album.author ?? '') },
+    ...artist,
     { id: 'website', label: 'Website', done: !isWavlakeAddress(album.link ?? '') },
     { id: 'ownerEmail', label: 'Owner email', done: !(ownerDomain === 'wavlake.com' || ownerDomain.endsWith('.wavlake.com')) },
     { id: 'payment', label: 'Wavlake payment split', done: !payment },

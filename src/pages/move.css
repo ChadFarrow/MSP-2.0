@@ -53,7 +53,7 @@
 .move-note { margin: 0 0 .75rem; padding: .5rem .75rem; border: 1px solid var(--warning); border-radius: 10px; background-color: var(--move-warn-fill); color: var(--warning); font-weight: 600; font-size: .9rem; }
 
 /* Plain explainer for what the tour changed (MoveValueExplainer.tsx): calm, not orange. */
-.move-explainer { margin: 0 0 .75rem; padding: .6rem .8rem; border: 1px solid var(--border-color); border-left: 4px solid var(--accent-primary); border-radius: 10px; background-color: var(--bg-secondary); color: var(--text-secondary); font-size: .9rem; }
+.move-explainer { margin: 0 0 .75rem; padding: .7rem .9rem; border: 2px solid var(--accent-primary); border-radius: 12px; background-color: color-mix(in srgb, var(--accent-primary) 12%, var(--bg-secondary)); color: var(--text-secondary); font-size: .9rem; }
 .move-explainer p { margin: 0 0 .4rem; }
 .move-explainer p:last-child { margin-bottom: 0; }
-.move-explainer-title { color: var(--text-primary); font-weight: 600; }
+.move-explainer-title { color: var(--text-primary); font-weight: 700; }

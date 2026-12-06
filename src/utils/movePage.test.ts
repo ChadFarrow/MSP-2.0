@@ -44,6 +44,8 @@ describe('Move guide page', () => {
     const noscript = html.match(/<noscript>([\s\S]*?)<\/noscript>/)?.[1] ?? '';
     expect(noscript).toContain('#panel-moving');
     expect(noscript).toContain('#panel-both');
+    expect(noscript).toContain('#panel-hosted-yes');
+    expect(noscript).toContain('#panel-hosted-no');
     expect(noscript).toMatch(/display:\s*block/);
   });
 
@@ -58,5 +60,38 @@ describe('Move guide page', () => {
 
   it('makes no promise about Podcast Index', () => {
     expect(html).not.toMatch(/no duplicates|will merge|will be merged/i);
+  });
+
+  it('asks if the audio is already hosted', () => {
+    expect(html).toMatch(/<input[^>]*name="hosted"[^>]*value="yes"/);
+    expect(html).toMatch(/<input[^>]*name="hosted"[^>]*value="no"/);
+    expect(html).toMatch(/id="panel-hosted-yes"[^>]*hidden/);
+    expect(html).toMatch(/id="panel-hosted-no"[^>]*hidden/);
+  });
+
+  it('puts Blossom last and calls it a last resort', () => {
+    const text = panelText('panel-hosted-no');
+    const blossom = text.indexOf('Blossom media server');
+    expect(blossom).toBeGreaterThan(-1);
+    for (const other of ['own website', 'storage bucket', 'GitHub', 'Internet Archive', 'site builder']) {
+      expect(text.indexOf(other), other).toBeGreaterThan(-1);
+      expect(text.indexOf(other), other).toBeLessThan(blossom);
+    }
+    expect(text).toContain('Last resort');
+  });
+
+  it('dates the hosting facts and sends the artist to the provider page', () => {
+    const text = panelText('panel-hosted-no');
+    expect(text).toContain('December 2026');
+    expect(text).toMatch(/Check the provider/);
+  });
+
+  it('prefers a feed file on the artist host, with MSP hosting as the fallback', () => {
+    for (const id of ['panel-moving', 'panel-both']) {
+      const text = panelText(id);
+      expect(text, id).toContain('Download XML');
+      expect(text, id).toContain('Host on MSP');
+    }
+    expect(panelText('panel-hosted-yes') + panelText('panel-hosted-no') + html).toMatch(/put the feed file on that same host/i);
   });
 });

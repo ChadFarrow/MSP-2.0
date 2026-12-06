@@ -62,11 +62,12 @@
   li { margin: .6rem 0; }
   .note { border-left: 4px solid var(--warning); background: var(--warning-bg); padding: .6rem .9rem; border-radius: 0 8px 8px 0; margin: 1rem 0; color: var(--text-primary); }
   ul { padding-left: 1.2rem; }
+  code { font-size: .9em; overflow-wrap: anywhere; }
   footer { margin-top: 2.5rem; color: var(--text-muted); font-size: .9rem; }
   footer a { display: inline-block; min-height: 24px; padding: .2rem 0; }
   :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 </style>
-<noscript><style>#panel-moving, #panel-both { display: block !important; }</style></noscript>
+<noscript><style>#panel-moving, #panel-both, #panel-hosted-yes, #panel-hosted-no { display: block !important; }</style></noscript>
 </head>
 <body>
 <main>
@@ -95,8 +96,8 @@
       <li>Check that the feed GUID is the same as in the old feed. Do not press "Generate new GUID" or "New GUID".</li>
       <li>Put your own payment address in the album. Do the same in each track that has its own payment block.</li>
       <li>Remove each link to the old host: the publisher link, the owner email and the website link.</li>
-      <li>Upload your audio and your cover to your host. Replace each audio address. Do not link to the old host's files. They break when the old host removes them.</li>
-      <li>Save and host the feed in MSP. MSP tells Podcast Index the new address.</li>
+      <li>Upload your audio and your cover to your host (see "Where is your audio?" below). Replace each audio address. Do not link to the old host's files. They break when the old host removes them.</li>
+      <li>Press <strong>Save</strong> and choose <strong>Download XML</strong>. Upload the file to your own host, next to your audio. Then press <strong>Save</strong> again, choose <strong>Submit to PodcastIndex</strong>, and give the new feed address. If you have no place for the file, choose <strong>Host on MSP</strong> instead. MSP then tells Podcast Index for you.</li>
       <li>Take the old release down, or ask the old host to do it. Until then, Podcast Index lists two feeds with one GUID, and an app can pick either one. This ends when the old feed stops answering.</li>
       <li>Check the result. Look up the GUID in Podcast Index, and open the release in an app. Podcast Index can label the new feed a "lookalike" of the old one, because it counts the feed that it saw first as the original. That is a label. It is not a merge.</li>
     </ol>
@@ -110,10 +111,44 @@
       <li>Open MSP, press <strong>New</strong>, and choose <strong>Use Template</strong>. Use the address of the old feed. This makes new GUIDs.</li>
       <li>Put your own payment address in the album. Do the same in each track that has its own payment block.</li>
       <li>Remove each link to the old host: the publisher link, the owner email and the website link.</li>
-      <li>Upload your audio and your cover to your host. Replace each audio address. Do not link to the old host's files.</li>
-      <li>Save and host the feed in MSP. MSP tells Podcast Index the new address.</li>
+      <li>Upload your audio and your cover to your host (see "Where is your audio?" below). Replace each audio address. Do not link to the old host's files.</li>
+      <li>Press <strong>Save</strong> and choose <strong>Download XML</strong>. Upload the file to your own host, next to your audio. Then press <strong>Save</strong> again, choose <strong>Submit to PodcastIndex</strong>, and give the new feed address. If you have no place for the file, choose <strong>Host on MSP</strong> instead.</li>
       <li>Leave the old release as it is. If you take it down later, nothing moves to the new release by itself.</li>
     </ol>
+  </section>
+
+  <h2>Where is your audio?</h2>
+  <p>MSP makes your feed file. It does not host your songs. Your audio files must be on a host that you control, and the feed points to them. Best: put the feed file on that same host too. MSP can host the feed file for you if you have no place for it.</p>
+  <fieldset>
+    <legend>Is your audio already hosted somewhere?</legend>
+    <label class="choice"><input type="radio" name="hosted" value="yes"><span>Yes, on my own website or a host that I use.</span></label>
+    <label class="choice"><input type="radio" name="hosted" value="no"><span>No, or I am not sure.</span></label>
+  </fieldset>
+
+  <section id="panel-hosted-yes" class="panel" hidden>
+    <h2>Use what you have</h2>
+    <p>If you have your own website, host the files there. It is the best choice: the addresses are yours and nobody can remove them.</p>
+    <p>Whatever host you use, each audio address must pass these checks:</p>
+    <ul>
+      <li>It is a direct <code>https</code> address of the file. Open it in a browser: the song plays or downloads. It is not a web page.</li>
+      <li>It stays the same. Apps and Podcast Index remember it. If the host gives a new address each time you upload a file, or the address redirects to a link that expires, it is a poor choice.</li>
+      <li>Apps can jump to any point in the song. Most hosts allow this, but test one file.</li>
+    </ul>
+    <p>MSP checks each audio address when you paste it, and shows a warning if it cannot read the file size.</p>
+  </section>
+
+  <section id="panel-hosted-no" class="panel" hidden>
+    <h2>Pick a place to host your audio</h2>
+    <p>Each choice means you set up an account first. That is part of the process. Limits and prices below were read in December 2026. Check the provider's page before you start.</p>
+    <ol>
+      <li><strong>Your own website or web host.</strong> Best choice. Upload the files with the host's file manager or SFTP. You keep the addresses. Many web hosts include file storage in their plans.</li>
+      <li><strong>A storage bucket.</strong> Cloudflare R2 gives 10 GB of storage in its free tier, with no download fees. For a public address, connect your own domain. Cloudflare says its free <code>r2.dev</code> address is for tests, not for production. Backblaze B2 is a similar service. Its pricing page says the first 10 GB is free, and downloads through Cloudflare cost nothing. One other source disagrees about the free 10 GB, so read the pricing page.</li>
+      <li><strong>GitHub.</strong> A free choice for a small catalog. GitHub blocks files over 100 MiB, and a GitHub Pages site may be 1 GB at most, with a soft limit of 100 GB of downloads a month. GitHub says Pages is not for running an online business. A music page that takes payments may break that rule, so read GitHub's page first.</li>
+      <li><strong>Internet Archive.</strong> Free. Each file has an address like <code>archive.org/download/NAME/FILE</code>. Link to that form, not to the server address that it redirects to. It is a public archive, not a content network. No rule about linking to the files from a feed was found, so read its terms.</li>
+      <li><strong>A site builder with a file area.</strong> It works if the address of each file is direct and stays the same. Test one file first. Some give a new address each time you upload.</li>
+      <li><strong>A Blossom media server (Nostr). Last resort.</strong> Use it only if nothing above works for you. You keep only the audio and images there, so you still need a place for the feed file: your own host, or MSP. An address is tied to the content of the file, so it does not change. Public servers differ in size limits and file types, so upload one file and test it. nostr.build sells plans that include audio files and a Blossom server. The prices were not checked.</li>
+    </ol>
+    <div class="note">Share links from file-sharing services, such as a link to a file in a cloud drive, are often a web page and not the file. Test the address in a browser before you use it.</div>
   </section>
 
   <h2>What this guide does not do</h2>
@@ -127,15 +162,17 @@
 </main>
 <script>
   (function () {
-    var panels = { moving: document.getElementById('panel-moving'), both: document.getElementById('panel-both') };
-    var radios = document.querySelectorAll('input[name="path"]');
-    function show(value) {
-      panels.moving.hidden = value !== 'moving';
-      panels.both.hidden = value !== 'both';
+    function wire(name, panels) {
+      var radios = document.querySelectorAll('input[name="' + name + '"]');
+      function show(value) {
+        for (var key in panels) panels[key].hidden = key !== value;
+      }
+      for (var i = 0; i < radios.length; i++) {
+        radios[i].addEventListener('change', function (e) { show(e.target.value); });
+      }
     }
-    for (var i = 0; i < radios.length; i++) {
-      radios[i].addEventListener('change', function (e) { show(e.target.value); });
-    }
+    wire('path', { moving: document.getElementById('panel-moving'), both: document.getElementById('panel-both') });
+    wire('hosted', { yes: document.getElementById('panel-hosted-yes'), no: document.getElementById('panel-hosted-no') });
   })();
 </script>
 </body>

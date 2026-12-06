@@ -74,6 +74,24 @@ Is this release moving, or will the same release stay where it is too?
 
 **Not solved (said on the page, in plain words):** moving does not give you the old plays and boosts of the old host, and Podcast Index can take time to drop the old row.
 
+## Where is your audio? (added 2026-12-06)
+
+Chad: MSP does not host artists' songs, so the artist needs a host before they start (Chad, 2026-12-06). The page asks: "Is your audio already hosted somewhere?"
+
+- **Yes:** use it. If the artist has a website, host everything there. The page lists three checks for an audio address: a direct `https` address of the file, a stable address (no new address on each upload, no redirect to an expiring link), and seeking support.
+- **No or not sure:** a list of choices, best first: own website or web host; a storage bucket (Cloudflare R2, Backblaze B2); GitHub; Internet Archive; a site builder with a file area; **a Blossom media server last, called a last resort** (Chad: he prefers that the artist host the feed file too). Each line gives the limits found, dated December 2026, and sends the artist to the provider's page.
+- **The feed file:** the best place is the artist's own host next to the audio (Save, Download XML, upload, then Submit to PodcastIndex). "Host on MSP" is the fallback for an artist with no place for it. Steps on the page use these MSP labels.
+
+Facts behind the list (read 2026-12-06; they change, so the page dates them):
+
+- GitHub: blocks files over 100 MiB; a Pages site is 1 GB at most, soft limit 100 GB of bandwidth a month; Pages "is not intended for or allowed to be used as a free web-hosting service to run your online business" (docs.github.com Pages limits, About large files).
+- Cloudflare R2: 10 GB-month free, egress free; r2.dev is "for non-production use cases", a custom domain is for production (developers.cloudflare.com R2 pricing and public buckets).
+- Backblaze B2: its pricing page says the first 10 GB is free and egress through partner CDNs such as Cloudflare is free; one other source disagrees about the free 10 GB (backblaze.com pricing).
+- Internet Archive: files at `archive.org/download/<identifier>/<file>`; links to the redirected server address break (help.archive.org). No rule about linking from a feed found.
+- Blossom: limits and file types differ per server (BUD-02 and server docs). nostr.build sells plans with audio and a Blossom server (nostr.build/features); prices not read.
+- Cloudflare Pages: 25 MiB per file, too small for most songs (developers.cloudflare.com Pages limits). Not on the page.
+- Not researched, so not recommended on the page: cloud-drive share links, Netlify, Vercel, Bunny.
+
 ## Approaches
 
 | | A: page in the app | B: static page | C: guided tool |

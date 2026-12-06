@@ -101,7 +101,8 @@ Entry handoff, three ways: **URL parameters (chosen)**: no storage, no server, s
 
 Names, exact copy, the anchors that "Show me" scrolls to, the snapshot's exact shape, how the panel remembers "Mark done" for the session, the empty/error states, and the test fixtures. Tests: pure functions for the step state and for reading the `move` parameters; a browser run of the whole flow on a phone-size window against a real public feed fetch (read only), with the Host and Podcast Index buttons not pressed.
 
-## Open questions for Chad
+## Decisions by Chad (2026-12-06)
 
-1. A publisher feed gets a plain message and the normal Import (assumed above). Agree?
-2. Is "Mark done" acceptable for steps 5 and 6, or should the tour stay out of the artist's way and only show what MSP can see?
+- **Publisher feeds are skipped for now** ("I don't have a good solution, just skip those"). The tour shows a plain message that publisher feeds are not covered yet. It is not an error, and it does not try to convert one.
+- **"Mark done" stays** for the steps that MSP cannot see ("it would kind of help").
+- **The core idea:** an artist who already has a feed imports the old feed, and the tour tells them what must change to move it from the current host to the new one. The guide panel does exactly this; each step names what in the imported feed still points at the old host.

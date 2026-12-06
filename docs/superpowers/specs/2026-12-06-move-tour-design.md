@@ -12,7 +12,7 @@ Why now: Wavlake is changing its business model, and artists may move. Chad want
 
 - From `/move` to a loaded feed in MSP in a few taps, with no typing except the old feed address.
 - Each step of the old guide becomes a guided step in MSP: it says what to do, takes the artist to the field, and shows it done when the feed shows the change.
-- Both paths work: moving (keep every GUID) and both places (new GUIDs).
+- All three paths work: moving everything (keep every GUID), mirroring (new GUIDs, the old one stays), and a fresh single (blank feed, new GUIDs, nothing to import).
 - The artist always sees which of their own things still point at the old host, without MSP naming the host.
 - Works on a phone.
 
@@ -33,8 +33,8 @@ Why now: Wavlake is changing its business model, and artists may move. Chad want
 
 ## The flow
 
-1. **`/move` entry (static file, already built).** It becomes a short stepper, one question per screen, in this order (Chad, 2026-12-06: "they would say if they're moving or keeping it or deleting the old stuff, and then let us know if they have a website or not, and then they paste in their Wavlake RSS feed"): (1) are you moving this release (the old copy comes down or is deleted), or do you want the same release in both places; (2) do you have a website; (3) paste the address of the old feed. Question 2 decides the hosting advice: with a website, "host the files there" and the three address checks; without one, the list of places to host from the first design (own paid plan or an account the artist makes; never a free upload that MSP offers). The last screen has one button, "Open in MSP". The page sends no request and stores nothing; it only navigates to `/?move=moving|both&feed=<encoded address>`, and may keep the website answer in the address as `site=yes|no`. With JavaScript off the old text page remains.
-2. **MSP start.** On first render, MSP reads `move` and `feed`, removes both from the address bar (`history.replaceState`), and runs one import: fetch with the existing `fetchFeedFromUrl` (through `/api/proxy-feed`), then `handleImport(xml, url)` for moving or `handleTemplateImport(xml)` for both places. A publisher feed stops here with the message above. A fetch or parse error opens Import prefilled with the address and the existing error text; the guide still opens after a good retry.
+1. **`/move` entry (static file, already built).** It becomes a short stepper, one question per screen, in this order (Chad, 2026-12-06: "they would say if they're moving or keeping it or deleting the old stuff, and then let us know if they have a website or not, and then they paste in their Wavlake RSS feed"): (1) what are you doing: **moving everything** (the old catalog comes down and MSP takes over), **mirroring** what is already hosted elsewhere here to try MSP (the old one stays up), or **trying a fresh feed** with a new single that is not hosted anywhere (Chad, 2026-12-06); (2) do you have a website; (3) paste the address of the old feed (skipped for a fresh single). Question 2 decides the hosting advice: with a website, "host the files there" and the three address checks; without one, the list of places to host from the first design (own paid plan or an account the artist makes; never a free upload that MSP offers). The last screen has one button, "Open in MSP". The page sends no request and stores nothing; it only navigates to `/?move=moving|mirror|new&feed=<encoded address>` (no `feed` for `new`), and may keep the website answer in the address as `site=yes|no`. With JavaScript off the old text page remains.
+2. **MSP start.** For `new`, MSP starts a blank feed (the existing Start Blank) and opens the guide with the fresh-single steps below; nothing is fetched. Otherwise, on first render, MSP reads `move` and `feed`, removes both from the address bar (`history.replaceState`), and runs one import: fetch with the existing `fetchFeedFromUrl` (through `/api/proxy-feed`), then `handleImport(xml, url)` for moving or `handleTemplateImport(xml)` for mirroring. A publisher feed stops here with the message above. A fetch or parse error opens Import prefilled with the address and the existing error text; the guide still opens after a good retry.
 3. **Overwrite check.** If the browser already holds a feed with changes, MSP asks first (the existing `ConfirmModal`), because import replaces the feed on screen.
 4. **The Move guide panel** opens at the top of the editor, beside the Feed check (which still opens as today). It shows "Moving your release: 3 of 6 steps done" and expands the first step not done. Each step has a short text, a "Show me" button that scrolls to and focuses the field or section, and "Mark done" for what MSP cannot see.
 
@@ -66,6 +66,10 @@ The guide keeps a snapshot of the source feed taken at import (feed GUID, track 
 | 6 After | Take the old release down, or ask the old host. Until then Podcast Index lists two feeds with one GUID. Check the result; a "lookalike" label is not a merge. | Leave the old release. | "Mark done" only. |
 
 The text of each step comes from the static page, so the two never disagree.
+
+**Fresh single.** Steps 1 and 3 do not apply: the blank feed already has new GUIDs and no old links. The panel shows: payment address (2), your own audio and cover addresses (4; MSP starts with none, so "done" is a link check with no broken link), save and host (5), and a shorter 6: "Check the release in Podcast Index and in an app". The word "move" is not used for this path.
+
+**Mirroring** differs from "both places" in the first design only by name; the steps are the same (new GUIDs, leave the old release alone).
 
 ## Constraints
 
@@ -99,6 +103,5 @@ Names, exact copy, the anchors that "Show me" scrolls to, the snapshot's exact s
 
 ## Open questions for Chad
 
-1. Your list says "moving or keeping it or deleting the old stuff". I read that as two paths: moving (the old copy comes down or is deleted) and the same release in both places. Right?
-2. A publisher feed gets a plain message and the normal Import (assumed above). Agree?
-3. Is "Mark done" acceptable for steps 5 and 6, or should the tour stay out of the artist's way and only show what MSP can see?
+1. A publisher feed gets a plain message and the normal Import (assumed above). Agree?
+2. Is "Mark done" acceptable for steps 5 and 6, or should the tour stay out of the artist's way and only show what MSP can see?

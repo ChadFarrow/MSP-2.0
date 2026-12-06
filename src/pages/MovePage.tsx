@@ -54,7 +54,7 @@ export function MovePage() {
 
       <main className="move-main">
         <p className="move-lead">
-          Leaving Wavlake? Find your album here. MSP loads its feed, and you change what must change.
+          Find the album that you want to move to MSP. Each result shows where it is hosted now.
         </p>
 
         <label className="move-label" htmlFor="move-search">Search for your album</label>
@@ -73,7 +73,7 @@ export function MovePage() {
           {search.kind === 'loading' && <p className="move-status">Searching…</p>}
           {search.kind === 'error' && <p className="move-status move-error">{search.message}</p>}
           {search.kind === 'done' && search.rows.length === 0 && (
-            <p className="move-status">No Wavlake album found. Try another word from the title.</p>
+            <p className="move-status">No album found. Try another word from the title.</p>
           )}
           {search.kind === 'done' && search.rows.length > 0 && (
             <ul className="move-list">
@@ -84,7 +84,10 @@ export function MovePage() {
                     : <span className="move-cover move-cover-empty" aria-hidden="true" />}
                   <span className="move-row-text">
                     <span className="move-row-title">{row.title}</span>
-                    {row.onMsp && <span className="move-badge">Already on MSP</span>}
+                    <span className="move-row-meta">
+                      <span className="move-host">{row.host}</span>
+                      {row.onMsp && <span className="move-badge">Already on MSP</span>}
+                    </span>
                   </span>
                 </li>
               ))}

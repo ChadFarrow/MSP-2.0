@@ -13,7 +13,7 @@ export interface PiSearchFeed {
   medium?: string;
 }
 
-export type MoveSearchRow = PiSearchFeed & { onMsp: boolean };
+export type MoveSearchRow = PiSearchFeed & { onMsp: boolean; host: string };
 
 const hostAndPath = (url: string): { host: string; path: string } | null => {
   try {
@@ -30,23 +30,41 @@ export function isWavlakeFeedUrl(url: string): boolean {
   return !!parts && parts.host === 'wavlake.com' && parts.path.startsWith('/feed/');
 }
 
-/** An MSP hosted feed: the path is /api/hosted/<guid> on a musicsideproject.com host. */
+const isMspHost = (host: string): boolean =>
+  host === 'musicsideproject.com' || host.endsWith('.musicsideproject.com') || host === 'msp.podtards.com';
+
+/** An MSP hosted feed: an MSP host, and a path under /api/hosted/. */
 function isMspHostedUrl(url: string): boolean {
   const parts = hostAndPath(url);
-  return !!parts && /(^|\.)musicsideproject\.com$/.test(parts.host) && parts.path.startsWith('/api/hosted/');
+  return !!parts && isMspHost(parts.host) && parts.path.startsWith('/api/hosted/');
+}
+
+const isHostOrSubdomain = (host: string, domain: string): boolean => host === domain || host.endsWith(`.${domain}`);
+
+/**
+ * Where a feed is hosted, in words an artist knows. The names are the hosts seen in Podcast
+ * Index music feeds on 2026-12-06; any other host shows its domain (often the artist's own site).
+ * Empty when the text is not an address.
+ */
+export function hostLabel(url: string): string {
+  const parts = hostAndPath(url);
+  if (!parts) return '';
+  const host = parts.host;
+  if (isHostOrSubdomain(host, 'wavlake.com')) return 'Wavlake';
+  if (isHostOrSubdomain(host, 'fountain.fm')) return 'Fountain';
+  if (isHostOrSubdomain(host, 'rssblue.com')) return 'RSS Blue';
+  if (isHostOrSubdomain(host, 'podhome.fm')) return 'Podhome';
+  if (isMspHost(host)) return 'Music Side Project';
+  return host.replace(/^www\./, '');
 }
 
 /**
- * The rows the search screen shows: music feeds on Wavlake, plus music feeds that MSP
- * already hosts (marked, because moving one again would make a second feed with one GUID).
- * Wavlake rows come first.
+ * The rows the search screen shows: every music feed, in the order Podcast Index gave, each
+ * with where it is hosted. A feed that MSP already hosts is marked, because moving it again
+ * would make a second feed with one GUID.
  */
 export function moveSearchRows(feeds: PiSearchFeed[]): MoveSearchRow[] {
-  const rows: MoveSearchRow[] = [];
-  for (const feed of feeds) {
-    if (feed.medium !== 'music') continue;
-    if (isWavlakeFeedUrl(feed.url)) rows.push({ ...feed, onMsp: false });
-    else if (isMspHostedUrl(feed.url)) rows.push({ ...feed, onMsp: true });
-  }
-  return [...rows.filter(r => !r.onMsp), ...rows.filter(r => r.onMsp)];
+  return feeds
+    .filter(feed => feed.medium === 'music')
+    .map(feed => ({ ...feed, onMsp: isMspHostedUrl(feed.url), host: hostLabel(feed.url) }));
 }

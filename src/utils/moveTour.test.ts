@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createEmptyAlbum } from '../types/feed';
-import { draftHasContent, hostLabel, isWavlakeFeedUrl, moveChecks, moveSearchRows, type MoveCheck } from './moveTour';
+import { draftHasContent, hostLabel, isWavlakeFeedUrl, isWavlakeRecipient, moveChecks, moveSearchRows, type MoveCheck } from './moveTour';
 
 const FEED_GUID = '7192ec54-3aa2-5c61-987b-51bf75f68568';
 
@@ -96,7 +96,7 @@ describe('moveChecks', () => {
       link: 'https://feeds.wavlake.com/v1/album/naddr1abc',
       ownerName: 'Wavlake',
       ownerEmail: 'support@wavlake.com',
-      imageUrl: 'https://storage.googleapis.com/wavlake-images/migrated/60a5.jpg',
+      imageUrl: 'https://images.wavlake.com/60a5.jpg',
       value: { ...base.value, recipients: [
         { name: 'Artist', address: 'sara@strike.me', split: 90, type: 'lnaddress' as const },
         { name: 'Wavlake', address: 'wavlake@wavlake.com', split: 10, type: 'lnaddress' as const, fee: true }
@@ -147,13 +147,21 @@ describe('moveChecks', () => {
     const inTrack = { ...noChannel, tracks: [{ ...noChannel.tracks[0], overrideValue: true, value: { ...a.value, recipients: [node] } }] };
     expect(byId(moveChecks(inTrack)).payment.done).toBe(false);
   });
-  it('sees Wavlake cover art on a track, and the old cloudfront hosts', () => {
+  it('sees Wavlake cover art and audio on a Wavlake domain, track art too', () => {
     const a = { ...wavlakeAlbum(), imageUrl: 'https://sarajade.example/c.jpg' };
     expect(byId(moveChecks(a)).art.done).toBe(true);
-    const t0 = { ...a.tracks[0], enclosureUrl: 'https://d12wklypp119aj.cloudfront.net/track/x.mp3', trackArtUrl: 'https://d12wklypp119aj.cloudfront.net/image/x.jpg' };
+    const t0 = { ...a.tracks[0], enclosureUrl: 'https://stream.wavlake.com/x.mp3', trackArtUrl: 'https://cdn.wavlake.com/x.jpg' };
     const c = byId(moveChecks({ ...a, tracks: [t0] }));
     expect(c.art.done).toBe(false);
     expect(c.audio.done).toBe(false);
+  });
+  it('flags only addresses on the host\'s own domain: Google storage and the old CDN pass', () => {
+    // Chad, 2026-12-06: "anything that's wavlake.com needs change". A file name with wavlake in it does not count.
+    const a = { ...wavlakeAlbum(), imageUrl: 'https://storage.googleapis.com/wavlake-images/migrated/60a5.jpg' };
+    const t0 = { ...a.tracks[0], enclosureUrl: 'https://d12wklypp119aj.cloudfront.net/track/x.mp3', trackArtUrl: 'https://d12wklypp119aj.cloudfront.net/image/x.jpg' };
+    const c = byId(moveChecks({ ...a, tracks: [t0] }));
+    expect(c.art.done).toBe(true);
+    expect(c.audio.done).toBe(true);
   });
   it('does not flag look-alike hosts or a track with no address', () => {
     const a = { ...wavlakeAlbum(), link: 'https://wavlake.com.evil.test/x', ownerEmail: 'a@notwavlake.com',
@@ -164,5 +172,22 @@ describe('moveChecks', () => {
     expect(c.audio.done).toBe(true);
     expect(c.art.done).toBe(true);
     expect(c.artist).toBeUndefined();
+  });
+});
+
+describe('isWavlakeRecipient', () => {
+  const r = (address: string, name = 'x', type: 'lnaddress' | 'node' = 'lnaddress') => ({ name, address, split: 10, type });
+  it('is true for a wavlake.com Lightning address, a subdomain, Wavlake\'s node and the name Wavlake', () => {
+    expect(isWavlakeRecipient(r('wavlake@wavlake.com'))).toBe(true);
+    expect(isWavlakeRecipient(r('Pay@Wavlake.com'))).toBe(true);
+    expect(isWavlakeRecipient(r('a@pay.wavlake.com'))).toBe(true);
+    expect(isWavlakeRecipient(r('02682b7c86f474d082fa9d274c3751291225448468691784c6f112187de975a8c2', 'x', 'node'))).toBe(true);
+    expect(isWavlakeRecipient(r('sara@strike.me', ' Wavlake '))).toBe(true);
+  });
+  it('is false for the artist and for look-alike domains', () => {
+    expect(isWavlakeRecipient(r('sarajademusic@strike.me', 'Artist'))).toBe(false);
+    expect(isWavlakeRecipient(r('a@notwavlake.com'))).toBe(false);
+    expect(isWavlakeRecipient(r('a@wavlake.com.evil.test'))).toBe(false);
+    expect(isWavlakeRecipient(r(''))).toBe(false);
   });
 });

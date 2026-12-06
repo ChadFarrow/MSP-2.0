@@ -3,7 +3,7 @@
  * Pure functions, so they run in the node test setup.
  */
 
-import type { Album, ValueBlock } from '../types/feed';
+import type { Album, ValueBlock, ValueRecipient } from '../types/feed';
 
 /**
  * The test feed that /move loads by itself while the tour is built (Chad, 2026-12-06): the Sara Jade
@@ -110,23 +110,27 @@ export function unwrapOp3(url: string): string {
   return /^https?:\/\//i.test(m[1]) ? m[1] : `https://${m[1]}`;
 }
 
-/** True when an address is on a Wavlake host, or in Wavlake's image or audio storage. */
+/**
+ * True when an address is on wavlake.com or one of its subdomains (Chad, 2026-12-06: "anything that's
+ * wavlake.com needs change"). Another host does not count, even Wavlake's own storage on Google or its
+ * old CDN, and a file name with "wavlake" in it does not count.
+ */
 function isWavlakeAddress(url: string): boolean {
   const parts = hostAndPath(unwrapOp3(url));
-  if (!parts) return false;
-  if (isHostOrSubdomain(parts.host, 'wavlake.com')) return true;
-  if (parts.host === 'd12wklypp119aj.cloudfront.net') return true;
-  return parts.host === 'storage.googleapis.com' && parts.path.startsWith('/wavlake-images/');
+  return !!parts && isHostOrSubdomain(parts.host, 'wavlake.com');
+}
+
+/** True for a recipient that is Wavlake's: a wavlake.com Lightning address, Wavlake's node, or the name Wavlake. */
+export function isWavlakeRecipient(r: ValueRecipient): boolean {
+  const address = (r.address ?? '').trim().toLowerCase();
+  if (address === WAVLAKE_NODE) return true;
+  if ((r.name ?? '').trim().toLowerCase() === 'wavlake') return true;
+  const domain = address.includes('@') ? address.split('@').pop() ?? '' : '';
+  return domain === 'wavlake.com' || domain.endsWith('.wavlake.com');
 }
 
 function valueHasWavlake(value: ValueBlock | undefined): boolean {
-  return (value?.recipients ?? []).some(r => {
-    const address = (r.address ?? '').trim().toLowerCase();
-    if (address === WAVLAKE_NODE) return true;
-    if ((r.name ?? '').trim().toLowerCase() === 'wavlake') return true;
-    const domain = address.includes('@') ? address.split('@').pop() ?? '' : '';
-    return domain === 'wavlake.com' || domain.endsWith('.wavlake.com');
-  });
+  return (value?.recipients ?? []).some(isWavlakeRecipient);
 }
 
 /**

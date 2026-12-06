@@ -33,6 +33,7 @@ import { RolePicker } from '../RolePicker';
 import { showsAlternateVersions } from '../../utils/alternateEnclosure';
 import { FeedCheckPanel } from '../FeedCheckPanel';
 import '../../pages/move.css';
+import { isWavlakeRecipient } from '../../utils/moveTour';
 import { PubDateInput } from '../PubDateInput';
 import { ConfirmModal } from '../modals/ConfirmModal';
 import { NewFeedGuidModal } from '../modals/NewFeedGuidModal';
@@ -712,6 +713,7 @@ export function Editor({ hideFeedCheck = false, moveFlags }: { hideFeedCheck?: b
               })}
               onRemove={index => dispatch({ type: 'REMOVE_RECIPIENT', payload: index })}
               onAdd={recipient => dispatch({ type: 'ADD_RECIPIENT', payload: recipient })}
+              flagRecipient={moveFlags ? isWavlakeRecipient : undefined}
             />
           </Section>
 

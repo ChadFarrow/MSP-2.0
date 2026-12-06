@@ -11,9 +11,11 @@ interface RecipientsListProps {
   onUpdate: (index: number, recipient: ValueRecipient) => void;
   onRemove: (index: number) => void;
   onAdd: (recipient: ValueRecipient) => void;
+  /** The move tour (/move): true for a recipient that still points to Wavlake. It gets an orange mark. */
+  flagRecipient?: (recipient: ValueRecipient) => boolean;
 }
 
-export function RecipientsList({ recipients, onUpdate, onRemove, onAdd }: RecipientsListProps) {
+export function RecipientsList({ recipients, onUpdate, onRemove, onAdd, flagRecipient }: RecipientsListProps) {
   const { state: nostrState } = useNostr();
 
   // Lightning address from the logged-in user's Nostr profile (kind-0 lud16), if any.
@@ -43,11 +45,14 @@ export function RecipientsList({ recipients, onUpdate, onRemove, onAdd }: Recipi
     }
   });
 
-  const renderRecipient = (recipient: ValueRecipient, originalIndex: number, isSupport = false) => (
+  const renderRecipient = (recipient: ValueRecipient, originalIndex: number, isSupport = false) => {
+    const flagged = !isSupport && !!flagRecipient?.(recipient);
+    const flagClass = flagged ? ' move-flag' : '';
+    return (
     <div key={originalIndex} className="repeatable-item">
       <div className="repeatable-item-content">
         <div className="form-grid">
-          <div className="form-group">
+          <div className={`form-group${flagClass}`}>
             <label className="form-label">Name{!isSupport && <InfoIcon text={FIELD_INFO.recipientName} />}</label>
             <input
               type="text"
@@ -59,9 +64,9 @@ export function RecipientsList({ recipients, onUpdate, onRemove, onAdd }: Recipi
               style={isSupport ? { opacity: 0.7, cursor: 'default' } : undefined}
             />
           </div>
-          <div className="form-group">
+          <div className={`form-group${flagClass}`}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-              <label className="form-label" style={{ marginBottom: 0 }}>Address{!isSupport && <InfoIcon text={FIELD_INFO.recipientAddress} />}</label>
+              <label className="form-label" style={{ marginBottom: 0 }}>Address{!isSupport && <InfoIcon text={FIELD_INFO.recipientAddress} />}{flagged && <span className="move-flag-tag">Change: points to Wavlake</span>}</label>
               {!isSupport && nostrLud16 && (
                 recipient.address.trim().toLowerCase() === nostrLud16.toLowerCase() ? (
                   <span
@@ -152,7 +157,8 @@ export function RecipientsList({ recipients, onUpdate, onRemove, onAdd }: Recipi
         </button>
       </div>
     </div>
-  );
+    );
+  };
 
   const hasUserWithAddress = userRecipients.some(({ recipient }) => recipient.address);
 

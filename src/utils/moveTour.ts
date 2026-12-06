@@ -5,6 +5,14 @@
 
 import type { Album, ValueBlock } from '../types/feed';
 
+/**
+ * The test feed that /move loads by itself while the tour is built (Chad, 2026-12-06): the Sara Jade
+ * album "Splinters" on Wavlake (feed GUID 164d8428-8ade-5317-b001-3aab2fbefd75). `/move?search=1`
+ * shows the search box; `/move?feed=<address>` loads another feed. Remove this when the tour is done.
+ */
+export const MOVE_TEST_FEED_URL =
+  'https://feeds.wavlake.com/v1/album/naddr1qqjr2dn9xd3kxdrr95cnqvtp956xvcee94skgveh94jxyvtzv5cnvv3hvvunwq3q7tc9tvnk0gcpgy8uerwk6vsxxd60lnlu93690hckwnqh68u3ffkqxpqqqzz4kt59l03';
+
 /** One feed as /api/pisearch returns it. */
 export interface PiSearchFeed {
   id: number;

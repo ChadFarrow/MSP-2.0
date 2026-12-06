@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { describeImportError } from '../utils/feedInspect';
 import { albumStorage } from '../utils/storage';
-import { draftHasContent, moveSearchRows, type MoveSearchRow, type PiSearchFeed } from '../utils/moveTour';
+import { draftHasContent, MOVE_TEST_FEED_URL, moveSearchRows, type MoveSearchRow, type PiSearchFeed } from '../utils/moveTour';
 import { fetchFeedFromUrl, isPublisherFeed, parseRssFeed } from '../utils/xmlParser';
 import './move.css';
 
@@ -56,13 +56,12 @@ export function MovePage({ onLoad }: { onLoad: (pick: MovePick) => void }) {
     };
   }, [query]);
 
-  /** Fetch the feed of one row, and hand it to the app to import. */
-  const pick = async (row: MoveSearchRow) => {
+  /** Fetch a feed, and hand it to the app to import. `rowId` is the search row, or -1 for ?feed=. */
+  const loadFeed = async (url: string, rowId: number, askBeforeReplacing = true) => {
     setPickError('');
-    if (row.onMsp && !window.confirm('MSP already hosts this album. Moving it again makes a second feed with the same GUID. Continue?')) return;
-    setPicking(row.id);
+    setPicking(rowId);
     try {
-      const xml = await fetchFeedFromUrl(row.url);
+      const xml = await fetchFeedFromUrl(url);
       if (isPublisherFeed(xml)) {
         setPickError('This is a publisher feed. The tour does not cover publisher feeds yet.');
         return;
@@ -72,14 +71,38 @@ export function MovePage({ onLoad }: { onLoad: (pick: MovePick) => void }) {
       } catch (err) {
         throw new Error(describeImportError(xml, err));
       }
-      if (draftHasContent(albumStorage.load()) && !window.confirm('This replaces the feed that is saved in this browser. Continue?')) return;
-      onLoad({ xml, url: row.url });
+      if (askBeforeReplacing && draftHasContent(albumStorage.load()) && !window.confirm('This replaces the feed that is saved in this browser. Continue?')) return;
+      onLoad({ xml, url });
     } catch (err) {
       setPickError(err instanceof Error ? err.message : 'Could not load this feed. Try again.');
     } finally {
       setPicking(null);
     }
   };
+
+  const pick = (row: MoveSearchRow) => {
+    if (row.onMsp && !window.confirm('MSP already hosts this album. Moving it again makes a second feed with the same GUID. Continue?')) return;
+    void loadFeed(row.url, row.id);
+  };
+
+  // /move loads the test feed at once while the tour is built (MOVE_TEST_FEED_URL). /move?search=1
+  // shows the search box, and /move?feed=<address> loads another feed. Only http(s) addresses; the
+  // fetch goes through the same guarded loader. No draft confirm: a reload while designing must not ask.
+  const autoLoadDone = useRef(false);
+  useEffect(() => {
+    if (autoLoadDone.current) return;
+    autoLoadDone.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const fromLink = params.get('feed')?.trim();
+    if (!fromLink && params.has('search')) return;
+    const url = fromLink || MOVE_TEST_FEED_URL;
+    if (!/^https?:\/\//i.test(url)) {
+      setPickError('The feed address must start with https://');
+      return;
+    }
+    void loadFeed(url, -1, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="move-page">
@@ -107,6 +130,7 @@ export function MovePage({ onLoad }: { onLoad: (pick: MovePick) => void }) {
 
         <div className="move-results" aria-live="polite">
           {search.kind === 'loading' && <p className="move-status">Searching…</p>}
+          {picking === -1 && <p className="move-status">Loading feed…</p>}
           {pickError && <p className="move-status move-error" role="alert">{pickError}</p>}
           {search.kind === 'error' && <p className="move-status move-error">{search.message}</p>}
           {search.kind === 'done' && search.rows.length === 0 && (

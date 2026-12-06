@@ -1,4 +1,8 @@
-/* The move tour page (src/pages/MovePage.tsx). Uses the app tokens from App.css. */
+/* The move tour page (src/pages/MovePage.tsx). Uses the app tokens from App.css.
+   Orange marks use an opaque tint (--move-warn-fill), not the see-through --warning-bg: Safari
+   smooths text better on a solid fill (Chad saw jagged text on the chips, 2026-12-06). */
+:root { --move-warn-fill: color-mix(in srgb, var(--warning) 16%, var(--bg-secondary)); }
+.move-chip, .move-flag-tag, .move-badge, .move-checklist-toggle { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
 .move-page { min-height: 100vh; background: var(--bg-primary); color: var(--text-secondary); }
 .move-header { display: flex; align-items: center; gap: .75rem; padding: 1rem; border-bottom: 1px solid var(--border-color); }
 .move-header h1 { margin: 0; font-size: 1.25rem; color: var(--text-primary); }
@@ -17,7 +21,7 @@
 .move-row-title { color: var(--text-primary); overflow-wrap: anywhere; }
 .move-row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
 .move-host { color: var(--text-muted); font-size: .9rem; overflow-wrap: anywhere; }
-.move-badge { font-size: .8rem; padding: .1rem .5rem; border-radius: 999px; color: var(--warning); background: var(--warning-bg); }
+.move-badge { font-size: .8rem; padding: .1rem .5rem; border-radius: 10px; color: var(--warning); background-color: var(--move-warn-fill); }
 
 .move-row:hover:not(:disabled) { border-color: var(--border-focus); }
 .move-row:focus-visible { outline: 3px solid var(--accent-secondary); outline-offset: 2px; }
@@ -31,14 +35,19 @@
 .move-checklist-toggle { min-height: 32px; padding: 0 .75rem; border: 1px solid var(--border-color); border-radius: 8px; background: transparent; color: var(--text-secondary); font: inherit; font-size: .9rem; cursor: pointer; }
 .move-checklist-toggle:focus-visible { outline: 3px solid var(--accent-secondary); outline-offset: 2px; }
 .move-chips { list-style: none; margin: .5rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem; }
-.move-chip { display: inline-flex; align-items: center; gap: .3rem; min-height: 28px; padding: 0 .6rem; border-radius: 999px; font-size: .85rem; border: 1px solid var(--border-color); color: var(--text-secondary); }
-.move-chip-todo { color: var(--warning); background: var(--warning-bg); border-color: var(--warning); font-weight: 600; }
+.move-chip { display: inline-flex; align-items: center; gap: .3rem; min-height: 28px; padding: 0 .65rem; border-radius: 14px; font-size: .85rem; border: 1px solid var(--border-color); color: var(--text-secondary); }
+.move-chip-todo { color: var(--warning); background-color: var(--move-warn-fill); border-color: var(--warning); font-weight: 600; }
 .move-chip-done { color: var(--success); }
 .move-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .move-checklist-list { list-style: none; margin: .6rem 0 0; padding: 0; display: grid; gap: .4rem; }
 .move-check { padding: .4rem .6rem; border-radius: 10px; border: 1px solid transparent; }
-.move-check-todo { background: var(--warning-bg); border-color: var(--warning); }
+.move-check-todo { background-color: var(--move-warn-fill); border-color: var(--warning); }
 .move-check-done { border-color: var(--border-color); }
 .move-check-text { display: flex; flex-direction: column; min-width: 0; }
 .move-check-label { color: var(--text-primary); font-weight: 600; }
 .move-check-state { color: var(--text-muted); font-size: .9rem; }
+
+/* Orange mark on a form field that still points to Wavlake (Editor.tsx, tour only). */
+.form-group.move-flag { border-left: 4px solid var(--warning); padding-left: .6rem; border-radius: 4px; }
+.form-group.move-flag .form-input { border-color: var(--warning); box-shadow: 0 0 0 1px var(--warning); }
+.move-flag-tag { display: inline-block; margin-left: .5rem; padding: .05rem .5rem; border-radius: 10px; font-size: .75rem; font-weight: 600; color: var(--warning); background-color: var(--move-warn-fill); border: 1px solid var(--warning); vertical-align: middle; }

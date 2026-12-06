@@ -1,5 +1,5 @@
 // MSP 2.0 - Music Side Project Studio
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { FeedProvider, useFeed } from './store/feedStore.tsx';
 import type { FeedType } from './store/feedStore.tsx';
 import { NostrProvider, useNostr } from './store/nostrStore.tsx';
@@ -31,6 +31,7 @@ import { VerifyMagicLink } from './pages/VerifyMagicLink';
 import { ChartsPage } from './pages/ChartsPage';
 import { MovePage, type MovePick } from './pages/MovePage';
 import { MoveChecklist } from './components/MoveChecklist';
+import { moveChecks } from './utils/moveTour';
 import type { Album, Track } from './types/feed';
 // The 40px header logo. Points at the 192px file in public/ rather than importing
 // assets/msp-logo.png, which is a 1024x1024 PNG weighing 1,810,143 bytes — the
@@ -253,6 +254,12 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
     }
   };
 
+  // Ids of what still points to Wavlake, for the orange marks on the form fields (tour only).
+  const moveFlags = useMemo(
+    () => (moveImport ? new Set(moveChecks(state.album).filter(c => !c.done).map(c => c.id)) : undefined),
+    [moveImport, state.album]
+  );
+
   // The move tour (/move) hands over the feed that the artist picked. Import it once, as if the
   // artist had pasted its address in Import: GUIDs are kept, and the Feed check opens.
   const moveImportDone = useRef(false);
@@ -463,7 +470,7 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
         </header>
         <BetaBanner />
         {moveImport && <MoveChecklist album={state.album} />}
-        {state.feedType === 'publisher' ? <PublisherEditor /> : <Editor key={`${state.feedType}-${state.album?.podcastGuid}-${state.videoFeed?.podcastGuid}`} hideFeedCheck={!!moveImport} />}
+        {state.feedType === 'publisher' ? <PublisherEditor /> : <Editor key={`${state.feedType}-${state.album?.podcastGuid}-${state.videoFeed?.podcastGuid}`} hideFeedCheck={!!moveImport} moveFlags={moveFlags} />}
         <div className="bottom-toolbar">
           {!moveImport && (
             <>

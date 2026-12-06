@@ -83,7 +83,7 @@ export function draftHasContent(album: Album | null): boolean {
 
 /** One thing in the feed that points to Wavlake and that the artist must change. */
 export interface MoveCheck {
-  id: 'artist' | 'website' | 'ownerEmail' | 'payment' | 'audio' | 'art';
+  id: 'artist' | 'website' | 'ownerName' | 'ownerEmail' | 'payment' | 'audio' | 'art';
   /** Short name of the item, as the checklist shows it. */
   label: string;
   /** True when the value no longer points to Wavlake. */
@@ -135,9 +135,11 @@ export function moveChecks(album: Album): MoveCheck[] {
   // Some artists add "(Wavlake)" to their name on purpose, to tell their hosts apart. The item is
   // listed only when the name has Wavlake in it, and it goes away when the artist removes it.
   const artist: MoveCheck[] = /wavlake/i.test(album.author ?? '') ? [{ id: 'artist', label: 'Artist name', done: false }] : [];
+  const ownerName: MoveCheck[] = /wavlake/i.test(album.ownerName ?? '') ? [{ id: 'ownerName', label: 'Owner name', done: false }] : [];
   return [
     ...artist,
     { id: 'website', label: 'Website', done: !isWavlakeAddress(album.link ?? '') },
+    ...ownerName,
     { id: 'ownerEmail', label: 'Owner email', done: !(ownerDomain === 'wavlake.com' || ownerDomain.endsWith('.wavlake.com')) },
     { id: 'payment', label: 'Wavlake payment split', done: !payment },
     { id: 'audio', label: 'Audio files', done: audio === 0, count: audio },

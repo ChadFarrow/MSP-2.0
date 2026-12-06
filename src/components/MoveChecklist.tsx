@@ -6,6 +6,7 @@ import '../pages/move.css';
 const HINTS: Record<string, string> = {
   artist: 'Take "Wavlake" out of the name.',
   website: 'Use your own site.',
+  ownerName: 'Use your own name.',
   ownerEmail: 'Use your own email.',
   payment: 'Remove the Wavlake split.',
   audio: 'Host the files yourself.',

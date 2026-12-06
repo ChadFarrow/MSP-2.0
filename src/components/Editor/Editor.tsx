@@ -32,6 +32,7 @@ import { AdditionalPublishers } from './AdditionalPublishers';
 import { RolePicker } from '../RolePicker';
 import { showsAlternateVersions } from '../../utils/alternateEnclosure';
 import { FeedCheckPanel } from '../FeedCheckPanel';
+import '../../pages/move.css';
 import { PubDateInput } from '../PubDateInput';
 import { ConfirmModal } from '../modals/ConfirmModal';
 import { NewFeedGuidModal } from '../modals/NewFeedGuidModal';
@@ -131,7 +132,10 @@ function Op3StatsLink({ podcastGuid }: { podcastGuid: string }) {
 }
 
 // hideFeedCheck: the move tour (/move) drops the Feed check, its launcher and its link probes.
-export function Editor({ hideFeedCheck = false }: { hideFeedCheck?: boolean } = {}) {
+// moveFlags: ids from moveChecks() that still point to Wavlake. Their fields get an orange mark.
+export function Editor({ hideFeedCheck = false, moveFlags }: { hideFeedCheck?: boolean; moveFlags?: ReadonlySet<string> } = {}) {
+  const flagClass = (id: string) => (moveFlags?.has(id) ? ' move-flag' : '');
+  const flagTag = (id: string) => (moveFlags?.has(id) ? <span className="move-flag-tag">Change: points to Wavlake</span> : null);
   const { state, dispatch } = useFeed();
   const { state: nostrState } = useNostr();
   const { showBeta } = useExperimental();
@@ -307,8 +311,8 @@ export function Editor({ hideFeedCheck = false }: { hideFeedCheck?: boolean } = 
           {/* Album/Video Info Section */}
           <Section title={isVideo ? "Video Info" : "Album Info"} icon={isVideo ? "🎬" : "💿"}>
             <div className="form-grid">
-              <div className="form-group">
-                <label className="form-label">Artist/Band <span className="required">*</span><InfoIcon text={FIELD_INFO.author} /></label>
+              <div className={`form-group${flagClass('artist')}`}>
+                <label className="form-label">Artist/Band <span className="required">*</span><InfoIcon text={FIELD_INFO.author} />{flagTag('artist')}</label>
                 <input
                   type="text"
                   className="form-input"
@@ -327,8 +331,8 @@ export function Editor({ hideFeedCheck = false }: { hideFeedCheck?: boolean } = 
                   onChange={e => dispatch({ type: 'UPDATE_ALBUM', payload: { title: e.target.value } })}
                 />
               </div>
-              <div className="form-group">
-                <label className="form-label">Website<InfoIcon text={FIELD_INFO.link} /></label>
+              <div className={`form-group${flagClass('website')}`}>
+                <label className="form-label">Website<InfoIcon text={FIELD_INFO.link} />{flagTag('website')}</label>
                 <input
                   type="url"
                   className="form-input"
@@ -418,8 +422,8 @@ export function Editor({ hideFeedCheck = false }: { hideFeedCheck?: boolean } = 
                   onChange={e => dispatch({ type: 'UPDATE_ALBUM', payload: { keywords: e.target.value } })}
                 />
               </div>
-              <div className="form-group">
-                <label className="form-label">Owner Name<InfoIcon text={FIELD_INFO.ownerName} /></label>
+              <div className={`form-group${flagClass('ownerName')}`}>
+                <label className="form-label">Owner Name<InfoIcon text={FIELD_INFO.ownerName} />{flagTag('ownerName')}</label>
                 <input
                   type="text"
                   className="form-input"
@@ -428,8 +432,8 @@ export function Editor({ hideFeedCheck = false }: { hideFeedCheck?: boolean } = 
                   onChange={e => dispatch({ type: 'UPDATE_ALBUM', payload: { ownerName: e.target.value } })}
                 />
               </div>
-              <div className="form-group">
-                <label className="form-label">Owner Email<InfoIcon text={FIELD_INFO.ownerEmail} /></label>
+              <div className={`form-group${flagClass('ownerEmail')}`}>
+                <label className="form-label">Owner Email<InfoIcon text={FIELD_INFO.ownerEmail} />{flagTag('ownerEmail')}</label>
                 <input
                   type="email"
                   className="form-input"

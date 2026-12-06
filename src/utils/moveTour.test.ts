@@ -94,6 +94,7 @@ describe('moveChecks', () => {
       ...base,
       author: 'Sara Jade (Wavlake)',
       link: 'https://feeds.wavlake.com/v1/album/naddr1abc',
+      ownerName: 'Wavlake',
       ownerEmail: 'support@wavlake.com',
       imageUrl: 'https://storage.googleapis.com/wavlake-images/migrated/60a5.jpg',
       value: { ...base.value, recipients: [
@@ -107,23 +108,30 @@ describe('moveChecks', () => {
 
   it('flags every Wavlake value of a Wavlake album, and counts the tracks', () => {
     const c = byId(moveChecks(wavlakeAlbum()));
-    expect(Object.keys(c)).toEqual(['artist', 'website', 'ownerEmail', 'payment', 'audio', 'art']);
-    for (const id of ['artist', 'website', 'ownerEmail', 'payment', 'art']) expect(c[id].done).toBe(false);
+    expect(Object.keys(c)).toEqual(['artist', 'website', 'ownerName', 'ownerEmail', 'payment', 'audio', 'art']);
+    for (const id of ['artist', 'website', 'ownerName', 'ownerEmail', 'payment', 'art']) expect(c[id].done).toBe(false);
     expect(c.audio.done).toBe(false);
     expect(c.audio.count).toBe(1);
   });
   it('lists the artist name only when it has Wavlake in it, in any case and place', () => {
     const ids = (author: string) => moveChecks({ ...wavlakeAlbum(), author }).map(c => c.id);
-    expect(ids('Sara Jade')).toEqual(['website', 'ownerEmail', 'payment', 'audio', 'art']);
+    expect(ids('Sara Jade')).toEqual(['website', 'ownerName', 'ownerEmail', 'payment', 'audio', 'art']);
     expect(ids('')).not.toContain('artist');
     for (const name of ['Sara Jade (Wavlake)', 'Sara Jade (wavlake)', 'WAVLAKE: Sara Jade']) {
       const c = byId(moveChecks({ ...wavlakeAlbum(), author: name }));
       expect(c.artist.done).toBe(false);
     }
   });
+  it('lists the owner name only when it has Wavlake in it', () => {
+    const ids = (ownerName: string) => moveChecks({ ...wavlakeAlbum(), ownerName }).map(c => c.id);
+    expect(ids('Sara Jade')).not.toContain('ownerName');
+    expect(ids('')).not.toContain('ownerName');
+    expect(ids('Wavlake')).toContain('ownerName');
+    expect(ids('sara jade (WAVLAKE)')).toContain('ownerName');
+  });
   it('marks each item done once the value no longer points to Wavlake', () => {
     const fixed = {
-      ...wavlakeAlbum(), author: 'Sara Jade', link: 'https://sarajade.example',
+      ...wavlakeAlbum(), author: 'Sara Jade', ownerName: 'Sara Jade', link: 'https://sarajade.example',
       ownerEmail: 'sara@example.org', imageUrl: 'https://sarajade.example/cover.jpg',
       value: { ...wavlakeAlbum().value, recipients: [{ name: 'Sara', address: 'sara@strike.me', split: 100, type: 'lnaddress' as const }] },
       tracks: wavlakeAlbum().tracks.map(t => ({ ...t, enclosureUrl: 'https://cdn.example.org/a.mp3' }))
@@ -149,7 +157,7 @@ describe('moveChecks', () => {
   });
   it('does not flag look-alike hosts or a track with no address', () => {
     const a = { ...wavlakeAlbum(), link: 'https://wavlake.com.evil.test/x', ownerEmail: 'a@notwavlake.com',
-      tracks: [{ ...wavlakeAlbum().tracks[0], enclosureUrl: '' }], imageUrl: '', author: 'Sara Jade' };
+      tracks: [{ ...wavlakeAlbum().tracks[0], enclosureUrl: '' }], imageUrl: '', author: 'Sara Jade', ownerName: '' };
     const c = byId(moveChecks({ ...a, value: { ...a.value, recipients: [] } }));
     expect(c.website.done).toBe(true);
     expect(c.ownerEmail.done).toBe(true);

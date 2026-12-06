@@ -2,6 +2,15 @@
 
 Date: 2026-12-06. Status: draft for Chad's approval. Builds on `2026-12-06-move-guide-design.md` (the static `/move` page, PR #206, approach C there).
 
+## Phase 1: one path only (Chad, 2026-12-06)
+
+Chad: "maybe we need to do one path at a time until we figure out what all this needs to do ... for the first one, let's set it up for a user that's leaving Wavlake to host their own stuff." So the first build covers only **moving everything**: the artist takes their Wavlake album feed, imports it into MSP (GUIDs kept), changes what must change, hosts the audio, art and feed file on their own host, and shuts down the Wavlake copy.
+
+- In Phase 1: the path "moving everything" (steps 1 to 6 below), for an album feed. The question "moving, mirroring, or a fresh single" is not asked yet.
+- Later phases, kept in this document as the plan: mirroring, and the fresh single. Each is one more path on the same guide panel.
+- Out: publisher feeds (above), and anything that needs Wavlake's help.
+- Phase 1 may use what is known about the shape of a Wavlake feed (its payment node and custom key, its audio and publisher addresses, its owner email: see `research/wavlake-move.md`) to say exactly what to change. Whether the tour may NAME Wavlake is open: see "Open question" at the end.
+
 ## Intent
 
 An artist who has a release on one host and wants it on Music Side Project Studio (MSP) goes to `/move`, answers a few questions, and lands in MSP with their feed already loaded and a guide that walks them through each change, one step at a time. Chad (2026-12-06): "all the steps that I'm showing people here to do, I kind of want to guide them through it in a way." The static page shows the steps as text; it loads nothing, and Chad said it is "still like the wall of text with two questions".
@@ -106,3 +115,7 @@ Names, exact copy, the anchors that "Show me" scrolls to, the snapshot's exact s
 - **Publisher feeds are skipped for now** ("I don't have a good solution, just skip those"). The tour shows a plain message that publisher feeds are not covered yet. It is not an error, and it does not try to convert one.
 - **"Mark done" stays** for the steps that MSP cannot see ("it would kind of help").
 - **The core idea:** an artist who already has a feed imports the old feed, and the tour tells them what must change to move it from the current host to the new one. The guide panel does exactly this; each step names what in the imported feed still points at the old host.
+
+## Open question for Chad
+
+The entry page and tests avoid any host name, by Chad's earlier rule. For Phase 1 the tour could name Wavlake once the imported feed is detected as a Wavlake feed (so a step can say "this payment recipient is Wavlake's"), while the public `/move` page stays general. Or it stays general everywhere and only says "the old host". Pending Chad.

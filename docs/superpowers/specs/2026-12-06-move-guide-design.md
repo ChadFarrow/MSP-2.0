@@ -76,6 +76,13 @@ Is this release moving, or will the same release stay where it is too?
 
 ## Where is your audio? (added 2026-12-06)
 
+### Anti-goal: no free hosting that MSP offers (Chad, 2026-12-06)
+
+MSP must not offer or point to free, anonymous upload. Chad has seen AI and spam uploads on Wavlake, and "Music Side Project" is a name with years of history that he took over from someone else: he wants to keep it for genuine, real artists. A cost or a setup step keeps spam out. So the hosting list names only places that the artist sets up and owns: their own site, a paid plan, or a free account that they create themselves. It does not name a public free Blossom server. Chad likes nostr.build because its web page works like a cloud drive, and it is a paid plan. Primal's free Blossom server works, but it is hard to see your files there.
+
+Note: "Host on MSP" already hosts feed files (XML only, not audio). It is an existing feature and this guide leaves it as it is. Chad: he prefers that the artist hosts the feed file too.
+
+
 Chad: MSP does not host artists' songs, so the artist needs a host before they start (Chad, 2026-12-06). The page asks: "Is your audio already hosted somewhere?"
 
 - **Yes:** use it. If the artist has a website, host everything there. The page lists three checks for an audio address: a direct `https` address of the file, a stable address (no new address on each upload, no redirect to an expiring link), and seeking support.

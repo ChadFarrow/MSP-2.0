@@ -2,14 +2,23 @@
 
 Date: 2026-12-06. Status: draft for Chad's approval. Builds on `2026-12-06-move-guide-design.md` (the static `/move` page, PR #206, approach C there).
 
-## Phase 1: one path only (Chad, 2026-12-06)
+## Phase 1: one working example, private (Chad, 2026-12-06)
 
-Chad: "maybe we need to do one path at a time until we figure out what all this needs to do ... for the first one, let's set it up for a user that's leaving Wavlake to host their own stuff." So the first build covers only **moving everything**: the artist takes their Wavlake album feed, imports it into MSP (GUIDs kept), changes what must change, hosts the audio, art and feed file on their own host, and shuts down the Wavlake copy.
+Chad: "I was going too broad ... I think I need to just build one example. And then figure out what I'm gonna do. So I want this to live on musicsideproject.com/move. But add the same Nostr gate to it so that only I can log in to view it, until we get it done. And I'm fine with using the Wavlake wording and everything, because we might just have to do that." Also: "let's set it up for a user that's leaving Wavlake to host their own stuff."
 
-- In Phase 1: the path "moving everything" (steps 1 to 6 below), for an album feed. The question "moving, mirroring, or a fresh single" is not asked yet.
-- Later phases, kept in this document as the plan: mirroring, and the fresh single. Each is one more path on the same guide panel.
-- Out: publisher feeds (above), and anything that needs Wavlake's help.
-- Phase 1 may use what is known about the shape of a Wavlake feed (its payment node and custom key, its audio and publisher addresses, its owner email: see `research/wavlake-move.md`) to say exactly what to change. Whether the tour may NAME Wavlake is open: see "Open question" at the end.
+**What gets built.** One path: an artist leaves Wavlake. They paste their Wavlake album feed address, MSP imports it (every GUID kept), a guide panel names what is Wavlake's and must change, and they host audio, art and the feed file on their own host and shut down the Wavlake copy.
+
+**Where it lives.** `musicsideproject.com/move` is an app route, like `/charts` and `/admin`: `App.tsx` renders `ThemeProvider`, `ExperimentalProvider`, `NostrProvider`, a gate, and then `FeedProvider` with the normal editor in "move mode". `vercel.json` rewrites `/move` to `/` (as `/charts` does). The static `public/move/index.html`, its rewrite to `/move/index.html` and `src/utils/movePage.test.ts` go away; their wording moves into the panel. No URL parameters and no hand-off are needed, because the start screen is inside the same app.
+
+**The gate.** Same as `/charts` and `/admin`: the visitor signs in with Nostr; the server decides whether that key is an admin (`MSP_ADMIN_PUBKEYS`, hex). Anyone else sees "This page is private for now" and the sign-in button, and nothing of the tour. The builder reuses the existing admin check if one fits; a new endpoint would carry `Cache-Control: private, no-store` and goes through the security reviewer. Honest limit, to be stated in the PR: the tour's code is in the public bundle, so the gate hides the page from visitors and does not hide the code. There is no secret behind it: the feed is fetched at the visitor's own request. Removing the gate later is one line.
+
+**Screen 1 (in the app, behind the gate).** "Leaving Wavlake?": a field for the Wavlake feed address and the question "Do you have a website?" (yes: host everything there; no: the list of places to host from the first design, set up and owned by the artist). One button runs the import. If the feed does not look like a Wavlake feed, the tour says so and goes on with general wording. A publisher feed gets a plain message and the normal Import.
+
+**The guide panel names Wavlake.** Wavlake's feed shape (from `research/wavlake-move.md`, to be verified on a real feed): a payment recipient that is Wavlake's node with custom key `16180339`, audio on Wavlake's CDN behind an OP3 prefix, a publisher link to the artist's Wavlake page, `itunes:owner` contact `contact@wavlake.com`. Each step says which of these it found: "This payment recipient is Wavlake's node. Replace it with your own." The OP3 prefix is a stats service, not Wavlake: whether to keep it is a builder decision to verify. How an artist deletes a release on Wavlake is not verified: the last step says "take it down in Wavlake's own settings" and no more.
+
+**Phase 1 does not include:** the mirroring path, the fresh-single path, publisher feeds, a public release, a link from the normal app, and the Desktop App port (owed when it goes public, because `App.tsx` is a diverged file).
+
+**PR route.** It is a UI change, so it goes to `ui-batch`. The static-page PR #206 (draft, `hold`) is superseded by this. What happens to #206 is Chad's call (retarget it, or close it and start a clean branch from `master`); an agent does not release or change a held PR by itself.
 
 ## Intent
 
@@ -35,14 +44,14 @@ Why now: Wavlake is changing its business model, and artists may move. Chad want
 ## Anti-goals (a failure even if it works)
 
 - MSP offers or points to free anonymous upload (Chad: spam and AI uploads, keep the name for genuine artists). The guide lists only places the artist sets up and owns.
-- The guide names an old host anywhere, in code, copy or tests of the entry page.
+- (Dropped on 2026-12-06: the Phase 1 tour may name Wavlake. The public static page that avoided host names is replaced.)
 - A change to how feeds are parsed or written. The tour must use `handleImport` / `handleTemplateImport` and the normal Save paths; the import-then-save round trip is the area that has broken most (see CLAUDE.md "Hot spots").
 - The guide blocks anything. Like the Feed check, it only advises.
 - A visible link from the normal app to the tour. It stays hidden until Chad releases it.
 
 ## The flow
 
-1. **`/move` entry (static file, already built).** It becomes a short stepper, one question per screen, in this order (Chad, 2026-12-06: "they would say if they're moving or keeping it or deleting the old stuff, and then let us know if they have a website or not, and then they paste in their Wavlake RSS feed"): (1) what are you doing: **moving everything** (the old catalog comes down and MSP takes over), **mirroring** what is already hosted elsewhere here to try MSP (the old one stays up), or **trying a fresh feed** with a new single that is not hosted anywhere (Chad, 2026-12-06); (2) do you have a website; (3) paste the address of the old feed (skipped for a fresh single). Question 2 decides the hosting advice: with a website, "host the files there" and the three address checks; without one, the list of places to host from the first design (own paid plan or an account the artist makes; never a free upload that MSP offers). The last screen has one button, "Open in MSP". The page sends no request and stores nothing; it only navigates to `/?move=moving|mirror|new&feed=<encoded address>` (no `feed` for `new`), and may keep the website answer in the address as `site=yes|no`. With JavaScript off the old text page remains.
+1. **`/move` entry (the later, public flow; Phase 1 replaces it with the in-app screen 1 above).** It becomes a short stepper, one question per screen, in this order (Chad, 2026-12-06: "they would say if they're moving or keeping it or deleting the old stuff, and then let us know if they have a website or not, and then they paste in their Wavlake RSS feed"): (1) what are you doing: **moving everything** (the old catalog comes down and MSP takes over), **mirroring** what is already hosted elsewhere here to try MSP (the old one stays up), or **trying a fresh feed** with a new single that is not hosted anywhere (Chad, 2026-12-06); (2) do you have a website; (3) paste the address of the old feed (skipped for a fresh single). Question 2 decides the hosting advice: with a website, "host the files there" and the three address checks; without one, the list of places to host from the first design (own paid plan or an account the artist makes; never a free upload that MSP offers). The last screen has one button, "Open in MSP". The page sends no request and stores nothing; it only navigates to `/?move=moving|mirror|new&feed=<encoded address>` (no `feed` for `new`), and may keep the website answer in the address as `site=yes|no`. With JavaScript off the old text page remains.
 2. **MSP start.** For `new`, MSP starts a blank feed (the existing Start Blank) and opens the guide with the fresh-single steps below; nothing is fetched. Otherwise, on first render, MSP reads `move` and `feed`, removes both from the address bar (`history.replaceState`), and runs one import: fetch with the existing `fetchFeedFromUrl` (through `/api/proxy-feed`), then `handleImport(xml, url)` for moving or `handleTemplateImport(xml)` for mirroring. A publisher feed stops here with the message above. A fetch or parse error opens Import prefilled with the address and the existing error text; the guide still opens after a good retry.
 3. **Overwrite check.** If the browser already holds a feed with changes, MSP asks first (the existing `ConfirmModal`), because import replaces the feed on screen.
 4. **The Move guide panel** opens at the top of the editor, beside the Feed check (which still opens as today). It shows "Moving your release: 3 of 6 steps done" and expands the first step not done. Each step has a short text, a "Show me" button that scrolls to and focuses the field or section, and "Mark done" for what MSP cannot see.
@@ -85,7 +94,7 @@ The text of each step comes from the static page, so the two never disagree.
 - **UI change.** It goes through `ui-batch` (Chad tests and merges the batch). The review gate routes `App.tsx` and `Editor.tsx` to security and ui.
 - **Desktop App fork.** `App.tsx` is a diverged file, so the mount point needs a port PR. Put the logic in new files (`src/components/MoveGuidePanel.tsx`, `src/utils/moveGuide.ts`) and copy them byte-identically to the fork; keep `feedStore.tsx` untouched if possible (the fork diverged on it). Because the packaged app has no same-origin `/api`, the start-up fetch must use the existing import path that already works there, not a new plain `fetch('/api/…')`.
 - **No new network calls** except the one existing feed fetch the artist asked for. The entry page sends none.
-- **No old-host name** in the entry page, panel copy or tests. Compare hostnames and values from the snapshot instead.
+- Phase 1 may name Wavlake in the panel copy. Detection of what is Wavlake's must come from the feed's own values, checked on a real Wavlake feed, never guessed.
 - **The feed's GUIDs are never changed by the guide.** Only the artist's press changes a track GUID (rule in CLAUDE.md).
 - STE-style short copy, phone layout (390 and 320 px, touch targets 24 px or more), keyboard reachable, dark and light.
 
@@ -116,6 +125,6 @@ Names, exact copy, the anchors that "Show me" scrolls to, the snapshot's exact s
 - **"Mark done" stays** for the steps that MSP cannot see ("it would kind of help").
 - **The core idea:** an artist who already has a feed imports the old feed, and the tour tells them what must change to move it from the current host to the new one. The guide panel does exactly this; each step names what in the imported feed still points at the old host.
 
-## Open question for Chad
+## Decisions by Chad, continued (2026-12-06)
 
-The entry page and tests avoid any host name, by Chad's earlier rule. For Phase 1 the tour could name Wavlake once the imported feed is detected as a Wavlake feed (so a step can say "this payment recipient is Wavlake's"), while the public `/move` page stays general. Or it stays general everywhere and only says "the old host". Pending Chad.
+- Phase 1 is one example: leaving Wavlake. It lives at `/move`, behind the Nostr admin gate, until it is done. The Wavlake name may be used.

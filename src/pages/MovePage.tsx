@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
-import { moveSearchRows, type MoveSearchRow, type PiSearchFeed } from '../utils/moveTour';
+import { describeImportError } from '../utils/feedInspect';
+import { albumStorage } from '../utils/storage';
+import { draftHasContent, moveSearchRows, type MoveSearchRow, type PiSearchFeed } from '../utils/moveTour';
+import { fetchFeedFromUrl, isPublisherFeed, parseRssFeed } from '../utils/xmlParser';
 import './move.css';
 
 // The 192px logo in public/, never assets/msp-logo.png (1.8 MB, see CLAUDE.md).
@@ -16,8 +19,16 @@ type SearchState =
  * Design: docs/superpowers/specs/2026-12-06-move-tour-design.md. Not gated yet: the Nostr
  * admin gate is added before this page can merge (PR stays a draft until then).
  */
-export function MovePage() {
+/** The feed that the artist picked, fetched and ready to import. */
+export interface MovePick {
+  xml: string;
+  url: string;
+}
+
+export function MovePage({ onLoad }: { onLoad: (pick: MovePick) => void }) {
   const [query, setQuery] = useState('');
+  const [picking, setPicking] = useState<number | null>(null);
+  const [pickError, setPickError] = useState('');
   const [search, setSearch] = useState<SearchState>({ kind: 'idle' });
 
   useEffect(() => {
@@ -45,6 +56,31 @@ export function MovePage() {
     };
   }, [query]);
 
+  /** Fetch the feed of one row, and hand it to the app to import. */
+  const pick = async (row: MoveSearchRow) => {
+    setPickError('');
+    if (row.onMsp && !window.confirm('MSP already hosts this album. Moving it again makes a second feed with the same GUID. Continue?')) return;
+    setPicking(row.id);
+    try {
+      const xml = await fetchFeedFromUrl(row.url);
+      if (isPublisherFeed(xml)) {
+        setPickError('This is a publisher feed. The tour does not cover publisher feeds yet.');
+        return;
+      }
+      try {
+        parseRssFeed(xml);
+      } catch (err) {
+        throw new Error(describeImportError(xml, err));
+      }
+      if (draftHasContent(albumStorage.load()) && !window.confirm('This replaces the feed that is saved in this browser. Continue?')) return;
+      onLoad({ xml, url: row.url });
+    } catch (err) {
+      setPickError(err instanceof Error ? err.message : 'Could not load this feed. Try again.');
+    } finally {
+      setPicking(null);
+    }
+  };
+
   return (
     <div className="move-page">
       <header className="move-header">
@@ -71,6 +107,7 @@ export function MovePage() {
 
         <div className="move-results" aria-live="polite">
           {search.kind === 'loading' && <p className="move-status">Searching…</p>}
+          {pickError && <p className="move-status move-error" role="alert">{pickError}</p>}
           {search.kind === 'error' && <p className="move-status move-error">{search.message}</p>}
           {search.kind === 'done' && search.rows.length === 0 && (
             <p className="move-status">No album found. Try another word from the title.</p>
@@ -78,17 +115,20 @@ export function MovePage() {
           {search.kind === 'done' && search.rows.length > 0 && (
             <ul className="move-list">
               {search.rows.map(row => (
-                <li key={row.id} className="move-row">
-                  {row.image
-                    ? <img src={row.image} alt="" className="move-cover" width={56} height={56} loading="lazy" />
-                    : <span className="move-cover move-cover-empty" aria-hidden="true" />}
-                  <span className="move-row-text">
-                    <span className="move-row-title">{row.title}</span>
-                    <span className="move-row-meta">
-                      <span className="move-host">{row.host}</span>
-                      {row.onMsp && <span className="move-badge">Already on MSP</span>}
+                <li key={row.id}>
+                  <button type="button" className="move-row" disabled={picking !== null} onClick={() => pick(row)}>
+                    {row.image
+                      ? <img src={row.image} alt="" className="move-cover" width={56} height={56} loading="lazy" />
+                      : <span className="move-cover move-cover-empty" aria-hidden="true" />}
+                    <span className="move-row-text">
+                      <span className="move-row-title">{row.title}</span>
+                      <span className="move-row-meta">
+                        <span className="move-host">{row.host}</span>
+                        {row.onMsp && <span className="move-badge">Already on MSP</span>}
+                        {picking === row.id && <span className="move-host">Loading…</span>}
+                      </span>
                     </span>
-                  </span>
+                  </button>
                 </li>
               ))}
             </ul>

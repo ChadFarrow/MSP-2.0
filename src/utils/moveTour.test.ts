@@ -4,7 +4,8 @@
  * wavlake.com/feed/music/<guid>; MSP hosted copies are musicsideproject.com/api/hosted/<guid>.
  */
 import { describe, expect, it } from 'vitest';
-import { hostLabel, isWavlakeFeedUrl, moveSearchRows } from './moveTour';
+import { createEmptyAlbum } from '../types/feed';
+import { draftHasContent, hostLabel, isWavlakeFeedUrl, moveSearchRows } from './moveTour';
 
 const FEED_GUID = '7192ec54-3aa2-5c61-987b-51bf75f68568';
 
@@ -64,5 +65,22 @@ describe('moveSearchRows', () => {
     const [row] = moveSearchRows([feed(8, 'music', `https://msp.podtards.com/api/hosted/${FEED_GUID}`)]);
     expect(row.onMsp).toBe(true);
     expect(row.host).toBe('Music Side Project');
+  });
+});
+
+describe('draftHasContent', () => {
+  it('is false for no draft and for a blank new feed', () => {
+    expect(draftHasContent(null)).toBe(false);
+    expect(draftHasContent(createEmptyAlbum())).toBe(false);
+  });
+  it('is true when the draft has a title', () => {
+    expect(draftHasContent({ ...createEmptyAlbum(), title: 'My album' })).toBe(true);
+  });
+  it('is true when a track has a title or an audio address, and false for a blank track', () => {
+    const base = createEmptyAlbum();
+    const track = base.tracks[0] ?? { ...base, id: 't' };
+    expect(draftHasContent({ ...base, tracks: [{ ...track, title: '', enclosureUrl: '' }] })).toBe(false);
+    expect(draftHasContent({ ...base, tracks: [{ ...track, title: 'Song', enclosureUrl: '' }] })).toBe(true);
+    expect(draftHasContent({ ...base, tracks: [{ ...track, title: '', enclosureUrl: 'https://a.test/x.mp3' }] })).toBe(true);
   });
 });

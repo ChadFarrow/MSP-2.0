@@ -29,7 +29,7 @@ import { PublisherEditor } from './components/Editor/PublisherEditor';
 import { AdminPage } from './components/admin/AdminPage';
 import { VerifyMagicLink } from './pages/VerifyMagicLink';
 import { ChartsPage } from './pages/ChartsPage';
-import { MovePage } from './pages/MovePage';
+import { MovePage, type MovePick } from './pages/MovePage';
 import type { Album, Track } from './types/feed';
 // The 40px header logo. Points at the 192px file in public/ rather than importing
 // assets/msp-logo.png, which is a 1024x1024 PNG weighing 1,810,143 bytes — the
@@ -63,7 +63,7 @@ function cachedPiFeedId(rawGuid: string | undefined): number | null {
 }
 
 // Main App Content (needs access to context)
-function AppContent() {
+function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
   const { state, dispatch } = useFeed();
   const { theme, toggleTheme } = useTheme();
   const { showExperimental, toggleExperimental, showBeta, toggleBeta } = useExperimental();
@@ -249,6 +249,20 @@ function AppContent() {
       throw new Error(describeImportError(xml, err));
     }
   };
+
+  // The move tour (/move) hands over the feed that the artist picked. Import it once, as if the
+  // artist had pasted its address in Import: GUIDs are kept, and the Feed check opens.
+  const moveImportDone = useRef(false);
+  useEffect(() => {
+    if (!moveImport || moveImportDone.current) return;
+    moveImportDone.current = true;
+    try {
+      handleImport(moveImport.xml, moveImport.url);
+    } catch (err) {
+      console.error('Move tour import failed:', err);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moveImport]);
 
   const handleLoadAlbum = (album: Album, hasFeedGuid = false) => {
     // Clear stale hosted credentials - Nostr/music imports don't use pending hosted storage
@@ -569,8 +583,20 @@ function AppContent() {
         onCancel={() => setShowNewFeedChoiceModal(false)}
       />
 
-      <WelcomeModal />
+      {/* The welcome talks about starting a feed from nothing: wrong for the move tour. */}
+      {!moveImport && <WelcomeModal />}
     </>
+  );
+}
+
+// The move tour: the search, then the normal editor with the picked feed imported.
+function MoveRoute() {
+  const [pick, setPick] = useState<MovePick | null>(null);
+  if (!pick) return <MovePage onLoad={setPick} />;
+  return (
+    <FeedProvider>
+      <AppContent moveImport={pick} />
+    </FeedProvider>
   );
 }
 
@@ -594,7 +620,11 @@ function App() {
     // before it merges (docs/superpowers/specs/2026-12-06-move-tour-design.md).
     return (
       <ThemeProvider>
-        <MovePage />
+        <ExperimentalProvider>
+          <NostrProvider>
+            <MoveRoute />
+          </NostrProvider>
+        </ExperimentalProvider>
       </ThemeProvider>
     );
   }

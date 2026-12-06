@@ -3,6 +3,8 @@
  * Pure functions, so they run in the node test setup.
  */
 
+import type { Album } from '../types/feed';
+
 /** One feed as /api/pisearch returns it. */
 export interface PiSearchFeed {
   id: number;
@@ -67,4 +69,14 @@ export function moveSearchRows(feeds: PiSearchFeed[]): MoveSearchRow[] {
   return feeds
     .filter(feed => feed.medium === 'music')
     .map(feed => ({ ...feed, onMsp: isMspHostedUrl(feed.url), host: hostLabel(feed.url) }));
+}
+
+/**
+ * True when the feed saved in this browser holds real work: a title, or a track with a title or
+ * an audio address. A blank new feed does not count. The tour asks before it replaces real work.
+ */
+export function draftHasContent(album: Album | null): boolean {
+  if (!album) return false;
+  if ((album.title ?? '').trim()) return true;
+  return (album.tracks ?? []).some(track => (track.title ?? '').trim() || (track.enclosureUrl ?? '').trim());
 }

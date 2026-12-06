@@ -31,7 +31,8 @@ interface OldPerson {
   roles?: PersonRole[];
 }
 
-const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null;
+// An object that is not a list: what a stored person, track or draft must be.
+const isRecord = (value: unknown): value is object => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 // The generator calls string methods on a person's name, href, img and npub
 // (escapeXml), so a stored number, list, object or null there made View Feed and
@@ -66,22 +67,24 @@ function migratePerson(person: OldPerson): Person {
 }
 
 // A stored person list that is not a list reads as empty, and an entry that is
-// not an object is skipped: the generator runs forEach over the list and the
-// editor maps it, so either one stopped the app at start or made Save throw.
+// not an object (null, a list) is skipped: the generator runs forEach over the
+// list and the editor maps it, so either one stopped the app at start or made
+// Save throw.
 const migratePersons = (persons: unknown): Person[] =>
-  Array.isArray(persons) ? persons.filter(isObject).map(person => migratePerson(person as OldPerson)) : [];
+  Array.isArray(persons) ? persons.filter(isRecord).map(person => migratePerson(person as OldPerson)) : [];
 
 function migrateAlbum(album: Album & { persons?: unknown; tracks?: Array<{ persons?: unknown }> }): Album {
   // Migrate album-level persons
   album.persons = migratePersons(album.persons);
-  // Migrate track-level persons and alternate versions (a track that is not an
-  // object is skipped, as a damaged person is)
-  if (Array.isArray(album.tracks)) {
-    album.tracks = album.tracks.filter(isObject).map(track => {
+  // Migrate track-level persons and alternate versions. A track list that is not
+  // a list reads as empty (the editor maps it), and a track that is not an
+  // object is skipped, as a damaged person is.
+  album.tracks = Array.isArray(album.tracks)
+    ? album.tracks.filter(isRecord).map(track => {
       track.persons = migratePersons(track.persons);
       return migrateStoredAlternateEnclosures(track as Track, album.op3);
-    });
-  }
+    })
+    : [];
   return album as Album;
 }
 
@@ -107,7 +110,7 @@ function getItem<T>(key: string): T | null {
  */
 function getDraft<T>(key: string): T | null {
   const draft = getItem<unknown>(key);
-  return isObject(draft) && !Array.isArray(draft) ? (draft as T) : null;
+  return isRecord(draft) ? (draft as T) : null;
 }
 
 /**

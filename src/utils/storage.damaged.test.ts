@@ -55,24 +55,28 @@ describe('a stored draft that is damaged', () => {
     expect(generateRssFeed(loaded)).toContain('>311</podcast:person>');
   });
 
-  it('reads a person list that is not a list as empty, and skips a person that is not an object', () => {
+  it('reads a person or track list that is not a list as empty, and skips an entry that is not an object', () => {
     const data = stubLocalStorage();
     const album = createEmptyAlbum();
     const track = createEmptyTrack(1);
     data.set(STORAGE_KEYS.ALBUM_DATA, JSON.stringify({
       ...album,
       persons: { name: 'Not a list' },
-      tracks: [{ ...track, persons: 'not a list' }, { ...track, persons: [null, 'x', { name: 'Kept', roles: [role] }] }]
+      tracks: [{ ...track, persons: 'not a list' }, null, ['x'], { ...track, persons: [null, 'x', ['y'], { name: 'Kept', roles: [role] }] }]
     }));
-    data.set(STORAGE_KEYS.VIDEO_DATA, JSON.stringify({ ...album, persons: 7 }));
+    data.set(STORAGE_KEYS.VIDEO_DATA, JSON.stringify({ ...album, persons: 7, tracks: { 0: track } }));
 
     const loaded = albumStorage.load()!;
     expect(loaded.persons).toEqual([]);
     expect(loaded.tracks[0].persons).toEqual([]);
+    expect(loaded.tracks).toHaveLength(2);
     expect(loaded.tracks[1].persons.map(p => p.name)).toEqual(['Kept']);
     expect(loaded.title).toBe(album.title);
     expect(() => generateRssFeed(loaded)).not.toThrow();
-    expect(videoStorage.load()!.persons).toEqual([]);
+    const video = videoStorage.load()!;
+    expect(video.persons).toEqual([]);
+    expect(video.tracks).toEqual([]);
+    expect(() => generateRssFeed(video)).not.toThrow();
   });
 
   it('checks the persons of a publisher draft too', () => {

@@ -335,144 +335,152 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
               <img src={mspLogo} alt="MSP Logo" className="header-logo" />
               <h1><span className="title-short">MSP 2.0</span><span className="title-full"> - Music Side Project Studio</span></h1>
             </div>
-            {/* Feed Type Dropdown */}
-            <select
-              className="feed-type-select"
-              value={state.feedType}
-              onChange={(e) => handleSwitchFeedType(e.target.value as FeedType)}
-            >
-              <option value="album">Album</option>
-              <option value="video">Video</option>
-              <option value="publisher">Publisher</option>
-            </select>
+            {/* The move tour is for one album: no type switch. */}
+            {!moveImport && (
+              <select
+                className="feed-type-select"
+                value={state.feedType}
+                onChange={(e) => handleSwitchFeedType(e.target.value as FeedType)}
+              >
+                <option value="album">Album</option>
+                <option value="video">Video</option>
+                <option value="publisher">Publisher</option>
+              </select>
+            )}
           </div>
           <div className="header-actions">
             <NostrLoginButton />
-            <div className="header-dropdown" ref={dropdownRef}>
-              <button
-                className="btn btn-secondary btn-small dropdown-trigger"
-                onClick={() => setShowDropdown(!showDropdown)}
-                aria-expanded={showDropdown}
-                aria-label="Menu"
-              >
-                ☰
-              </button>
-              {showDropdown && (
-                <div className="dropdown-menu">
-                  <button
-                    className="dropdown-item"
-                    onClick={() => { setShowInfoModal(true); setShowDropdown(false); }}
-                  >
-                    ℹ️ Info
-                  </button>
-                  <a
-                    className="dropdown-item"
-                    href={TUTORIAL_VIDEO_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => setShowDropdown(false)}
-                  >
-                    🎬 MSP 2.0 Tutorial
-                  </a>
-                  <a
-                    className="dropdown-item"
-                    href="https://podtards.com/bae35f5f42e952ff9e3f9fa0fc4c6c0de179cce6a6e08dd1f4cc19d9b2120dfe.mp4"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => setShowDropdown(false)}
-                  >
-                    🎬 Overview Video
-                  </a>
-                  <a
-                    className="dropdown-item"
-                    href="https://podtards.com/579676ff386928d3eb1275ead3d11be25200707dccc20f40ad95c3192f5faf0c.mp4"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => setShowDropdown(false)}
-                  >
-                    🎬 Publisher Overview
-                  </a>
-                  <button
-                    className="dropdown-item"
-                    onClick={() => { toggleTheme(); setShowDropdown(false); }}
-                  >
-                    {theme === 'dark' ? '☀️' : '🌙'} Switch to {theme === 'dark' ? 'Light' : 'Dark'} Mode
-                  </button>
-                  {/* Local dev only — gated on import.meta.env.DEV so the experimental
-                      toggle is tree-shaken out of production builds */}
-                  {import.meta.env.DEV && (
+            {!moveImport && (
+              <div className="header-dropdown" ref={dropdownRef}>
+                <button
+                  className="btn btn-secondary btn-small dropdown-trigger"
+                  onClick={() => setShowDropdown(!showDropdown)}
+                  aria-expanded={showDropdown}
+                  aria-label="Menu"
+                >
+                  ☰
+                </button>
+                {showDropdown && (
+                  <div className="dropdown-menu">
                     <button
                       className="dropdown-item"
-                      onClick={() => { toggleExperimental(); setShowDropdown(false); }}
+                      onClick={() => { setShowInfoModal(true); setShowDropdown(false); }}
                     >
-                      🧪 {showExperimental ? 'Hide' : 'Show'} Experimental Features
+                      ℹ️ Info
                     </button>
-                  )}
-                  {/* Beta features ship to production; users opt in here. */}
-                  <button
-                    className="dropdown-item"
-                    title="Turn on editor features still in testing, marked 🧪"
-                    onClick={() => { toggleBeta(); setShowDropdown(false); }}
-                  >
-                    🧪 {showBeta ? 'Hide' : 'Show'} Beta Features
-                  </button>
-                  <div className="dropdown-divider" />
-                  {nostrState.isLoggedIn ? (
+                    <a
+                      className="dropdown-item"
+                      href={TUTORIAL_VIDEO_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setShowDropdown(false)}
+                    >
+                      🎬 MSP 2.0 Tutorial
+                    </a>
+                    <a
+                      className="dropdown-item"
+                      href="https://podtards.com/bae35f5f42e952ff9e3f9fa0fc4c6c0de179cce6a6e08dd1f4cc19d9b2120dfe.mp4"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setShowDropdown(false)}
+                    >
+                      🎬 Overview Video
+                    </a>
+                    <a
+                      className="dropdown-item"
+                      href="https://podtards.com/579676ff386928d3eb1275ead3d11be25200707dccc20f40ad95c3192f5faf0c.mp4"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setShowDropdown(false)}
+                    >
+                      🎬 Publisher Overview
+                    </a>
                     <button
                       className="dropdown-item"
-                      onClick={() => { nostrLogout(); setShowDropdown(false); }}
+                      onClick={() => { toggleTheme(); setShowDropdown(false); }}
                     >
-                      🚪 Sign Out (nostr)
+                      {theme === 'dark' ? '☀️' : '🌙'} Switch to {theme === 'dark' ? 'Light' : 'Dark'} Mode
                     </button>
-                  ) : (
-                    <button
-                      className="dropdown-item"
-                      onClick={() => { setShowNostrConnectModal(true); setShowDropdown(false); }}
-                    >
-                      🔑 Sign In (nostr)
-                    </button>
-                  )}
-                  {/* Local dev only — gated on import.meta.env.DEV so it is tree-shaken out of production builds */}
-                  {import.meta.env.DEV && (
-                    <>
-                      <div className="dropdown-divider" />
+                    {/* Local dev only — gated on import.meta.env.DEV so the experimental
+                        toggle is tree-shaken out of production builds */}
+                    {import.meta.env.DEV && (
                       <button
                         className="dropdown-item"
-                        onClick={() => {
-                          dispatch({ type: 'SET_ALBUM', payload: generateTestAlbum() });
-                          setShowDropdown(false);
-                        }}
+                        onClick={() => { toggleExperimental(); setShowDropdown(false); }}
                       >
-                        🧪 Load Test Data
+                        🧪 {showExperimental ? 'Hide' : 'Show'} Experimental Features
                       </button>
-                    </>
-                  )}
-                  <div className="dropdown-divider" />
-                  <div className="dropdown-version">v{__APP_VERSION__}</div>
-                </div>
-              )}
-            </div>
+                    )}
+                    {/* Beta features ship to production; users opt in here. */}
+                    <button
+                      className="dropdown-item"
+                      title="Turn on editor features still in testing, marked 🧪"
+                      onClick={() => { toggleBeta(); setShowDropdown(false); }}
+                    >
+                      🧪 {showBeta ? 'Hide' : 'Show'} Beta Features
+                    </button>
+                    <div className="dropdown-divider" />
+                    {nostrState.isLoggedIn ? (
+                      <button
+                        className="dropdown-item"
+                        onClick={() => { nostrLogout(); setShowDropdown(false); }}
+                      >
+                        🚪 Sign Out (nostr)
+                      </button>
+                    ) : (
+                      <button
+                        className="dropdown-item"
+                        onClick={() => { setShowNostrConnectModal(true); setShowDropdown(false); }}
+                      >
+                        🔑 Sign In (nostr)
+                      </button>
+                    )}
+                    {/* Local dev only — gated on import.meta.env.DEV so it is tree-shaken out of production builds */}
+                    {import.meta.env.DEV && (
+                      <>
+                        <div className="dropdown-divider" />
+                        <button
+                          className="dropdown-item"
+                          onClick={() => {
+                            dispatch({ type: 'SET_ALBUM', payload: generateTestAlbum() });
+                            setShowDropdown(false);
+                          }}
+                        >
+                          🧪 Load Test Data
+                        </button>
+                      </>
+                    )}
+                    <div className="dropdown-divider" />
+                    <div className="dropdown-version">v{__APP_VERSION__}</div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </header>
         <BetaBanner />
         {state.feedType === 'publisher' ? <PublisherEditor /> : <Editor key={`${state.feedType}-${state.album?.podcastGuid}-${state.videoFeed?.podcastGuid}`} />}
         <div className="bottom-toolbar">
-          <button
-            className="bottom-toolbar-btn"
-            onClick={() => handleNew(state.feedType)}
-            title={`New ${state.feedType === 'publisher' ? 'Publisher' : state.feedType === 'video' ? 'Video Feed' : 'Album'}`}
-          >
-            <span className="bottom-toolbar-icon">📂</span>
-            <span className="bottom-toolbar-label">New</span>
-          </button>
-          <button
-            className="bottom-toolbar-btn"
-            onClick={() => setShowImportModal(true)}
-            title="Import"
-          >
-            <span className="bottom-toolbar-icon">📥</span>
-            <span className="bottom-toolbar-label">Import</span>
-          </button>
+          {!moveImport && (
+            <>
+            <button
+              className="bottom-toolbar-btn"
+              onClick={() => handleNew(state.feedType)}
+              title={`New ${state.feedType === 'publisher' ? 'Publisher' : state.feedType === 'video' ? 'Video Feed' : 'Album'}`}
+            >
+              <span className="bottom-toolbar-icon">📂</span>
+              <span className="bottom-toolbar-label">New</span>
+            </button>
+            <button
+              className="bottom-toolbar-btn"
+              onClick={() => setShowImportModal(true)}
+              title="Import"
+            >
+              <span className="bottom-toolbar-icon">📥</span>
+              <span className="bottom-toolbar-label">Import</span>
+            </button>
+            </>
+          )}
           <button
             className="bottom-toolbar-btn"
             onClick={() => setShowSaveModal(true)}

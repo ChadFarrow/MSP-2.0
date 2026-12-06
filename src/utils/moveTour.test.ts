@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createEmptyAlbum, createSupportRecipients, isCommunitySupport } from '../types/feed';
-import { draftHasContent, hostLabel, isWavlakeFeedUrl, isWavlakeRecipient, moveChecks, moveSearchRows, moveValueRecipients, type MoveCheck } from './moveTour';
+import { draftHasContent, hostLabel, isWavlakeFeedUrl, isWavlakeRecipient, moveChecks, moveSearchRows, moveValueRecipients, publisherLinkCount, type MoveCheck } from './moveTour';
 
 const FEED_GUID = '7192ec54-3aa2-5c61-987b-51bf75f68568';
 
@@ -267,5 +267,21 @@ describe('moveChecks payment', () => {
     expect(c?.note).toBe('Your wallets add up to 90. They must add up to 98.');
     const fixed = moved.recipients.map(r => (r.address === 'a@strike.me' || r.address === 'b@strike.me' ? { ...r, split: 49 } : r));
     expect(moveChecks({ ...base(), value: { ...base().value, recipients: fixed } }).find(x => x.id === 'splits')).toBeUndefined();
+  });
+});
+
+describe('publisherLinkCount', () => {
+  const ref = (guid: string) => ({ feedGuid: guid, feedUrl: `https://feeds.wavlake.com/v1/channel/${guid}` });
+  it('is 0 for a feed with no publisher link', () => {
+    expect(publisherLinkCount(createEmptyAlbum())).toBe(0);
+  });
+  it('counts the main publisher and each further party', () => {
+    const a = createEmptyAlbum();
+    expect(publisherLinkCount({ ...a, publisher: ref('a8ad6318-7312-4f77-adbf-80b54944c8da') })).toBe(1);
+    expect(publisherLinkCount({ ...a, publisher: ref('a'), additionalPublishers: [ref('b'), ref('c')] })).toBe(3);
+  });
+  it('ignores an empty reference with no feed GUID', () => {
+    const a = createEmptyAlbum();
+    expect(publisherLinkCount({ ...a, publisher: { feedGuid: '', feedUrl: '' } })).toBe(0);
   });
 });

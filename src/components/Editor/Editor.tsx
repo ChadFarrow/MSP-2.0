@@ -135,7 +135,7 @@ function Op3StatsLink({ podcastGuid }: { podcastGuid: string }) {
 
 // hideFeedCheck: the move tour (/move) drops the Feed check, its launcher and its link probes.
 // moveFlags: ids from moveChecks() that still point to Wavlake. Their fields get an orange mark.
-export function Editor({ hideFeedCheck = false, moveFlags, moveValueNotes, moveValueOutcome }: { hideFeedCheck?: boolean; moveFlags?: ReadonlySet<string>; moveValueNotes?: string[]; moveValueOutcome?: MoveValueOutcome } = {}) {
+export function Editor({ hideFeedCheck = false, moveFlags, moveValueNotes, moveValueOutcome, movePublisherRemoved = 0 }: { hideFeedCheck?: boolean; moveFlags?: ReadonlySet<string>; moveValueNotes?: string[]; moveValueOutcome?: MoveValueOutcome; movePublisherRemoved?: number } = {}) {
   const flagClass = (id: string) => (moveFlags?.has(id) ? ' move-flag' : '');
   const flagTag = (id: string) => (moveFlags?.has(id) ? <span className="move-flag-tag">Change: points to Wavlake</span> : null);
   const { state, dispatch } = useFeed();
@@ -730,6 +730,12 @@ export function Editor({ hideFeedCheck = false, moveFlags, moveValueNotes, moveV
 
           {/* Publisher Section */}
           <Section title="Publisher Feed (Advanced)" icon="&#127970;">
+            {movePublisherRemoved > 0 && (
+              <div className="move-explainer" role="note">
+                <p className="move-explainer-title">The publisher link was removed.</p>
+                <p>This feed linked to a publisher page on your old host, so we took that link out. You can add your own publisher feed here later.</p>
+              </div>
+            )}
             <p style={{ color: 'var(--text-secondary)', marginBottom: '16px', fontSize: '14px' }}>
               Add this release to a publisher catalog by entering the publisher's feed URL (must be in Podcast Index).
             </p>

@@ -136,6 +136,16 @@ function valueHasWavlake(value: ValueBlock | undefined): boolean {
   return (value?.recipients ?? []).some(isWavlakeRecipient);
 }
 
+/**
+ * How many publisher links a feed has (the main one and each further party). The tour removes all of
+ * them on import: the artist's old host's publisher page is not theirs to keep, and publisher info
+ * comes later (Chad, 2026-12-06).
+ */
+export function publisherLinkCount(album: Album): number {
+  const refs = [album.publisher, ...(album.additionalPublishers ?? [])];
+  return refs.filter(r => !!r && !!(r.feedGuid ?? '').trim()).length;
+}
+
 export type MoveValueOutcome =
   /** No row was the host's: nothing changed. */
   | 'unchanged'

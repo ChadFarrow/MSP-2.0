@@ -118,7 +118,7 @@ export function unwrapOp3(url: string): string {
  * wavlake.com needs change"). Another host does not count, even Wavlake's own storage on Google or its
  * old CDN, and a file name with "wavlake" in it does not count.
  */
-function isWavlakeAddress(url: string): boolean {
+export function isWavlakeAddress(url: string): boolean {
   const parts = hostAndPath(unwrapOp3(url));
   return !!parts && isHostOrSubdomain(parts.host, 'wavlake.com');
 }

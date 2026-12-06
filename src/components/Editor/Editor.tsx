@@ -33,7 +33,7 @@ import { RolePicker } from '../RolePicker';
 import { showsAlternateVersions } from '../../utils/alternateEnclosure';
 import { FeedCheckPanel } from '../FeedCheckPanel';
 import '../../pages/move.css';
-import { isWavlakeRecipient, type MoveValueOutcome } from '../../utils/moveTour';
+import { isWavlakeAddress, isWavlakeRecipient, type MoveValueOutcome } from '../../utils/moveTour';
 import { MoveValueExplainer } from '../MoveValueExplainer';
 import { PubDateInput } from '../PubDateInput';
 import { ConfirmModal } from '../modals/ConfirmModal';
@@ -934,8 +934,9 @@ export function Editor({ hideFeedCheck = false, moveFlags, moveValueNotes, moveV
                         })}
                       />
                     </div>
-                    <div className="form-group">
-                      <label className="form-label">{isVideo ? 'Video URL' : 'MP3 URL'} <span className="required">*</span><InfoIcon text={FIELD_INFO.enclosureUrl} /></label>
+                    {/* Move tour: mark only the track whose own audio address is on the old host. */}
+                    <div className={`form-group${moveFlags?.has('audio') && isWavlakeAddress(track.enclosureUrl ?? '') ? ' move-flag' : ''}`}>
+                      <label className="form-label">{isVideo ? 'Video URL' : 'MP3 URL'} <span className="required">*</span><InfoIcon text={FIELD_INFO.enclosureUrl} />{moveFlags?.has('audio') && isWavlakeAddress(track.enclosureUrl ?? '') && <span className="move-flag-tag">Change: points to Wavlake</span>}</label>
                       <input
                         type="url"
                         className="form-input"

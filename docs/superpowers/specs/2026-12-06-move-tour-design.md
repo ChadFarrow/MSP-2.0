@@ -1,0 +1,104 @@
+# Move tour: a guided move inside MSP
+
+Date: 2026-12-06. Status: draft for Chad's approval. Builds on `2026-12-06-move-guide-design.md` (the static `/move` page, PR #206, approach C there).
+
+## Intent
+
+An artist who has a release on one host and wants it on Music Side Project Studio (MSP) goes to `/move`, answers a few questions, and lands in MSP with their feed already loaded and a guide that walks them through each change, one step at a time. Chad (2026-12-06): "all the steps that I'm showing people here to do, I kind of want to guide them through it in a way." The static page shows the steps as text; it loads nothing, and Chad said it is "still like the wall of text with two questions".
+
+Why now: Wavlake is changing its business model, and artists may move. Chad wants them to keep their feed GUID and item GUIDs, make no duplicates, and keep the legacy of MSP as a place for genuine artists.
+
+## Goals
+
+- From `/move` to a loaded feed in MSP in a few taps, with no typing except the old feed address.
+- Each step of the old guide becomes a guided step in MSP: it says what to do, takes the artist to the field, and shows it done when the feed shows the change.
+- Both paths work: moving (keep every GUID) and both places (new GUIDs).
+- The artist always sees which of their own things still point at the old host, without MSP naming the host.
+- Works on a phone.
+
+## Non-goals
+
+- Publisher feeds (Wavlake's artist page feed). A publisher feed gets a plain message and the normal Import; Chad: not a worry now.
+- Hosting audio or art. The artist brings their own host (Chad does not host files).
+- Proof that the artist owns the feed. Accepted gap (see the first design doc).
+- Making Podcast Index merge or drop the old row.
+
+## Anti-goals (a failure even if it works)
+
+- MSP offers or points to free anonymous upload (Chad: spam and AI uploads, keep the name for genuine artists). The guide lists only places the artist sets up and owns.
+- The guide names an old host anywhere, in code, copy or tests of the entry page.
+- A change to how feeds are parsed or written. The tour must use `handleImport` / `handleTemplateImport` and the normal Save paths; the import-then-save round trip is the area that has broken most (see CLAUDE.md "Hot spots").
+- The guide blocks anything. Like the Feed check, it only advises.
+- A visible link from the normal app to the tour. It stays hidden until Chad releases it.
+
+## The flow
+
+1. **`/move` entry (static file, already built).** It becomes a short stepper, one question per screen, in this order (Chad, 2026-12-06: "they would say if they're moving or keeping it or deleting the old stuff, and then let us know if they have a website or not, and then they paste in their Wavlake RSS feed"): (1) are you moving this release (the old copy comes down or is deleted), or do you want the same release in both places; (2) do you have a website; (3) paste the address of the old feed. Question 2 decides the hosting advice: with a website, "host the files there" and the three address checks; without one, the list of places to host from the first design (own paid plan or an account the artist makes; never a free upload that MSP offers). The last screen has one button, "Open in MSP". The page sends no request and stores nothing; it only navigates to `/?move=moving|both&feed=<encoded address>`, and may keep the website answer in the address as `site=yes|no`. With JavaScript off the old text page remains.
+2. **MSP start.** On first render, MSP reads `move` and `feed`, removes both from the address bar (`history.replaceState`), and runs one import: fetch with the existing `fetchFeedFromUrl` (through `/api/proxy-feed`), then `handleImport(xml, url)` for moving or `handleTemplateImport(xml)` for both places. A publisher feed stops here with the message above. A fetch or parse error opens Import prefilled with the address and the existing error text; the guide still opens after a good retry.
+3. **Overwrite check.** If the browser already holds a feed with changes, MSP asks first (the existing `ConfirmModal`), because import replaces the feed on screen.
+4. **The Move guide panel** opens at the top of the editor, beside the Feed check (which still opens as today). It shows "Moving your release: 3 of 6 steps done" and expands the first step not done. Each step has a short text, a "Show me" button that scrolls to and focuses the field or section, and "Mark done" for what MSP cannot see.
+
+Sketch (phone):
+
+```
+Moving your release        3 of 6
+[x] 1 Keep the same GUIDs
+[x] 2 Your own payment address
+[ ] 3 Remove old-host links   <- open
+     Website link, owner email, publisher link still
+     match the old feed.        [Show me]
+[ ] 4 Your own audio and cover addresses
+[ ] 5 Save and host
+[ ] 6 Take the old release down, then check
+```
+
+## The steps and how each knows it is done
+
+The guide keeps a snapshot of the source feed taken at import (feed GUID, track GUIDs, value recipients, website link, owner email, publisher link, audio and cover hostnames). Steps compare the current feed with it. All of this is derived; nothing is stored except the path and the "Mark done" ticks, which live in the browser session only.
+
+| Step | Moving | Both places | Done when |
+|---|---|---|---|
+| 1 Identity | Keep every GUID. Warn if the feed GUID or a track GUID changed. | Make sure GUIDs are new. | Moving: current GUIDs equal the snapshot. Both: none equal it. |
+| 2 Payment | Put your own payment address in the album and in each track with its own block. | same | No recipient equals one of the source's (address and custom key), and at least one recipient remains. |
+| 3 Old-host links | Remove the publisher link, owner email, website link that came from the old feed. | same | Each of the three differs from the snapshot or is empty. |
+| 4 Audio and cover | Replace each audio and cover address with your own host. | same | No audio or cover address has a hostname seen in the snapshot, and the existing link check reports none broken. "Mark done" covers an artist who legitimately keeps the same domain. |
+| 5 Save and host | Save → Download XML, upload next to your audio, then Save → Submit to PodcastIndex; or Save → Host on MSP. | same | Hosted save succeeded (existing result in the Save modal); otherwise "Mark done". |
+| 6 After | Take the old release down, or ask the old host. Until then Podcast Index lists two feeds with one GUID. Check the result; a "lookalike" label is not a merge. | Leave the old release. | "Mark done" only. |
+
+The text of each step comes from the static page, so the two never disagree.
+
+## Constraints
+
+- **UI change.** It goes through `ui-batch` (Chad tests and merges the batch). The review gate routes `App.tsx` and `Editor.tsx` to security and ui.
+- **Desktop App fork.** `App.tsx` is a diverged file, so the mount point needs a port PR. Put the logic in new files (`src/components/MoveGuidePanel.tsx`, `src/utils/moveGuide.ts`) and copy them byte-identically to the fork; keep `feedStore.tsx` untouched if possible (the fork diverged on it). Because the packaged app has no same-origin `/api`, the start-up fetch must use the existing import path that already works there, not a new plain `fetch('/api/…')`.
+- **No new network calls** except the one existing feed fetch the artist asked for. The entry page sends none.
+- **No old-host name** in the entry page, panel copy or tests. Compare hostnames and values from the snapshot instead.
+- **The feed's GUIDs are never changed by the guide.** Only the artist's press changes a track GUID (rule in CLAUDE.md).
+- STE-style short copy, phone layout (390 and 320 px, touch targets 24 px or more), keyboard reachable, dark and light.
+
+## Approaches considered
+
+| | What | Trade-off |
+|---|---|---|
+| **A. Guide panel in the full editor (chosen)** | New panel beside the Feed check; steps derived from the feed. | Reuses import, Feed check, link check, Save. Small new code, safe round trip. The artist sees the full editor, which is less simple. |
+| B. Stripped-down editor | A second editor with only the fields to change. | Nicer for a beginner, but a second editor to keep in step with the first, in the area that has regressed most, plus a Desktop port of more code. |
+| C. Static page only | What exists now. | Cheap; loads nothing; Chad rejected it as a wall of text. |
+
+Entry handoff, three ways: **URL parameters (chosen)**: no storage, no server, survives a reload only until stripped, public feed address only. `sessionStorage`: the entry page would store data, against its design. Ask for the address again inside MSP: a second question, and it breaks the "tour" feel.
+
+## Not solved here
+
+- Ownership proof for an imported feed (accepted).
+- Podcast Index keeps one row per feed address, so the old row stays until it dies; the guide says so (step 6).
+- Whether Wavlake's terms allow this use (no clause found; see `research/wavlake-move.md`).
+- Music Index Studio is working on its own publisher-feed flow; not tied to this.
+
+## Left to the builder
+
+Names, exact copy, the anchors that "Show me" scrolls to, the snapshot's exact shape, how the panel remembers "Mark done" for the session, the empty/error states, and the test fixtures. Tests: pure functions for the step state and for reading the `move` parameters; a browser run of the whole flow on a phone-size window against a real public feed fetch (read only), with the Host and Podcast Index buttons not pressed.
+
+## Open questions for Chad
+
+1. Your list says "moving or keeping it or deleting the old stuff". I read that as two paths: moving (the old copy comes down or is deleted) and the same release in both places. Right?
+2. A publisher feed gets a plain message and the normal Import (assumed above). Agree?
+3. Is "Mark done" acceptable for steps 5 and 6, or should the tour stay out of the artist's way and only show what MSP can see?

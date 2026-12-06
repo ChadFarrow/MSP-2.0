@@ -31,7 +31,7 @@ import { VerifyMagicLink } from './pages/VerifyMagicLink';
 import { ChartsPage } from './pages/ChartsPage';
 import { MovePage, type MovePick } from './pages/MovePage';
 import { MoveChecklist } from './components/MoveChecklist';
-import { moveChecks, moveValueRecipients } from './utils/moveTour';
+import { moveChecks, moveValueRecipients, type MoveValueOutcome } from './utils/moveTour';
 import type { Album, Track } from './types/feed';
 // The 40px header logo. Points at the 192px file in public/ rather than importing
 // assets/msp-logo.png, which is a 1024x1024 PNG weighing 1,810,143 bytes — the
@@ -285,10 +285,12 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
   // After the import has landed (a later render, so this reads the imported feed, not an old draft):
   // take the host's rows out of the value block, as if the artist set it up now (moveValueRecipients).
   const moveValueDone = useRef(false);
+  const [moveValueOutcome, setMoveValueOutcome] = useState<MoveValueOutcome>('unchanged');
   useEffect(() => {
     if (!moveImport || !moveImported || moveValueDone.current) return;
     moveValueDone.current = true;
     const moved = moveValueRecipients(state.album.value.recipients);
+    setMoveValueOutcome(moved.outcome);
     if (moved.outcome !== 'unchanged') {
       dispatch({ type: 'UPDATE_ALBUM', payload: { value: { ...state.album.value, recipients: moved.recipients } } });
     }
@@ -490,7 +492,7 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
         </header>
         <BetaBanner />
         {moveImport && <MoveChecklist album={state.album} />}
-        {state.feedType === 'publisher' ? <PublisherEditor /> : <Editor key={`${state.feedType}-${state.album?.podcastGuid}-${state.videoFeed?.podcastGuid}`} hideFeedCheck={!!moveImport} moveFlags={moveFlags} moveValueNotes={moveValueNotes} />}
+        {state.feedType === 'publisher' ? <PublisherEditor /> : <Editor key={`${state.feedType}-${state.album?.podcastGuid}-${state.videoFeed?.podcastGuid}`} hideFeedCheck={!!moveImport} moveFlags={moveFlags} moveValueNotes={moveValueNotes} moveValueOutcome={moveValueOutcome} />}
         <div className="bottom-toolbar">
           {!moveImport && (
             <>

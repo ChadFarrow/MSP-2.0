@@ -33,7 +33,8 @@ import { RolePicker } from '../RolePicker';
 import { showsAlternateVersions } from '../../utils/alternateEnclosure';
 import { FeedCheckPanel } from '../FeedCheckPanel';
 import '../../pages/move.css';
-import { isWavlakeRecipient } from '../../utils/moveTour';
+import { isWavlakeRecipient, type MoveValueOutcome } from '../../utils/moveTour';
+import { MoveValueExplainer } from '../MoveValueExplainer';
 import { PubDateInput } from '../PubDateInput';
 import { ConfirmModal } from '../modals/ConfirmModal';
 import { NewFeedGuidModal } from '../modals/NewFeedGuidModal';
@@ -134,7 +135,7 @@ function Op3StatsLink({ podcastGuid }: { podcastGuid: string }) {
 
 // hideFeedCheck: the move tour (/move) drops the Feed check, its launcher and its link probes.
 // moveFlags: ids from moveChecks() that still point to Wavlake. Their fields get an orange mark.
-export function Editor({ hideFeedCheck = false, moveFlags, moveValueNotes }: { hideFeedCheck?: boolean; moveFlags?: ReadonlySet<string>; moveValueNotes?: string[] } = {}) {
+export function Editor({ hideFeedCheck = false, moveFlags, moveValueNotes, moveValueOutcome }: { hideFeedCheck?: boolean; moveFlags?: ReadonlySet<string>; moveValueNotes?: string[]; moveValueOutcome?: MoveValueOutcome } = {}) {
   const flagClass = (id: string) => (moveFlags?.has(id) ? ' move-flag' : '');
   const flagTag = (id: string) => (moveFlags?.has(id) ? <span className="move-flag-tag">Change: points to Wavlake</span> : null);
   const { state, dispatch } = useFeed();
@@ -705,6 +706,7 @@ export function Editor({ hideFeedCheck = false, moveFlags, moveValueNotes }: { h
 
           {/* Value Block Section */}
           <Section title="Value Block (Lightning)" icon="&#9889;">
+            {moveValueOutcome && <MoveValueExplainer outcome={moveValueOutcome} />}
             {moveValueNotes?.map(note => <p key={note} className="move-note" role="status">{note}</p>)}
             <RecipientsList
               recipients={album.value.recipients}

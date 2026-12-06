@@ -51,3 +51,9 @@
 .form-group.move-flag .form-input { border-color: var(--warning); box-shadow: 0 0 0 1px var(--warning); }
 .move-flag-tag { display: inline-block; margin-left: .5rem; padding: .05rem .5rem; border-radius: 10px; font-size: .75rem; font-weight: 600; color: var(--warning); background-color: var(--move-warn-fill); border: 1px solid var(--warning); vertical-align: middle; }
 .move-note { margin: 0 0 .75rem; padding: .5rem .75rem; border: 1px solid var(--warning); border-radius: 10px; background-color: var(--move-warn-fill); color: var(--warning); font-weight: 600; font-size: .9rem; }
+
+/* Plain explainer for what the tour changed (MoveValueExplainer.tsx): calm, not orange. */
+.move-explainer { margin: 0 0 .75rem; padding: .6rem .8rem; border: 1px solid var(--border-color); border-left: 4px solid var(--accent-primary); border-radius: 10px; background-color: var(--bg-secondary); color: var(--text-secondary); font-size: .9rem; }
+.move-explainer p { margin: 0 0 .4rem; }
+.move-explainer p:last-child { margin-bottom: 0; }
+.move-explainer-title { color: var(--text-primary); font-weight: 600; }

@@ -216,15 +216,18 @@ const hasSelfLinkPassthrough = (elements?: Record<string, unknown>): boolean => 
 
 // Generate person XML - outputs one <podcast:person> tag per role
 const generatePersonXml = (person: Person, level: number): string => {
-  // Generate one tag per role (per Podcasting 2.0 spec)
+  // Generate one tag per role (per Podcasting 2.0 spec). An empty group or role
+  // is an attribute the imported tag did not have: write none, and apps read
+  // the spec default (cast / host), as they did from the source feed.
   return person.roles.map(role => {
     const attrs: string[] = [];
     if (person.href) attrs.push(`href="${escapeXml(person.href)}"`);
     if (person.img) attrs.push(`img="${escapeXml(person.img)}"`);
     if (person.npub) attrs.push(`npub="${escapeXml(person.npub)}"`);
-    attrs.push(`group="${escapeXml(role.group)}"`);
-    attrs.push(`role="${escapeXml(role.role)}"`);
-    return `${indent(level)}<podcast:person ${attrs.join(' ')}>${escapeXml(person.name)}</podcast:person>`;
+    if (role.group) attrs.push(`group="${escapeXml(role.group)}"`);
+    if (role.role) attrs.push(`role="${escapeXml(role.role)}"`);
+    const attrText = attrs.map(attr => ` ${attr}`).join('');
+    return `${indent(level)}<podcast:person${attrText}>${escapeXml(person.name)}</podcast:person>`;
   }).join('\n');
 };
 
@@ -563,15 +566,16 @@ const generatePodcastImageXml = (image: PodcastImage): string | null => {
 };
 
 // <podcast:pinned> is a proposal, not part of the namespace yet
-// (podcast-namespace discussion #570). Its attribute may be renamed from `guid`
-// to `itemGuid`, or the tag replaced by an item-level <podcast:sortOrder>
-// (#747) — this is the one place that writes it, so a spec change lands here.
-// The parser reads both attribute names.
-// `guid` names a track of this feed, as the proposal does. `feedGuid` names a
+// (podcast-namespace discussion #570). The tag may be replaced by an item-level
+// <podcast:sortOrder> (#747) — this is the one place that writes it, so a spec
+// change lands here.
+// `itemGuid` names a track of this feed, as <podcast:remoteItem itemGuid> names
+// an item and as TrueFans writes the pin. MSP wrote the proposal's first
+// spelling, `guid`, until 2026-12; the parser reads both. `feedGuid` names a
 // catalog feed of a publisher feed, which has no episodes to pin: that is MSP's
 // extension, named like <podcast:remoteItem feedGuid> so no reader takes it for
 // an episode guid.
-export const generatePinnedXml = (attribute: 'guid' | 'feedGuid', value: string): string =>
+export const generatePinnedXml = (attribute: 'itemGuid' | 'feedGuid', value: string): string =>
   `<podcast:pinned ${attribute}="${escapeXml(value)}" />`;
 
 // Generate track/item XML
@@ -679,7 +683,7 @@ export const generateRssFeed = (album: Album): string => {
   // Recommended tracks, in track order
   album.tracks
     .filter(track => track.pinned && track.guid)
-    .forEach(track => lines.push(`${indent(2)}${generatePinnedXml('guid', track.guid)}`));
+    .forEach(track => lines.push(`${indent(2)}${generatePinnedXml('itemGuid', track.guid)}`));
 
   // Unknown/unsupported channel elements (preserved from import)
   if (album.unknownChannelElements) {

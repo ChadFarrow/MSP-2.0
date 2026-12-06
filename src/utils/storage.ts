@@ -1,5 +1,6 @@
 // Centralized localStorage utilities for MSP 2.0
-import type { Album, Person, PersonRole, PersonGroup, PublisherFeed, FeedType, Track } from '../types/feed';
+import type { Album, Person, PersonGroup, PersonRole, PublisherFeed, FeedType, Track } from '../types/feed';
+import { migratePersonGroup } from '../types/feed';
 import { migrateStoredAlternateEnclosures } from './xmlParser';
 import { parseKnownFeeds, type KnownFeed } from './knownFeeds';
 import type { NostrUser } from '../types/nostr';
@@ -30,14 +31,28 @@ interface OldPerson {
   roles?: PersonRole[];
 }
 
+// Stored JSON has no type: a value that is not a string reads as absent. This
+// runs at store load, outside getItem's try, so a throw here stops the app.
+const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null;
+
+// A draft saved before 2026-12 holds MSP's old hyphen groups
+// ('creative-direction'); migratePersonGroup() gives their taxonomy names.
 function migratePerson(person: OldPerson): Person {
   // Already migrated
-  if (person.roles && Array.isArray(person.roles)) {
-    return person as Person;
+  if (Array.isArray(person.roles)) {
+    const roles = person.roles
+      .filter(isObject)
+      .map(role => ({ group: migratePersonGroup(text(role.group)), role: text(role.role) }));
+    return {
+      ...(person as Person),
+      // A person keeps a tag: with no role left it is written bare (cast / host).
+      roles: roles.length > 0 ? roles : [{ group: '' as PersonGroup, role: '' }]
+    };
   }
-  // Migrate old format
-  const group = (person.group || 'music') as PersonGroup;
-  const role = person.role || 'band';
+  // Migrate old format (the editor always set both, so music / band stays here)
+  const group = migratePersonGroup(text(person.group) || 'music');
+  const role = text(person.role) || 'band';
   return {
     name: person.name || '',
     href: person.href,
@@ -46,16 +61,20 @@ function migratePerson(person: OldPerson): Person {
   };
 }
 
+function migratePersons(persons: unknown): Person[] {
+  return Array.isArray(persons) ? persons.filter(isObject).map(person => migratePerson(person as OldPerson)) : [];
+}
+
 function migrateAlbum(album: Album & { persons?: OldPerson[]; tracks?: Array<{ persons?: OldPerson[] }> }): Album {
   // Migrate album-level persons
   if (album.persons) {
-    album.persons = album.persons.map(migratePerson);
+    album.persons = migratePersons(album.persons);
   }
   // Migrate track-level persons and alternate versions
   if (album.tracks) {
     album.tracks = album.tracks.map(track => {
       if (track.persons) {
-        track.persons = track.persons.map(migratePerson);
+        track.persons = migratePersons(track.persons);
       }
       return migrateStoredAlternateEnclosures(track as Track, album.op3);
     });
@@ -132,7 +151,13 @@ export const videoStorage = {
 
 // Publisher feed storage operations
 export const publisherStorage = {
-  load: (): PublisherFeed | null => getItem<PublisherFeed>(STORAGE_KEYS.PUBLISHER_DATA),
+  load: (): PublisherFeed | null => {
+    const feed = getItem<PublisherFeed & { persons?: OldPerson[] }>(STORAGE_KEYS.PUBLISHER_DATA);
+    if (feed?.persons) {
+      feed.persons = migratePersons(feed.persons);
+    }
+    return feed;
+  },
   save: (feed: PublisherFeed): boolean => setItem(STORAGE_KEYS.PUBLISHER_DATA, feed),
   clear: (): boolean => removeItem(STORAGE_KEYS.PUBLISHER_DATA)
 };

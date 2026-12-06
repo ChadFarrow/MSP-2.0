@@ -50,3 +50,4 @@
 /* Orange mark on a form field that still points to Wavlake (Editor.tsx, tour only). */
 .form-group.move-flag .form-input { border-color: var(--warning); box-shadow: 0 0 0 1px var(--warning); }
 .move-flag-tag { display: inline-block; margin-left: .5rem; padding: .05rem .5rem; border-radius: 10px; font-size: .75rem; font-weight: 600; color: var(--warning); background-color: var(--move-warn-fill); border: 1px solid var(--warning); vertical-align: middle; }
+.move-note { margin: 0 0 .75rem; padding: .5rem .75rem; border: 1px solid var(--warning); border-radius: 10px; background-color: var(--move-warn-fill); color: var(--warning); font-weight: 600; font-size: .9rem; }

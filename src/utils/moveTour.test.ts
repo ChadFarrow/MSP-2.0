@@ -4,8 +4,8 @@
  * wavlake.com/feed/music/<guid>; MSP hosted copies are musicsideproject.com/api/hosted/<guid>.
  */
 import { describe, expect, it } from 'vitest';
-import { createEmptyAlbum } from '../types/feed';
-import { draftHasContent, hostLabel, isWavlakeFeedUrl, isWavlakeRecipient, moveChecks, moveSearchRows, type MoveCheck } from './moveTour';
+import { createEmptyAlbum, createSupportRecipients, isCommunitySupport } from '../types/feed';
+import { draftHasContent, hostLabel, isWavlakeFeedUrl, isWavlakeRecipient, moveChecks, moveSearchRows, moveValueRecipients, type MoveCheck } from './moveTour';
 
 const FEED_GUID = '7192ec54-3aa2-5c61-987b-51bf75f68568';
 
@@ -189,5 +189,83 @@ describe('isWavlakeRecipient', () => {
     expect(isWavlakeRecipient(r('a@notwavlake.com'))).toBe(false);
     expect(isWavlakeRecipient(r('a@wavlake.com.evil.test'))).toBe(false);
     expect(isWavlakeRecipient(r(''))).toBe(false);
+  });
+});
+
+describe('moveValueRecipients', () => {
+  const ln = (name: string, address: string, split: number, extra = {}) => ({ name, address, split, type: 'lnaddress' as const, ...extra });
+  const wavlake = ln('Wavlake', 'wavlake@wavlake.com', 10, { fee: true });
+  const sara = ln('Artist', 'sarajademusic@strike.me', 90);
+  const support = () => createSupportRecipients();
+
+  it('drops the Wavlake row, gives the one artist wallet 98, and adds the 1% MSP and Podcast Index splits', () => {
+    const r = moveValueRecipients([sara, wavlake]);
+    expect(r.outcome).toBe('single');
+    expect(r.recipients.map(x => [x.address, x.split])).toEqual([
+      ['sarajademusic@strike.me', 98], [support()[0].address, 1], ['podcastindex@getalby.com', 1]
+    ]);
+    expect(r.recipients[0].name).toBe('Artist');
+    expect(r.removed).toBe(1);
+  });
+  it('gives no recipients when only the host was there, so the artist must add a wallet', () => {
+    const r = moveValueRecipients([ln('Wavlake', 'wavlake@wavlake.com', 100)]);
+    expect(r.outcome).toBe('wallet');
+    expect(r.recipients).toEqual([]);
+    expect(r.removed).toBe(1);
+  });
+  it('treats an empty value block that held only a Wavlake node the same way', () => {
+    const node = { name: 'Wavlake', address: '02682b7c86f474d082fa9d274c3751291225448468691784c6f112187de975a8c2', split: 100, type: 'node' as const };
+    expect(moveValueRecipients([node]).outcome).toBe('wallet');
+  });
+  it('removes the host rows but leaves several artist wallets and their splits alone (undecided), with the support splits added', () => {
+    const lena = ln('Lena', 'lena@strike.me', 30);
+    const r = moveValueRecipients([sara, lena, wavlake]);
+    expect(r.outcome).toBe('multi');
+    expect(r.recipients.map(x => [x.address, x.split])).toEqual([
+      ['sarajademusic@strike.me', 90], ['lena@strike.me', 30], [support()[0].address, 1], ['podcastindex@getalby.com', 1]
+    ]);
+  });
+  it('changes nothing when no row is Wavlake\'s', () => {
+    const input = [sara, ...support()];
+    const r = moveValueRecipients(input);
+    expect(r.outcome).toBe('unchanged');
+    expect(r.recipients).toEqual(input);
+    expect(r.removed).toBe(0);
+  });
+  it('does not duplicate support splits that the feed already had', () => {
+    const r = moveValueRecipients([sara, ...support(), wavlake]);
+    expect(r.recipients.filter(x => x.address === 'podcastindex@getalby.com')).toHaveLength(1);
+    expect(r.recipients[0].split).toBe(98);
+  });
+});
+
+describe('moveChecks payment', () => {
+  const base = () => ({ ...createEmptyAlbum(), tracks: [] });
+  it('asks for a wallet when the value block has no artist recipient, and says Wavlake\'s split was removed', () => {
+    const c = moveChecks({ ...base(), value: { ...base().value, recipients: [] } }).find(x => x.id === 'payment');
+    expect(c?.done).toBe(false);
+    expect(c?.label).toBe('Your payment address');
+  });
+  it('is done with one artist wallet and the support splits that total 100', () => {
+    const recipients = [{ name: 'A', address: 'a@strike.me', split: 98, type: 'lnaddress' as const }, ...createSupportRecipients()];
+    const checks = moveChecks({ ...base(), value: { ...base().value, recipients } });
+    expect(checks.find(x => x.id === 'payment')?.done).toBe(true);
+    expect(checks.find(x => x.id === 'splits')).toBeUndefined();
+  });
+  it('lists a split-total item when the splits do not add up to 100', () => {
+    const recipients = [{ name: 'A', address: 'a@strike.me', split: 90, type: 'lnaddress' as const }, { name: 'B', address: 'b@strike.me', split: 30, type: 'lnaddress' as const }];
+    const c = moveChecks({ ...base(), value: { ...base().value, recipients } }).find(x => x.id === 'splits');
+    expect(c?.done).toBe(false);
+  });
+  it('after a move with two wallets at 45 and 45, asks for 98 and leaves the numbers alone', () => {
+    const a = { name: 'A', address: 'a@strike.me', split: 45, type: 'lnaddress' as const };
+    const b = { name: 'B', address: 'b@strike.me', split: 45, type: 'lnaddress' as const };
+    const moved = moveValueRecipients([a, b, { name: 'Wavlake', address: 'wavlake@wavlake.com', split: 10, type: 'lnaddress' as const, fee: true }]);
+    expect(moved.recipients.filter(r => !isCommunitySupport(r)).map(r => r.split)).toEqual([45, 45]);
+    const c = moveChecks({ ...base(), value: { ...base().value, recipients: moved.recipients } }).find(x => x.id === 'splits');
+    expect(c?.done).toBe(false);
+    expect(c?.note).toBe('Your wallets add up to 90. They must add up to 98.');
+    const fixed = moved.recipients.map(r => (r.address === 'a@strike.me' || r.address === 'b@strike.me' ? { ...r, split: 49 } : r));
+    expect(moveChecks({ ...base(), value: { ...base().value, recipients: fixed } }).find(x => x.id === 'splits')).toBeUndefined();
   });
 });

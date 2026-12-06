@@ -42,7 +42,7 @@ export function MoveChecklist({ album }: { album: Album }) {
             <li key={c.id} className={c.done ? 'move-check move-check-done' : 'move-check move-check-todo'}>
               <span className="move-check-text">
                 <span className="move-check-label">{labelOf(c)}</span>
-                <span className="move-check-state">{c.done ? 'Done' : HINTS[c.id]}</span>
+                <span className="move-check-state">{c.done ? 'Done' : c.note ?? HINTS[c.id]}</span>
               </span>
             </li>
           ))}

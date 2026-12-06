@@ -134,7 +134,7 @@ function Op3StatsLink({ podcastGuid }: { podcastGuid: string }) {
 
 // hideFeedCheck: the move tour (/move) drops the Feed check, its launcher and its link probes.
 // moveFlags: ids from moveChecks() that still point to Wavlake. Their fields get an orange mark.
-export function Editor({ hideFeedCheck = false, moveFlags }: { hideFeedCheck?: boolean; moveFlags?: ReadonlySet<string> } = {}) {
+export function Editor({ hideFeedCheck = false, moveFlags, moveValueNotes }: { hideFeedCheck?: boolean; moveFlags?: ReadonlySet<string>; moveValueNotes?: string[] } = {}) {
   const flagClass = (id: string) => (moveFlags?.has(id) ? ' move-flag' : '');
   const flagTag = (id: string) => (moveFlags?.has(id) ? <span className="move-flag-tag">Change: points to Wavlake</span> : null);
   const { state, dispatch } = useFeed();
@@ -705,6 +705,7 @@ export function Editor({ hideFeedCheck = false, moveFlags }: { hideFeedCheck?: b
 
           {/* Value Block Section */}
           <Section title="Value Block (Lightning)" icon="&#9889;">
+            {moveValueNotes?.map(note => <p key={note} className="move-note" role="status">{note}</p>)}
             <RecipientsList
               recipients={album.value.recipients}
               onUpdate={(index, recipient) => dispatch({

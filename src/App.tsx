@@ -31,7 +31,7 @@ import { VerifyMagicLink } from './pages/VerifyMagicLink';
 import { ChartsPage } from './pages/ChartsPage';
 import { MovePage, type MovePick } from './pages/MovePage';
 import { MoveChecklist } from './components/MoveChecklist';
-import { moveChecks } from './utils/moveTour';
+import { moveChecks, moveValueRecipients } from './utils/moveTour';
 import type { Album, Track } from './types/feed';
 // The 40px header logo. Points at the 192px file in public/ rather than importing
 // assets/msp-logo.png, which is a 1024x1024 PNG weighing 1,810,143 bytes — the
@@ -254,15 +254,22 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
     }
   };
 
-  // Ids of what still points to Wavlake, for the orange marks on the form fields (tour only).
+  // What still points to Wavlake, for the orange marks on the form (tour only).
+  const moveCheckList = useMemo(() => (moveImport ? moveChecks(state.album) : undefined), [moveImport, state.album]);
   const moveFlags = useMemo(
-    () => (moveImport ? new Set(moveChecks(state.album).filter(c => !c.done).map(c => c.id)) : undefined),
-    [moveImport, state.album]
+    () => (moveCheckList ? new Set(moveCheckList.filter(c => !c.done).map(c => c.id)) : undefined),
+    [moveCheckList]
+  );
+  // Notices for the value block: no wallet left, or splits that do not add up.
+  const moveValueNotes = useMemo(
+    () => moveCheckList?.filter(c => (c.id === 'payment' || c.id === 'splits') && !c.done && c.note).map(c => c.note as string),
+    [moveCheckList]
   );
 
   // The move tour (/move) hands over the feed that the artist picked. Import it once, as if the
   // artist had pasted its address in Import: GUIDs are kept, and the Feed check opens.
   const moveImportDone = useRef(false);
+  const [moveImported, setMoveImported] = useState(false);
   useEffect(() => {
     if (!moveImport || moveImportDone.current) return;
     moveImportDone.current = true;
@@ -271,8 +278,21 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
     } catch (err) {
       console.error('Move tour import failed:', err);
     }
+    setMoveImported(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [moveImport]);
+
+  // After the import has landed (a later render, so this reads the imported feed, not an old draft):
+  // take the host's rows out of the value block, as if the artist set it up now (moveValueRecipients).
+  const moveValueDone = useRef(false);
+  useEffect(() => {
+    if (!moveImport || !moveImported || moveValueDone.current) return;
+    moveValueDone.current = true;
+    const moved = moveValueRecipients(state.album.value.recipients);
+    if (moved.outcome !== 'unchanged') {
+      dispatch({ type: 'UPDATE_ALBUM', payload: { value: { ...state.album.value, recipients: moved.recipients } } });
+    }
+  }, [moveImport, moveImported, state.album, dispatch]);
 
   const handleLoadAlbum = (album: Album, hasFeedGuid = false) => {
     // Clear stale hosted credentials - Nostr/music imports don't use pending hosted storage
@@ -470,7 +490,7 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
         </header>
         <BetaBanner />
         {moveImport && <MoveChecklist album={state.album} />}
-        {state.feedType === 'publisher' ? <PublisherEditor /> : <Editor key={`${state.feedType}-${state.album?.podcastGuid}-${state.videoFeed?.podcastGuid}`} hideFeedCheck={!!moveImport} moveFlags={moveFlags} />}
+        {state.feedType === 'publisher' ? <PublisherEditor /> : <Editor key={`${state.feedType}-${state.album?.podcastGuid}-${state.videoFeed?.podcastGuid}`} hideFeedCheck={!!moveImport} moveFlags={moveFlags} moveValueNotes={moveValueNotes} />}
         <div className="bottom-toolbar">
           {!moveImport && (
             <>

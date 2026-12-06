@@ -94,4 +94,8 @@ describe('Move guide page', () => {
     }
     expect(panelText('panel-hosted-yes') + panelText('panel-hosted-no') + html).toMatch(/put the feed file on that same host/i);
   });
+
+  it('says that a Blossom media host cannot hold the feed file', () => {
+    expect(panelText('panel-hosted-no')).toMatch(/does not take an XML file/);
+  });
 });

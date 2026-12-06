@@ -33,7 +33,7 @@ import { RolePicker } from '../RolePicker';
 import { showsAlternateVersions } from '../../utils/alternateEnclosure';
 import { FeedCheckPanel } from '../FeedCheckPanel';
 import '../../pages/move.css';
-import { isWavlakeAddress, isWavlakeRecipient, type MoveValueOutcome } from '../../utils/moveTour';
+import { isWavlakeAddress, moveRecipientFlag, type MoveValueOutcome } from '../../utils/moveTour';
 import { MoveValueExplainer } from '../MoveValueExplainer';
 import { PubDateInput } from '../PubDateInput';
 import { ConfirmModal } from '../modals/ConfirmModal';
@@ -135,7 +135,7 @@ function Op3StatsLink({ podcastGuid }: { podcastGuid: string }) {
 
 // hideFeedCheck: the move tour (/move) drops the Feed check, its launcher and its link probes.
 // moveFlags: ids from moveChecks() that still point to Wavlake. Their fields get an orange mark.
-export function Editor({ hideFeedCheck = false, moveFlags, moveValueNotes, moveValueOutcome, movePublisherRemoved = 0 }: { hideFeedCheck?: boolean; moveFlags?: ReadonlySet<string>; moveValueNotes?: string[]; moveValueOutcome?: MoveValueOutcome; movePublisherRemoved?: number } = {}) {
+export function Editor({ hideFeedCheck = false, moveFlags, moveValueNotes, moveValueOutcome, movePublisherRemoved = 0, moveValueCleared = 0 }: { hideFeedCheck?: boolean; moveFlags?: ReadonlySet<string>; moveValueNotes?: string[]; moveValueOutcome?: MoveValueOutcome; movePublisherRemoved?: number; moveValueCleared?: number } = {}) {
   const flagClass = (id: string) => (moveFlags?.has(id) ? ' move-flag' : '');
   const flagTag = (id: string) => (moveFlags?.has(id) ? <span className="move-flag-tag">Change: points to Wavlake</span> : null);
   const { state, dispatch } = useFeed();
@@ -706,7 +706,7 @@ export function Editor({ hideFeedCheck = false, moveFlags, moveValueNotes, moveV
 
           {/* Value Block Section */}
           <Section title="Value Block (Lightning)" icon="&#9889;">
-            {moveValueOutcome && <MoveValueExplainer outcome={moveValueOutcome} />}
+            {moveValueOutcome && <MoveValueExplainer outcome={moveValueOutcome} cleared={moveValueCleared} />}
             {moveValueNotes?.map(note => <p key={note} className="move-note" role="status">{note}</p>)}
             <RecipientsList
               recipients={album.value.recipients}
@@ -716,7 +716,7 @@ export function Editor({ hideFeedCheck = false, moveFlags, moveValueNotes, moveV
               })}
               onRemove={index => dispatch({ type: 'REMOVE_RECIPIENT', payload: index })}
               onAdd={recipient => dispatch({ type: 'ADD_RECIPIENT', payload: recipient })}
-              flagRecipient={moveFlags ? isWavlakeRecipient : undefined}
+              flagRecipient={moveFlags ? moveRecipientFlag : undefined}
             />
           </Section>
 

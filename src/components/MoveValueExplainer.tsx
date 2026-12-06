@@ -6,7 +6,7 @@ import '../pages/move.css';
  * when the tour changed it. The wording is Chad's (2026-12-06), adjusted when no wallet was left or
  * when there are several wallets.
  */
-export function MoveValueExplainer({ outcome }: { outcome: MoveValueOutcome }) {
+export function MoveValueExplainer({ outcome, cleared = 0 }: { outcome: MoveValueOutcome; cleared?: number }) {
   if (outcome === 'unchanged') return null;
   return (
     <div className="move-explainer" role="note">
@@ -30,6 +30,12 @@ export function MoveValueExplainer({ outcome }: { outcome: MoveValueOutcome }) {
           We removed your previous host splits, and we added two optional 1% splits, one for Music Side Project
           and one for podcastindex.org. We did not change the percentages of your own wallets. Change them so they
           add up to 98%. You can add more recipient splits. To remove either 1% split, click its red X.
+        </p>
+      )}
+      {cleared > 0 && (
+        <p>
+          {cleared === 1 ? 'One wallet was' : `${cleared} wallets were`} on a Wavlake address. That address stops working once your feed leaves Wavlake, so we
+          cleared it and kept its split. Add a new address in the orange row{cleared === 1 ? '' : 's'}.
         </p>
       )}
     </div>

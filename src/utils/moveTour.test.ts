@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createEmptyAlbum, createSupportRecipients, isCommunitySupport } from '../types/feed';
-import { draftHasContent, hostLabel, isWavlakeFeedUrl, isWavlakeRecipient, moveChecks, moveSearchRows, moveValueRecipients, publisherLinkCount, type MoveCheck } from './moveTour';
+import { draftHasContent, hostLabel, isWavlakeFeedUrl, isWavlakeRecipient, moveChecks, moveSearchRows, moveValueRecipients, publisherLinkCount, moveRecipientFlag, type MoveCheck } from './moveTour';
 
 const FEED_GUID = '7192ec54-3aa2-5c61-987b-51bf75f68568';
 
@@ -241,7 +241,7 @@ describe('moveValueRecipients', () => {
 
 describe('moveChecks payment', () => {
   const base = () => ({ ...createEmptyAlbum(), tracks: [] });
-  it('asks for a wallet when the value block has no artist recipient, and says Wavlake\'s split was removed', () => {
+  it('asks for a wallet when the value block has no artist recipient, and says the Wavlake address was removed', () => {
     const c = moveChecks({ ...base(), value: { ...base().value, recipients: [] } }).find(x => x.id === 'payment');
     expect(c?.done).toBe(false);
     expect(c?.label).toBe('Your payment address');
@@ -283,5 +283,40 @@ describe('publisherLinkCount', () => {
   it('ignores an empty reference with no feed GUID', () => {
     const a = createEmptyAlbum();
     expect(publisherLinkCount({ ...a, publisher: { feedGuid: '', feedUrl: '' } })).toBe(0);
+  });
+});
+
+describe('a wallet hosted on wavlake.com is dead after the move (Chad, 2026-12-06)', () => {
+  const ln = (name: string, address: string, split: number, extra = {}) => ({ name, address, split, type: 'lnaddress' as const, ...extra });
+  const fee = ln('Wavlake', 'wavlake@wavlake.com', 10, { fee: true });
+  const support = () => createSupportRecipients();
+
+  it('keeps the row of an artist on a wavlake.com address, blanks the address and keeps the split (3-row feed "PROOF OF KEYS 25 REMIX")', () => {
+    const r = moveValueRecipients([ln('Artist', 'billiv@wavlake.com', 45), ln('Artist', 'manlikekweks@coinos.io', 45), fee]);
+    expect(r.outcome).toBe('multi');
+    expect(r.recipients.map(x => [x.address, x.split])).toEqual([
+      ['', 45], ['manlikekweks@coinos.io', 45], [support()[0].address, 1], ['podcastindex@getalby.com', 1]
+    ]);
+    expect(r.recipients[0].name).toBe('Artist');
+    expect([r.removed, r.cleared]).toEqual([1, 1]);
+  });
+  it('gives the only wallet 98 even when its address was on wavlake.com, with the address blank for the artist to fill in', () => {
+    const r = moveValueRecipients([ln('Artist', 'underthemulgagroove@wavlake.com', 90), fee]);
+    expect(r.outcome).toBe('single');
+    expect(r.recipients.map(x => [x.address, x.split])).toEqual([['', 98], [support()[0].address, 1], ['podcastindex@getalby.com', 1]]);
+  });
+  it('still gives no recipients when only the Wavlake fee row or node was there', () => {
+    expect(moveValueRecipients([fee]).outcome).toBe('wallet');
+  });
+  it('asks for an address while a wallet row has none, and never marks the Wavlake payment as done', () => {
+    const a = { ...createEmptyAlbum(), value: { type: 'lightning', method: 'keysend', recipients: [ln('Artist', '', 98), ...support()] } };
+    const payment = moveChecks(a as never).find(c => c.id === 'payment');
+    expect(payment?.done).toBe(false);
+    expect(payment?.label).toBe('Your payment address');
+  });
+  it('words the flag on a row: a Wavlake address says it points to Wavlake, a blank one asks for an address', () => {
+    expect(moveRecipientFlag(ln('Artist', 'x@wavlake.com', 50))).toBe('Change: points to Wavlake');
+    expect(moveRecipientFlag(ln('Artist', '', 45))).toBe('Add your address: the Wavlake one was removed');
+    expect(moveRecipientFlag(ln('Artist', 'a@strike.me', 90))).toBeNull();
   });
 });

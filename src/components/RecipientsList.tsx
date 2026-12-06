@@ -11,8 +11,8 @@ interface RecipientsListProps {
   onUpdate: (index: number, recipient: ValueRecipient) => void;
   onRemove: (index: number) => void;
   onAdd: (recipient: ValueRecipient) => void;
-  /** The move tour (/move): true for a recipient that still points to Wavlake. It gets an orange mark. */
-  flagRecipient?: (recipient: ValueRecipient) => boolean;
+  /** The move tour (/move): the orange tag text for a recipient that needs a change, or null. */
+  flagRecipient?: (recipient: ValueRecipient) => string | null;
 }
 
 export function RecipientsList({ recipients, onUpdate, onRemove, onAdd, flagRecipient }: RecipientsListProps) {
@@ -46,7 +46,8 @@ export function RecipientsList({ recipients, onUpdate, onRemove, onAdd, flagReci
   });
 
   const renderRecipient = (recipient: ValueRecipient, originalIndex: number, isSupport = false) => {
-    const flagged = !isSupport && !!flagRecipient?.(recipient);
+    const flagText = isSupport ? null : flagRecipient?.(recipient) ?? null;
+    const flagged = !!flagText;
     const flagClass = flagged ? ' move-flag' : '';
     return (
     <div key={originalIndex} className="repeatable-item">
@@ -66,7 +67,7 @@ export function RecipientsList({ recipients, onUpdate, onRemove, onAdd, flagReci
           </div>
           <div className={`form-group${flagClass}`}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-              <label className="form-label" style={{ marginBottom: 0 }}>Address{!isSupport && <InfoIcon text={FIELD_INFO.recipientAddress} />}{flagged && <span className="move-flag-tag">Change: points to Wavlake</span>}</label>
+              <label className="form-label" style={{ marginBottom: 0 }}>Address{!isSupport && <InfoIcon text={FIELD_INFO.recipientAddress} />}{flagged && <span className="move-flag-tag">{flagText}</span>}</label>
               {!isSupport && nostrLud16 && (
                 recipient.address.trim().toLowerCase() === nostrLud16.toLowerCase() ? (
                   <span

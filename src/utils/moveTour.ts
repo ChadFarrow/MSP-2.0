@@ -123,6 +123,23 @@ export function isWavlakeAddress(url: string): boolean {
   return !!parts && isHostOrSubdomain(parts.host, 'wavlake.com');
 }
 
+/** Wavlake's own row: its node, the name "Wavlake", or its fee address. Not an artist's wallet. */
+export function isWavlakeHostRow(r: ValueRecipient): boolean {
+  const address = (r.address ?? '').trim().toLowerCase();
+  return address === WAVLAKE_NODE || address === 'wavlake@wavlake.com' || (r.name ?? '').trim().toLowerCase() === 'wavlake';
+}
+
+/**
+ * The orange tag for a recipient row in the move tour, or null. A row on a wavlake.com address points
+ * to Wavlake. A row with no address is one the tour blanked (or the artist has not filled in yet).
+ */
+export function moveRecipientFlag(r: ValueRecipient): string | null {
+  if (isCommunitySupport(r)) return null;
+  if (isWavlakeRecipient(r)) return 'Change: points to Wavlake';
+  if (!(r.address ?? '').trim()) return 'Add your address: the Wavlake one was removed';
+  return null;
+}
+
 /** True for a recipient that is Wavlake's: a wavlake.com Lightning address, Wavlake's node, or the name Wavlake. */
 export function isWavlakeRecipient(r: ValueRecipient): boolean {
   const address = (r.address ?? '').trim().toLowerCase();
@@ -162,19 +179,26 @@ export type MoveValueOutcome =
  * Podcast Index splits are added, as the editor does for a new feed. If only the host was there, no
  * recipient is left and the artist adds a wallet. Several artist wallets keep their splits for now.
  */
-export function moveValueRecipients(recipients: ValueRecipient[]): { recipients: ValueRecipient[]; outcome: MoveValueOutcome; removed: number } {
-  const kept = recipients.filter(r => !isWavlakeRecipient(r));
-  const removed = recipients.length - kept.length;
-  if (removed === 0) return { recipients, outcome: 'unchanged', removed };
-  const users = kept.filter(r => r.address && !isCommunitySupport(r));
+export function moveValueRecipients(recipients: ValueRecipient[]): { recipients: ValueRecipient[]; outcome: MoveValueOutcome; removed: number; cleared: number } {
+  const touched = recipients.filter(isWavlakeRecipient);
+  if (touched.length === 0) return { recipients, outcome: 'unchanged', removed: 0, cleared: 0 };
+  // Wavlake's own rows (its fee, its node) go. An artist's wallet on a wavlake.com address is dead once
+  // the feed leaves Wavlake, but it is a person's share: the row stays, with no address, and the artist
+  // fills it in. Removing it would hand its percentage to someone else (Chad, 2026-12-06).
+  const kept = recipients
+    .filter(r => !isWavlakeHostRow(r))
+    .map(r => (isWavlakeRecipient(r) ? { ...r, address: '' } : r));
+  const removed = recipients.filter(isWavlakeHostRow).length;
+  const cleared = touched.length - removed;
+  const users = kept.filter(r => !isCommunitySupport(r));
   const support = kept.filter(isCommunitySupport);
-  if (users.length === 0) return { recipients: [], outcome: 'wallet', removed };
+  if (users.length === 0) return { recipients: [], outcome: 'wallet', removed, cleared };
   const supportRows = support.length > 0 ? support : createSupportRecipients();
   if (users.length === 1) {
     const supportTotal = createSupportRecipients().reduce((sum, r) => sum + r.split, 0);
-    return { recipients: [{ ...users[0], split: 100 - supportTotal }, ...createSupportRecipients()], outcome: 'single', removed };
+    return { recipients: [{ ...users[0], split: 100 - supportTotal }, ...createSupportRecipients()], outcome: 'single', removed, cleared };
   }
-  return { recipients: [...users, ...supportRows], outcome: 'multi', removed };
+  return { recipients: [...users, ...supportRows], outcome: 'multi', removed, cleared };
 }
 
 /**
@@ -189,7 +213,8 @@ export function moveChecks(album: Album): MoveCheck[] {
   const ownerDomain = (album.ownerEmail ?? '').trim().toLowerCase().split('@').slice(1).join('@');
   const wavlakePayment = valueHasWavlake(album.value) || tracks.some(t => t.overrideValue && valueHasWavlake(t.value));
   const recipients = album.value?.recipients ?? [];
-  const noWallet = !wavlakePayment && !hasUserRecipients(recipients);
+  const blankWallet = recipients.some(r => !isCommunitySupport(r) && !(r.address ?? '').trim());
+  const noWallet = !wavlakePayment && (!hasUserRecipients(recipients) || blankWallet);
   // The artist's wallets must add up to 100 minus the MSP and Podcast Index splits (98 with both).
   const walletTotal = recipients.filter(r => !isCommunitySupport(r)).reduce((sum, r) => sum + (Number(r.split) || 0), 0);
   const walletTarget = 100 - recipients.filter(isCommunitySupport).reduce((sum, r) => sum + (Number(r.split) || 0), 0);
@@ -206,7 +231,7 @@ export function moveChecks(album: Album): MoveCheck[] {
     ...ownerName,
     { id: 'ownerEmail', label: 'Owner email', done: !(ownerDomain === 'wavlake.com' || ownerDomain.endsWith('.wavlake.com')) },
     noWallet
-      ? { id: 'payment', label: 'Your payment address', done: false, note: 'Add your own wallet. Wavlake\'s split was removed.' }
+      ? { id: 'payment', label: 'Your payment address', done: false, note: 'Add your own wallet address. The Wavlake one was removed.' }
       : { id: 'payment', label: 'Wavlake payment split', done: !wavlakePayment },
     ...splits,
     { id: 'audio', label: 'Audio files', done: audio === 0, count: audio },

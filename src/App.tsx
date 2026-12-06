@@ -287,12 +287,14 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
   const moveValueDone = useRef(false);
   const [moveValueOutcome, setMoveValueOutcome] = useState<MoveValueOutcome>('unchanged');
   const [movePublisherRemoved, setMovePublisherRemoved] = useState(0);
+  const [moveValueCleared, setMoveValueCleared] = useState(0);
   useEffect(() => {
     if (!moveImport || !moveImported || moveValueDone.current) return;
     moveValueDone.current = true;
     const changes: Partial<Album> = {};
     const moved = moveValueRecipients(state.album.value.recipients);
     setMoveValueOutcome(moved.outcome);
+    setMoveValueCleared(moved.cleared);
     if (moved.outcome !== 'unchanged') changes.value = { ...state.album.value, recipients: moved.recipients };
     // Publisher links are dropped: the old host's publisher page is not the artist's to keep.
     const links = publisherLinkCount(state.album);
@@ -500,7 +502,7 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
         </header>
         <BetaBanner />
         {moveImport && <MoveChecklist album={state.album} />}
-        {state.feedType === 'publisher' ? <PublisherEditor /> : <Editor key={`${state.feedType}-${state.album?.podcastGuid}-${state.videoFeed?.podcastGuid}`} hideFeedCheck={!!moveImport} moveFlags={moveFlags} moveValueNotes={moveValueNotes} moveValueOutcome={moveValueOutcome} movePublisherRemoved={movePublisherRemoved} />}
+        {state.feedType === 'publisher' ? <PublisherEditor /> : <Editor key={`${state.feedType}-${state.album?.podcastGuid}-${state.videoFeed?.podcastGuid}`} hideFeedCheck={!!moveImport} moveFlags={moveFlags} moveValueNotes={moveValueNotes} moveValueOutcome={moveValueOutcome} movePublisherRemoved={movePublisherRemoved} moveValueCleared={moveValueCleared} />}
         <div className="bottom-toolbar">
           {!moveImport && (
             <>

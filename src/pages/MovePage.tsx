@@ -1,0 +1,97 @@
+import { useEffect, useState } from 'react';
+import { moveSearchRows, type MoveSearchRow, type PiSearchFeed } from '../utils/moveTour';
+import './move.css';
+
+// The 192px logo in public/, never assets/msp-logo.png (1.8 MB, see CLAUDE.md).
+const mspLogo = '/msp-logo-192.png';
+
+type SearchState =
+  | { kind: 'idle' }
+  | { kind: 'loading' }
+  | { kind: 'done'; rows: MoveSearchRow[] }
+  | { kind: 'error'; message: string };
+
+/**
+ * The move tour, step 1 of the live design: search for the album that you want to move.
+ * Design: docs/superpowers/specs/2026-12-06-move-tour-design.md. Not gated yet: the Nostr
+ * admin gate is added before this page can merge (PR stays a draft until then).
+ */
+export function MovePage() {
+  const [query, setQuery] = useState('');
+  const [search, setSearch] = useState<SearchState>({ kind: 'idle' });
+
+  useEffect(() => {
+    const text = query.trim();
+    if (text.length < 2) {
+      setSearch({ kind: 'idle' });
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setSearch({ kind: 'loading' });
+      try {
+        const response = await fetch(`/api/pisearch?q=${encodeURIComponent(text)}`, { signal: controller.signal });
+        if (!response.ok) throw new Error('The search did not work. Try again.');
+        const body = (await response.json()) as { feeds?: PiSearchFeed[] };
+        setSearch({ kind: 'done', rows: moveSearchRows(body.feeds ?? []) });
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setSearch({ kind: 'error', message: err instanceof Error ? err.message : 'The search did not work. Try again.' });
+      }
+    }, 300);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
+
+  return (
+    <div className="move-page">
+      <header className="move-header">
+        <img src={mspLogo} alt="" className="move-logo" width={40} height={40} />
+        <h1>Move your release</h1>
+      </header>
+
+      <main className="move-main">
+        <p className="move-lead">
+          Leaving Wavlake? Find your album here. MSP loads its feed, and you change what must change.
+        </p>
+
+        <label className="move-label" htmlFor="move-search">Search for your album</label>
+        <input
+          id="move-search"
+          className="form-input move-input"
+          type="search"
+          inputMode="search"
+          autoComplete="off"
+          placeholder="Album title"
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+        />
+
+        <div className="move-results" aria-live="polite">
+          {search.kind === 'loading' && <p className="move-status">Searching…</p>}
+          {search.kind === 'error' && <p className="move-status move-error">{search.message}</p>}
+          {search.kind === 'done' && search.rows.length === 0 && (
+            <p className="move-status">No Wavlake album found. Try another word from the title.</p>
+          )}
+          {search.kind === 'done' && search.rows.length > 0 && (
+            <ul className="move-list">
+              {search.rows.map(row => (
+                <li key={row.id} className="move-row">
+                  {row.image
+                    ? <img src={row.image} alt="" className="move-cover" width={56} height={56} loading="lazy" />
+                    : <span className="move-cover move-cover-empty" aria-hidden="true" />}
+                  <span className="move-row-text">
+                    <span className="move-row-title">{row.title}</span>
+                    {row.onMsp && <span className="move-badge">Already on MSP</span>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

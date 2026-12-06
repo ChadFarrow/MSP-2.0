@@ -29,6 +29,7 @@ import { PublisherEditor } from './components/Editor/PublisherEditor';
 import { AdminPage } from './components/admin/AdminPage';
 import { VerifyMagicLink } from './pages/VerifyMagicLink';
 import { ChartsPage } from './pages/ChartsPage';
+import { MovePage } from './pages/MovePage';
 import type { Album, Track } from './types/feed';
 // The 40px header logo. Points at the 192px file in public/ rather than importing
 // assets/msp-logo.png, which is a 1024x1024 PNG weighing 1,810,143 bytes — the
@@ -577,12 +578,23 @@ function AppContent() {
 function App() {
   const isAdminRoute = window.location.pathname === '/admin';
   const isChartsRoute = window.location.pathname === '/charts';
+  const isMoveRoute = window.location.pathname === '/move' || window.location.pathname === '/move/';
   const isVerifyRoute = window.location.pathname === '/auth/verify';
 
   if (isVerifyRoute) {
     return (
       <ThemeProvider>
         <VerifyMagicLink />
+      </ThemeProvider>
+    );
+  }
+
+  if (isMoveRoute) {
+    // The move tour, being designed live. Not gated yet: the Nostr admin gate comes
+    // before it merges (docs/superpowers/specs/2026-12-06-move-tour-design.md).
+    return (
+      <ThemeProvider>
+        <MovePage />
       </ThemeProvider>
     );
   }

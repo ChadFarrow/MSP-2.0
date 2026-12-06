@@ -189,6 +189,8 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
     // A template gets new GUIDs, so it is not the feed that owns the source's.
     const openFeedCheck = () => {
       if (!regenerateGuids) dispatch({ type: 'CLAIM_TRACK_GUIDS' });
+      // The move tour has no Feed check: opening it would also start its link probes.
+      if (moveImport) return;
       dispatch({ type: 'OPEN_FEED_CHECK', payload: { sourceFindings: inspectFeedXml(xml) } });
     };
     try {
@@ -461,7 +463,7 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
         </header>
         <BetaBanner />
         {moveImport && <MoveChecklist album={state.album} />}
-        {state.feedType === 'publisher' ? <PublisherEditor /> : <Editor key={`${state.feedType}-${state.album?.podcastGuid}-${state.videoFeed?.podcastGuid}`} />}
+        {state.feedType === 'publisher' ? <PublisherEditor /> : <Editor key={`${state.feedType}-${state.album?.podcastGuid}-${state.videoFeed?.podcastGuid}`} hideFeedCheck={!!moveImport} />}
         <div className="bottom-toolbar">
           {!moveImport && (
             <>

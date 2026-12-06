@@ -130,7 +130,8 @@ function Op3StatsLink({ podcastGuid }: { podcastGuid: string }) {
   );
 }
 
-export function Editor() {
+// hideFeedCheck: the move tour (/move) drops the Feed check, its launcher and its link probes.
+export function Editor({ hideFeedCheck = false }: { hideFeedCheck?: boolean } = {}) {
   const { state, dispatch } = useFeed();
   const { state: nostrState } = useNostr();
   const { showBeta } = useExperimental();
@@ -302,7 +303,7 @@ export function Editor() {
     <>
       <div className="main-content">
         <div className="editor-panel">
-          <FeedCheckPanel knownFeeds={state.knownFeeds} />
+          {!hideFeedCheck && <FeedCheckPanel knownFeeds={state.knownFeeds} />}
           {/* Album/Video Info Section */}
           <Section title={isVideo ? "Video Info" : "Album Info"} icon={isVideo ? "🎬" : "💿"}>
             <div className="form-grid">

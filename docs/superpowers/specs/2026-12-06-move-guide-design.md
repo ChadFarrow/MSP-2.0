@@ -58,7 +58,7 @@ Is this release moving, or will the same release stay where it is too?
 **You need (both paths):** the address of the old feed; your own payment address (a Lightning address), or none; your audio files and cover (the original files, not the old host's links); a place to host the audio.
 
 **Moving (keep the GUIDs):**
-1. Open MSP and use Import, with the old feed address. Do not use "Use as template": it makes new GUIDs.
+1. Open MSP and use Import, with the old feed address. Do not use New then Use Template: it makes new GUIDs.
 2. Check that the feed GUID is the one of the old feed. Do not press any "new GUID" button.
 3. Put your own payment address in the album and in each track that has its own payment block.
 4. Remove everything that points to the old host: the publisher link, the owner email, the website link.
@@ -67,7 +67,7 @@ Is this release moving, or will the same release stay where it is too?
 7. Take the old release down, or ask the old host to. Until then, Podcast Index shows two rows with one GUID, and an app may pick either one. This ends when the old feed stops answering.
 8. Check: look up the GUID in Podcast Index and open the release in an app. Podcast Index may label the new feed a "lookalike" of the old one, because it counts the feed it saw first as the original. That is a label, not a merge, and it does not hide your feed.
 
-**Staying in both places (new GUIDs):** the same steps, with "Use as template" in step 1, no step 2 and no step 7. The page says:
+**Staying in both places (new GUIDs):** the same steps, with New then Use Template in step 1, no step 2 and no step 7. The page says:
 - This is a new release to apps and to Podcast Index. Plays, boosts, comments and playlist links of the old one stay with the old one.
 - Apps may show the release twice.
 - MSP does not recommend it. It is the artist's choice.

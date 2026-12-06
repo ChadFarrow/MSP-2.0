@@ -24,6 +24,10 @@
     {
       "source": "/charts",
       "destination": "/"
+    },
+    {
+      "source": "/move",
+      "destination": "/move/index.html"
     }
   ],
   "headers": [

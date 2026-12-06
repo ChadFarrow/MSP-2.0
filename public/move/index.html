@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Move a release to MSP</title>
+<meta name="description" content="Steps to move a music release from another host to Music Side Project Studio.">
+<style>
+  :root {
+    --bg-primary: #0a0a0f;
+    --bg-secondary: #12121a;
+    --bg-card: #1a1a24;
+    --text-primary: #ffffff;
+    --text-secondary: #d0d0dc;
+    --text-muted: #9999aa;
+    --accent: #a78bfa;
+    --accent-bg: rgba(139, 92, 246, 0.14);
+    --border: rgba(255, 255, 255, 0.18);
+    --warning: #f59e0b;
+    --warning-bg: rgba(245, 158, 11, 0.12);
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg-primary: #ffffff;
+      --bg-secondary: #f5f5f7;
+      --bg-card: #f5f5f7;
+      --text-primary: #1d1d1f;
+      --text-secondary: #3b3b40;
+      --text-muted: #5c5c63;
+      --accent: #6d3fe0;
+      --accent-bg: rgba(139, 92, 246, 0.12);
+      --border: rgba(0, 0, 0, 0.2);
+      --warning: #8a5300;
+      --warning-bg: rgba(245, 158, 11, 0.16);
+      color-scheme: light;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg-primary);
+    color: var(--text-secondary);
+    font: 1rem/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 42rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+  h1 { color: var(--text-primary); font-size: 1.6rem; line-height: 1.2; margin: 0 0 .5rem; }
+  h2 { color: var(--text-primary); font-size: 1.15rem; margin: 2rem 0 .5rem; }
+  p { margin: .5rem 0; }
+  a { color: var(--accent); }
+  .lead { color: var(--text-muted); }
+  fieldset { border: 1px solid var(--border); border-radius: 12px; margin: 1.5rem 0 0; padding: 1rem; background: var(--bg-card); }
+  legend { color: var(--text-primary); font-weight: 600; padding: 0 .4rem; }
+  .choice { display: flex; gap: .75rem; align-items: flex-start; min-height: 44px; padding: .5rem; border-radius: 8px; cursor: pointer; }
+  .choice:hover { background: var(--accent-bg); }
+  .choice input { width: 1.25rem; height: 1.25rem; margin: .2rem 0 0; flex: none; accent-color: var(--accent); }
+  .choice span small { display: block; color: var(--text-muted); }
+  .panel { margin-top: 1.5rem; }
+  .panel[hidden] { display: none; }
+  ol { padding-left: 1.4rem; }
+  li { margin: .6rem 0; }
+  .note { border-left: 4px solid var(--warning); background: var(--warning-bg); padding: .6rem .9rem; border-radius: 0 8px 8px 0; margin: 1rem 0; color: var(--text-primary); }
+  ul { padding-left: 1.2rem; }
+  footer { margin-top: 2.5rem; color: var(--text-muted); font-size: .9rem; }
+  footer a { display: inline-block; min-height: 24px; padding: .2rem 0; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+</style>
+<noscript><style>#panel-moving, #panel-both { display: block !important; }</style></noscript>
+</head>
+<body>
+<main>
+  <h1>Move a release to MSP</h1>
+  <p class="lead">Use this page when a release of yours lives on one host and you want it on Music Side Project Studio (MSP). It is a short guide. You do the steps in MSP yourself.</p>
+
+  <h2>You need</h2>
+  <ul>
+    <li>The address of the old feed (the RSS address of the release).</li>
+    <li>Your own Lightning address for payments. If you have none, you can add a funding link instead.</li>
+    <li>Your audio files and your cover. Use your original files, not links to the old host.</li>
+    <li>A place to host the audio files.</li>
+  </ul>
+
+  <fieldset>
+    <legend>What do you want to do?</legend>
+    <label class="choice"><input type="radio" name="path" value="moving"><span>I am moving this release. The old copy will come down.<small>The release keeps its identity. Apps and playlists keep working.</small></span></label>
+    <label class="choice"><input type="radio" name="path" value="both"><span>I want the same release in both places.<small>The copy becomes a new release.</small></span></label>
+  </fieldset>
+
+  <section id="panel-moving" class="panel" hidden>
+    <h2>Moving: keep the same identity</h2>
+    <p>A release has a feed GUID, and each track has a GUID. Apps and playlists find your release by them. When you move, you keep all of them.</p>
+    <ol>
+      <li>Open MSP and press <strong>Import</strong>. Use the address of the old feed. Do not use <strong>New</strong> and then <strong>Use Template</strong>. That makes new GUIDs.</li>
+      <li>Check that the feed GUID is the same as in the old feed. Do not press "Generate new GUID" or "New GUID".</li>
+      <li>Put your own payment address in the album. Do the same in each track that has its own payment block.</li>
+      <li>Remove each link to the old host: the publisher link, the owner email and the website link.</li>
+      <li>Upload your audio and your cover to your host. Replace each audio address. Do not link to the old host's files. They break when the old host removes them.</li>
+      <li>Save and host the feed in MSP. MSP tells Podcast Index the new address.</li>
+      <li>Take the old release down, or ask the old host to do it. Until then, Podcast Index lists two feeds with one GUID, and an app can pick either one. This ends when the old feed stops answering.</li>
+      <li>Check the result. Look up the GUID in Podcast Index, and open the release in an app. Podcast Index can label the new feed a "lookalike" of the old one, because it counts the feed that it saw first as the original. That is a label. It is not a merge.</li>
+    </ol>
+  </section>
+
+  <section id="panel-both" class="panel" hidden>
+    <h2>Both places: make a new release</h2>
+    <p>MSP does not recommend this. It is your choice. Two feeds with the same GUID confuse apps and Podcast Index, so the copy needs new GUIDs. To apps, it is a different release.</p>
+    <div class="note">What you lose: plays, boosts, comments and playlist links of the old release stay with the old release. Apps can show your release two times.</div>
+    <ol>
+      <li>Open MSP, press <strong>New</strong>, and choose <strong>Use Template</strong>. Use the address of the old feed. This makes new GUIDs.</li>
+      <li>Put your own payment address in the album. Do the same in each track that has its own payment block.</li>
+      <li>Remove each link to the old host: the publisher link, the owner email and the website link.</li>
+      <li>Upload your audio and your cover to your host. Replace each audio address. Do not link to the old host's files.</li>
+      <li>Save and host the feed in MSP. MSP tells Podcast Index the new address.</li>
+      <li>Leave the old release as it is. If you take it down later, nothing moves to the new release by itself.</li>
+    </ol>
+  </section>
+
+  <h2>What this guide does not do</h2>
+  <ul>
+    <li>It does not move your old plays and boosts.</li>
+    <li>It does not make Podcast Index drop the old feed. That takes time.</li>
+    <li>It cannot prove that a feed is yours. Only move feeds that you own.</li>
+  </ul>
+
+  <footer>Music Side Project Studio · <a href="https://musicsideproject.com">musicsideproject.com</a></footer>
+</main>
+<script>
+  (function () {
+    var panels = { moving: document.getElementById('panel-moving'), both: document.getElementById('panel-both') };
+    var radios = document.querySelectorAll('input[name="path"]');
+    function show(value) {
+      panels.moving.hidden = value !== 'moving';
+      panels.both.hidden = value !== 'both';
+    }
+    for (var i = 0; i < radios.length; i++) {
+      radios[i].addEventListener('change', function (e) { show(e.target.value); });
+    }
+  })();
+</script>
+</body>
+</html>

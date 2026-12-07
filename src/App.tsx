@@ -567,6 +567,7 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
             <span className="bottom-toolbar-icon">👁️</span>
             <span className="bottom-toolbar-label">View Feed</span>
           </button>
+          {!moveImport && (
           <button
             className="bottom-toolbar-btn"
             onClick={() => piFeedId && window.open(`https://podcastindex.org/podcast/${piFeedId}`, '_blank', 'noopener,noreferrer')}
@@ -581,6 +582,7 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
             <PodcastIndexIcon className="bottom-toolbar-icon-img" />
             <span className="bottom-toolbar-label">Podcast Index</span>
           </button>
+          )}
         </div>
       </div>
 

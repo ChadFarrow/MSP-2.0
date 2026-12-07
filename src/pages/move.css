@@ -29,9 +29,9 @@
 
 /* The checklist above the editor (src/components/MoveChecklist.tsx). Orange = still to change. */
 .move-checklist { margin: .5rem 1rem; padding: .6rem .75rem; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-card); }
-.move-checklist-head { display: flex; align-items: center; gap: .5rem; }
+.move-checklist-head { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; }
 .move-checklist-title { margin: 0; font-size: .95rem; color: var(--text-primary); }
-.move-checklist-sum { color: var(--text-muted); font-size: .85rem; flex: 1 1 auto; white-space: nowrap; }
+.move-checklist-sum { color: var(--text-muted); font-size: .85rem; flex: 0 0 auto; white-space: nowrap; }
 .move-checklist-toggle { min-height: 32px; padding: 0 .75rem; border: 1px solid var(--border-color); border-radius: 8px; background: transparent; color: var(--text-secondary); font: inherit; font-size: .9rem; cursor: pointer; }
 .move-checklist-toggle:focus-visible { outline: 3px solid var(--accent-secondary); outline-offset: 2px; }
 .move-chips { list-style: none; margin: .5rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem; }
@@ -66,8 +66,8 @@
 .move-keysend-inputs .form-input { flex: 1 1 15rem; min-width: 0; }
 .move-keysend-inputs .btn { min-height: 44px; }
 
-/* The Finished button at the end of the checklist bar: grey until nothing is left to change. */
-.move-finish-row { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .6rem; }
-.move-finish-btn { min-height: 44px; padding: 0 1.25rem; }
-.move-finish-btn:disabled { opacity: .7; cursor: not-allowed; background: transparent; color: var(--text-muted); border: 1px solid var(--border-color); }
-.move-finish-hint { color: var(--text-muted); font-size: .85rem; }
+/* The Finished button ends the chip row, at the right: grey until nothing is left to change. */
+.move-chips-finish { margin-left: auto; list-style: none; display: flex; align-items: center; }
+.move-chips-finish .move-finish-btn { min-height: 32px; height: 32px; padding: 0 1rem; font-size: .9rem; line-height: 1; }
+.move-chips-finish .move-finish-btn:disabled { opacity: .7; cursor: not-allowed; background: transparent; color: var(--text-muted); border: 1px solid var(--border-color); }
+.move-checklist .move-checklist-toggle { min-height: 28px; height: 28px; padding: 0 .75rem; font-size: .85rem; line-height: 1; }

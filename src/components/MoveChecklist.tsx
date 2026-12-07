@@ -50,13 +50,13 @@ export function MoveChecklist({ album, host, onFinish }: { album: Album; host: M
             <span className="move-sr">{c.done ? ': done' : ': to change'}</span>
           </li>
         ))}
+        <li className="move-chips-finish">
+          <button type="button" className="btn btn-primary move-finish-btn" disabled={left > 0} onClick={onFinish}>
+            Finished
+            {left > 0 && <span className="move-sr">: fix the orange items to finish</span>}
+          </button>
+        </li>
       </ul>
-      <div className="move-finish-row">
-        <button type="button" className="btn btn-primary move-finish-btn" disabled={left > 0} onClick={onFinish}>
-          Finished
-        </button>
-        {left > 0 && <span className="move-finish-hint">Fix the orange items to finish.</span>}
-      </div>
       {open && (
         <ul className="move-checklist-list">
           {checks.map(c => (

@@ -335,6 +335,13 @@ Chad has not decided how MSP hosting should work next (2026-12-07), so this desi
 2. **What happens to an MSP-hosted feed that moves** to the artist's site? Options: MSP's copy gets `itunes:new-feed-url`, the hosted endpoint answers 301 to the new address, MSP podpings the old URL and tells Podcast Index; or moves stay manual and the move tour (#206) explains the steps. The first needs a change to `api/hosted/` and touches the known `.meta.json` read-modify-write risk.
 3. **Podcast Index and podping after an upload to a user host** are covered above; for an MSP-hosted feed nothing changes.
 4. Whether MSP hosting stays open to new feeds at all (MSP already avoids free anonymous hosting).
+5. **Publisher feeds for self-hosted music** (Chad's goal, 2026-12-07: a reason he values a host MSP can write to). A publisher feed lists album feeds by `remoteItem`, and each album feed links back with `podcast:publisher`. On a user host MSP must write both: the publisher feed, and the link-back in every album feed it names. The zip of stage 1 cannot keep them in step (the artist uploads each change by hand); stage 2 and stage 3 can. How MSP-hosted and self-hosted albums mix in one publisher feed is part of this question.
+6. **nostr.build, or another Blossom server, as a media host** (raised 2026-12-07; no decision). Facts checked that day:
+   - `blossom.nostr.build` answers a CORS preflight for `PUT /upload` from any origin with `Authorization` allowed, so the browser can upload songs and art signed by the artist's Nostr key (kind 24242), with no MSP proxy and no stored password. No real upload was made.
+   - Its published NIP-96 info lists `image/*`, `video/*` and `audio/*`, with 20 MiB per file on the free plan. A typical MP3 fits; a WAV usually does not. Whether it accepts feed XML, chapters JSON or transcripts is not known (the upload-requirements check needs a signed request).
+   - A Blossom URL is the file's SHA-256, so each feed edit gets a new URL. The only fixed feed address today is MSP's `/api/feed/<npub>/<guid>.xml`, which redirects to the newest kind 1063 event. That keeps MSP in the path (its domain, and the npub in the URL), and a lost key freezes that feed for good: no new copy, no `itunes:new-feed-url`. With only the media on nostr.build and the feed on the artist's site, a lost key stops new uploads and nothing else.
+   - So it would be a media-only host kind whose file URLs come back from the upload; the base URL does not drive them. Nostr stays optional: it is one host choice beside the others, never the only path.
+   - MSP's Blossom save today (`uploadFeedToBlossom`, save mode `blossom`) is behind `showExperimental`, uploads the feed XML only, and defaults to `blossom.primal.net`.
 
 ### What MSI does the same way, and where MSP differs
 
@@ -422,4 +429,5 @@ Webhooks; Git-host OAuth; a web relay that holds passwords; plain FTP and implic
   - Wasabi: https://docs.wasabi.com/apidocs/authentication-with-s3-api , https://wasabi.com/pricing/faq , https://docs.wasabi.com/docs/making-files-public-when-using-trial-accounts
   - Browser CORS: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Access-Control-Allow-Headers , https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Access-Control-Expose-Headers
 - Libraries: https://github.com/mhart/aws4fetch (1.0.20), https://crates.io/crates/russh (0.66.1), https://crates.io/crates/russh-sftp (4.0.0), https://crates.io/crates/ssh2 (0.9.7), https://crates.io/crates/suppaftp (13.1.0).
-- NIPs: https://github.com/nostr-protocol/nips/blob/master/07.md , https://github.com/nostr-protocol/nips/blob/master/46.md
+- NIPs: https://github.com/nostr-protocol/nips/blob/master/07.md , https://github.com/nostr-protocol/nips/blob/master/46.md , https://github.com/nostr-protocol/nips/blob/master/96.md
+- nostr.build, read 2026-12-07: https://nostr.build/.well-known/nostr/nip96.json , and a CORS preflight to https://blossom.nostr.build/upload . Blossom: https://github.com/hzrd149/blossom

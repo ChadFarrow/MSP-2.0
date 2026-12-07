@@ -71,3 +71,15 @@
 .move-chips-finish .move-finish-btn { min-height: 32px; height: 32px; padding: 0 1rem; font-size: .9rem; line-height: 1; }
 .move-chips-finish .move-finish-btn:disabled { opacity: .7; cursor: not-allowed; background: transparent; color: var(--text-muted); border: 1px solid var(--border-color); }
 .move-checklist .move-checklist-toggle { min-height: 28px; height: 28px; padding: 0 .75rem; font-size: .85rem; line-height: 1; }
+
+/* The last page of the tour (src/pages/MoveFinishPage.tsx): a few steps in cards. */
+.move-step { margin: 0 0 1rem; padding: .9rem 1rem; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-card); }
+.move-step-title { margin: 0 0 .5rem; font-size: 1.05rem; color: var(--text-primary); }
+.move-step p { margin: 0 0 .75rem; }
+.move-step-off { opacity: .6; }
+.move-step-inputs { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.move-step-inputs .move-input { flex: 1 1 18rem; width: auto; min-width: 0; }
+.move-results-list { list-style: none; margin: .75rem 0 0; padding: 0; display: grid; gap: .3rem; }
+.move-ok { color: var(--success); }
+.move-bad { color: var(--error); overflow-wrap: anywhere; }
+.move-addresses { display: grid; gap: .25rem; overflow-wrap: anywhere; }

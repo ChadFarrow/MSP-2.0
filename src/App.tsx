@@ -381,7 +381,7 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
     }
   };
 
-  if (moveImport && moveFinished) return <MoveFinishPage onBack={() => setMoveFinished(false)} />;
+  if (moveImport && moveFinished) return <MoveFinishPage album={state.album} oldUrl={moveImport.url} host={moveHost} onBack={() => setMoveFinished(false)} />;
 
   return (
     <>

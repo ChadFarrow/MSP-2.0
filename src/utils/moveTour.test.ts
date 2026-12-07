@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createEmptyAlbum, createEmptyTrack, createSupportRecipients, isCommunitySupport } from '../types/feed';
-import { draftHasContent, hostLabel, isWavlakeFeedUrl, isWavlakeRecipient, moveChecks, moveSearchRows, moveValueRecipients, moveWithoutHostPublishers, moveRecipientFlag, findKeysendWallets, findMoveHost, getMoveHost, isHostAddress, isLightningAddress, moveKeysendToLightningAddress, moveValueBlocks, MOVE_HOSTS, WAVLAKE_HOST, type MoveCheck } from './moveTour';
+import { draftHasContent, hostLabel, isWavlakeFeedUrl, isWavlakeRecipient, moveChecks, moveSearchRows, moveValueRecipients, moveWithoutHostPublishers, moveRecipientFlag, findKeysendWallets, findMoveHost, MOVE_SAVE_DESTINATIONS, getMoveHost, isHostAddress, isLightningAddress, moveKeysendToLightningAddress, moveValueBlocks, MOVE_HOSTS, WAVLAKE_HOST, type MoveCheck } from './moveTour';
 
 const FEED_GUID = '7192ec54-3aa2-5c61-987b-51bf75f68568';
 
@@ -542,5 +542,14 @@ describe('keysend wallets: suggest a Lightning address, never force it (Chad, 20
     const r = moveKeysendToLightningAddress(album() as never, '02'.padEnd(66, 'a'), 'me@getalby.com');
     expect(r.value).toBeUndefined();
     expect(r.tracks).toBeUndefined();
+  });
+});
+
+describe('the Save window in the move tour (Chad, 2026-12-06)', () => {
+  it('offers only what a move needs: host on MSP first, then download, copy and Podcast Index', () => {
+    expect([...MOVE_SAVE_DESTINATIONS]).toEqual(['hosted', 'download', 'clipboard', 'podcastIndex']);
+  });
+  it('leaves out Local Storage (the tour draft saves itself) and every Nostr option', () => {
+    for (const gone of ['local', 'nostrMusic', 'nostr', 'blossom', 'nsite']) expect(MOVE_SAVE_DESTINATIONS).not.toContain(gone);
   });
 });

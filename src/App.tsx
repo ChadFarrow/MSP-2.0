@@ -602,6 +602,7 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
           onImport={handleImport}
           onPodcastIndexId={setPiFeedId}
           onPodcastIndexPending={() => setPiWatch(n => n + 1)}
+          moveTour={!!moveImport}
         />
       )}
 

@@ -444,3 +444,9 @@ export function moveKeysendToLightningAddress(
   if (anyTrack) result.tracks = tracks;
   return result;
 }
+
+/**
+ * The Save window's destinations in the move tour, in this order. Not Local Storage: the tour draft saves
+ * itself in the browser. Not the Nostr options: they are a different job from moving a feed (Chad, 2026-12-06).
+ */
+export const MOVE_SAVE_DESTINATIONS = ['hosted', 'download', 'clipboard', 'podcastIndex'] as const;

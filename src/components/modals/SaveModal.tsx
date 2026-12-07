@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { generateRssFeed, generatePublisherRssFeed, downloadXml, copyToClipboard } from '../../utils/xmlGenerator';
+import { MOVE_SAVE_DESTINATIONS } from '../../utils/moveTour';
 import { saveFeedToNostr, publishNostrMusicTracks, deleteNostrMusicTracks } from '../../utils/nostrSync';
 import { uploadFeedToBlossom } from '../../utils/blossom';
 import { publishToNsite, defaultSiteId } from '../../utils/nsite';
@@ -84,12 +85,14 @@ interface SaveModalProps {
   onPodcastIndexId?: (id: number) => void;
   /** Signals a save left the feed not yet indexed, so the watch can outlive this modal. */
   onPodcastIndexPending?: () => void;
+  /** The move tour (/move): offer only the destinations a move needs, and open on Host on MSP. */
+  moveTour?: boolean;
 }
 
-export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', isDirty, isLoggedIn, onImport, onPodcastIndexId, onPodcastIndexPending }: SaveModalProps) {
+export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', isDirty, isLoggedIn, onImport, onPodcastIndexId, onPodcastIndexPending, moveTour = false }: SaveModalProps) {
   const { state: nostrState } = useNostr();
   const { showExperimental } = useExperimental();
-  const [mode, setMode] = useState<SaveMode>('local');
+  const [mode, setMode] = useState<SaveMode>(moveTour ? 'hosted' : 'local');
   const [destOpen, setDestOpen] = useState(false);
   const [destMenuPos, setDestMenuPos] = useState<{ left: number; width: number; top?: number; bottom?: number; maxHeight: number } | null>(null);
   const destRef = useRef<HTMLDivElement>(null);
@@ -210,9 +213,9 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
   // Reset mode if the current selection is an experimental option that just got hidden
   useEffect(() => {
     if (!showExperimental && (mode === 'nostr' || mode === 'blossom' || mode === 'nsite')) {
-      setMode('local');
+      setMode(moveTour ? 'hosted' : 'local');
     }
-  }, [showExperimental, mode]);
+  }, [showExperimental, mode, moveTour]);
 
   // Switching destinations drops any upload confirmation, so the newly selected
   // destination shows its own action button rather than a stale "done" state.
@@ -995,7 +998,9 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     if (value === 'nostr' || value === 'blossom' || value === 'nsite') return showExperimental && isLoggedIn;
     return true;
   };
-  const visibleDestinations = SAVE_DESTINATIONS.filter((d) => isDestinationVisible(d.value));
+  const visibleDestinations = moveTour
+    ? MOVE_SAVE_DESTINATIONS.map((v) => SAVE_DESTINATIONS.find((d) => d.value === v)).filter((d): d is SaveDestination => !!d)
+    : SAVE_DESTINATIONS.filter((d) => isDestinationVisible(d.value));
   const selectedDestination = SAVE_DESTINATIONS.find((d) => d.value === mode) ?? SAVE_DESTINATIONS[0];
 
   // A finished "Host on MSP" upload: swap the Upload button for the confirmation.

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { describeImportError } from '../utils/feedInspect';
 import { albumStorage } from '../utils/storage';
-import { draftHasContent, findMoveHost, moveSearchRows, type MoveSearchRow, type PiSearchFeed } from '../utils/moveTour';
+import { draftHasContent, findMoveHost, getMoveHost, moveSearchRows, type MoveSearchRow, type PiSearchFeed } from '../utils/moveTour';
 import { fetchFeedFromUrl, isPublisherFeed, isVideoFeed, parseRssFeed } from '../utils/xmlParser';
 import './move.css';
 
@@ -83,7 +83,9 @@ export function MovePage({ onLoad }: { onLoad: (pick: MovePick) => void }) {
         return;
       }
       if (askBeforeReplacing && draftHasContent(albumStorage.load()) && !window.confirm('This replaces the feed that is saved in this browser. Continue?')) return;
-      onLoad({ xml, url, hostId: findMoveHost(url)?.id ?? null });
+      // `?host=<id>` forces the host. For a demo or a test with a feed that is not on the host's own address.
+      const forced = getMoveHost(new URLSearchParams(window.location.search).get('host'));
+      onLoad({ xml, url, hostId: forced?.id ?? findMoveHost(url)?.id ?? null });
     } catch (err) {
       setPickError(err instanceof Error ? err.message : 'Could not load this feed. Try again.');
     } finally {

@@ -482,6 +482,7 @@ export function Editor({ hideFeedCheck = false, moveFlags, moveValueNotes, moveV
               urlPlaceholder={isVideo ? "https://example.com/video-art.jpg" : "https://example.com/album-art.jpg"}
               titlePlaceholder={isVideo ? "Video cover description" : "Album cover description"}
               previewAlt={isVideo ? "Video preview" : "Album preview"}
+              flagUrl={!!moveFlags?.has('art') && isWavlakeAddress(album.imageUrl ?? '')}
             />
             <PodcastImagesList
               images={album.podcastImages || []}
@@ -1209,8 +1210,8 @@ export function Editor({ hideFeedCheck = false, moveFlags, moveValueNotes, moveV
                         </div>
                       </div>
                     </div>
-                    <div className="form-group">
-                      <label className="form-label">{isVideo ? 'Thumbnail URL' : 'Track Art URL'}<InfoIcon text={FIELD_INFO.trackArtUrl} /></label>
+                    <div className={`form-group${moveFlags?.has('art') && isWavlakeAddress(track.trackArtUrl ?? '') ? ' move-flag' : ''}`}>
+                      <label className="form-label">{isVideo ? 'Thumbnail URL' : 'Track Art URL'}<InfoIcon text={FIELD_INFO.trackArtUrl} />{moveFlags?.has('art') && isWavlakeAddress(track.trackArtUrl ?? '') && <span className="move-flag-tag">Change: points to Wavlake</span>}</label>
                       <input
                         type="url"
                         className="form-input"

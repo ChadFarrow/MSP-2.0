@@ -203,8 +203,7 @@ export function moveValueRecipients(recipients: ValueRecipient[]): { recipients:
 
 /**
  * What in the loaded feed still points to Wavlake. Read live from the editor's feed, so an item
- * turns done by itself when the artist changes the value. The owner name has no field in MSP, so it
- * is not here: MSP sets it when it saves.
+ * turns done by itself when the artist changes the value.
  */
 export function moveChecks(album: Album): MoveCheck[] {
   const tracks = album.tracks ?? [];

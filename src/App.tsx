@@ -270,15 +270,17 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
   // artist had pasted its address in Import: GUIDs are kept, and the Feed check opens.
   const moveImportDone = useRef(false);
   const [moveImported, setMoveImported] = useState(false);
+  const [moveImportError, setMoveImportError] = useState('');
   useEffect(() => {
     if (!moveImport || moveImportDone.current) return;
     moveImportDone.current = true;
     try {
       handleImport(moveImport.xml, moveImport.url);
+      setMoveImported(true);
     } catch (err) {
-      console.error('Move tour import failed:', err);
+      // Stop here: the clean-up below would otherwise run on the old draft.
+      setMoveImportError(err instanceof Error ? err.message : 'This feed could not be loaded.');
     }
-    setMoveImported(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [moveImport]);
 
@@ -501,8 +503,15 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
           </div>
         </header>
         <BetaBanner />
-        {moveImport && <MoveChecklist album={state.album} />}
-        {state.feedType === 'publisher' ? <PublisherEditor /> : <Editor key={`${state.feedType}-${state.album?.podcastGuid}-${state.videoFeed?.podcastGuid}`} hideFeedCheck={!!moveImport} moveFlags={moveFlags} moveValueNotes={moveValueNotes} moveValueOutcome={moveValueOutcome} movePublisherRemoved={movePublisherRemoved} moveValueCleared={moveValueCleared} />}
+        {moveImport && moveImportError && (
+          <div className="move-explainer" role="alert">
+            <p className="move-explainer-title">This feed could not be loaded.</p>
+            <p>{moveImportError}</p>
+            <p><a href="/move?search=1">Back to the search</a></p>
+          </div>
+        )}
+        {moveImport && !moveImportError && <MoveChecklist album={state.album} />}
+        {moveImportError ? null : state.feedType === 'publisher' ? <PublisherEditor /> : <Editor key={`${state.feedType}-${state.album?.podcastGuid}-${state.videoFeed?.podcastGuid}`} hideFeedCheck={!!moveImport} moveFlags={moveFlags} moveValueNotes={moveValueNotes} moveValueOutcome={moveValueOutcome} movePublisherRemoved={movePublisherRemoved} moveValueCleared={moveValueCleared} />}
         <div className="bottom-toolbar">
           {!moveImport && (
             <>
@@ -655,7 +664,9 @@ function MoveRoute() {
 function App() {
   const isAdminRoute = window.location.pathname === '/admin';
   const isChartsRoute = window.location.pathname === '/charts';
-  const isMoveRoute = window.location.pathname === '/move' || window.location.pathname === '/move/';
+  // The move tour is served by the dev server only while it is built (Chad, 2026-12-06). The path stays /move
+  // for the public launch, which needs the Nostr admin gate and the vercel.json rewrites first.
+  const isMoveRoute = import.meta.env.DEV && (window.location.pathname === '/move' || window.location.pathname === '/move/');
   const isVerifyRoute = window.location.pathname === '/auth/verify';
 
   if (isVerifyRoute) {
@@ -667,8 +678,7 @@ function App() {
   }
 
   if (isMoveRoute) {
-    // The move tour, being designed live. Not gated yet: the Nostr admin gate comes
-    // before it merges (docs/superpowers/specs/2026-12-06-move-tour-design.md).
+    // The move tour, being designed live. Dev server only (see isMoveRoute).
     return (
       <ThemeProvider>
         <ExperimentalProvider>

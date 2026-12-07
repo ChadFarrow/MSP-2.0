@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { describeImportError } from '../utils/feedInspect';
 import { albumStorage } from '../utils/storage';
 import { draftHasContent, MOVE_TEST_FEED_URL, moveSearchRows, type MoveSearchRow, type PiSearchFeed } from '../utils/moveTour';
-import { fetchFeedFromUrl, isPublisherFeed, parseRssFeed } from '../utils/xmlParser';
+import { fetchFeedFromUrl, isPublisherFeed, isVideoFeed, parseRssFeed } from '../utils/xmlParser';
 import './move.css';
 
 // The 192px logo in public/, never assets/msp-logo.png (1.8 MB, see CLAUDE.md).
@@ -66,10 +66,19 @@ export function MovePage({ onLoad }: { onLoad: (pick: MovePick) => void }) {
         setPickError('This is a publisher feed. The tour does not cover publisher feeds yet.');
         return;
       }
+      if (isVideoFeed(xml)) {
+        setPickError('This is a video feed. The tour only moves music albums.');
+        return;
+      }
+      let medium: string | undefined;
       try {
-        parseRssFeed(xml);
+        medium = parseRssFeed(xml).medium;
       } catch (err) {
         throw new Error(describeImportError(xml, err));
+      }
+      if (medium !== 'music') {
+        setPickError(`This feed has medium "${medium}". The tour only moves music albums.`);
+        return;
       }
       if (askBeforeReplacing && draftHasContent(albumStorage.load()) && !window.confirm('This replaces the feed that is saved in this browser. Continue?')) return;
       onLoad({ xml, url });
@@ -87,7 +96,8 @@ export function MovePage({ onLoad }: { onLoad: (pick: MovePick) => void }) {
 
   // /move loads the test feed at once while the tour is built (MOVE_TEST_FEED_URL). /move?search=1
   // shows the search box, and /move?feed=<address> loads another feed. Only http(s) addresses; the
-  // fetch goes through the same guarded loader. No draft confirm: a reload while designing must not ask.
+  // fetch goes through the same guarded loader. The built-in test feed asks nothing (a reload while
+  // designing must not ask); a ?feed= link asks before it replaces a saved draft.
   const autoLoadDone = useRef(false);
   useEffect(() => {
     if (autoLoadDone.current) return;
@@ -100,7 +110,7 @@ export function MovePage({ onLoad }: { onLoad: (pick: MovePick) => void }) {
       setPickError('The feed address must start with https://');
       return;
     }
-    void loadFeed(url, -1, false);
+    void loadFeed(url, -1, !!fromLink);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

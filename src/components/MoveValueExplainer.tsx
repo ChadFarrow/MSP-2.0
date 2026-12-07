@@ -6,7 +6,7 @@ import '../pages/move.css';
  * when the tour changed it. The wording is Chad's (2026-12-06), adjusted when no wallet was left or
  * when there are several wallets.
  */
-export function MoveValueExplainer({ outcome, cleared = 0 }: { outcome: MoveValueOutcome; cleared?: number }) {
+export function MoveValueExplainer({ outcome, cleared = 0, hostLabel }: { outcome: MoveValueOutcome; cleared?: number; hostLabel: string }) {
   if (outcome === 'unchanged') return null;
   return (
     <div className="move-explainer" role="note">
@@ -34,7 +34,7 @@ export function MoveValueExplainer({ outcome, cleared = 0 }: { outcome: MoveValu
       )}
       {cleared > 0 && (
         <p>
-          {cleared === 1 ? 'One wallet was' : `${cleared} wallets were`} on a Wavlake address. That address stops working once your feed leaves Wavlake, so we
+          {cleared === 1 ? 'One wallet was' : `${cleared} wallets were`} on a {hostLabel} address. That address stops working once your feed leaves {hostLabel}, so we
           cleared it and kept its split. Add a new address in the orange row{cleared === 1 ? '' : 's'}.
         </p>
       )}

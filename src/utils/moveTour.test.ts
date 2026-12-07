@@ -4,8 +4,8 @@
  * wavlake.com/feed/music/<guid>; MSP hosted copies are musicsideproject.com/api/hosted/<guid>.
  */
 import { describe, expect, it } from 'vitest';
-import { createEmptyAlbum, createSupportRecipients, isCommunitySupport } from '../types/feed';
-import { draftHasContent, hostLabel, isWavlakeFeedUrl, isWavlakeRecipient, moveChecks, moveSearchRows, moveValueRecipients, moveWithoutWavlakePublishers, moveRecipientFlag, type MoveCheck } from './moveTour';
+import { createEmptyAlbum, createEmptyTrack, createSupportRecipients, isCommunitySupport } from '../types/feed';
+import { draftHasContent, hostLabel, isWavlakeFeedUrl, isWavlakeRecipient, moveChecks, moveSearchRows, moveValueRecipients, moveWithoutHostPublishers, moveRecipientFlag, findMoveHost, getMoveHost, isHostAddress, moveValueBlocks, MOVE_HOSTS, WAVLAKE_HOST, type MoveCheck } from './moveTour';
 
 const FEED_GUID = '7192ec54-3aa2-5c61-987b-51bf75f68568';
 
@@ -270,28 +270,28 @@ describe('moveChecks payment', () => {
   });
 });
 
-describe('moveWithoutWavlakePublishers', () => {
+describe('moveWithoutHostPublishers', () => {
   const wl = (guid: string) => ({ feedGuid: guid, feedUrl: `https://feeds.wavlake.com/v1/channel/${guid}` });
   const own = { feedGuid: 'aead72bf-fd98-53ed-81c9-57306d880ecf', feedUrl: 'https://www.doerfelverse.com/feeds/doerfels-pubfeed.xml' };
 
   it('removes nothing from a feed with no publisher link', () => {
-    expect(moveWithoutWavlakePublishers(createEmptyAlbum()).removed).toBe(0);
+    expect(moveWithoutHostPublishers(createEmptyAlbum()).removed).toBe(0);
   });
   it('removes the publisher link of a feed on wavlake.com (Sara Jade)', () => {
-    const r = moveWithoutWavlakePublishers({ ...createEmptyAlbum(), publisher: wl('a8ad6318-7312-4f77-adbf-80b54944c8da') });
+    const r = moveWithoutHostPublishers({ ...createEmptyAlbum(), publisher: wl('a8ad6318-7312-4f77-adbf-80b54944c8da') });
     expect(r).toEqual({ publisher: undefined, additionalPublishers: undefined, removed: 1 });
   });
   it('keeps a self-hosted publisher link (the Doerfels, 2026-12-06)', () => {
-    const r = moveWithoutWavlakePublishers({ ...createEmptyAlbum(), publisher: own });
+    const r = moveWithoutHostPublishers({ ...createEmptyAlbum(), publisher: own });
     expect(r).toEqual({ publisher: own, additionalPublishers: undefined, removed: 0 });
   });
   it('removes only the Wavlake party when a label and Wavlake are both listed, and promotes the one left', () => {
     const a = { ...createEmptyAlbum(), publisher: wl('x'), additionalPublishers: [own, wl('y')] };
-    const r = moveWithoutWavlakePublishers(a);
+    const r = moveWithoutHostPublishers(a);
     expect(r).toEqual({ publisher: own, additionalPublishers: undefined, removed: 2 });
   });
   it('keeps a publisher link with no address, because it cannot be told from a self-hosted one', () => {
-    const r = moveWithoutWavlakePublishers({ ...createEmptyAlbum(), publisher: { feedGuid: 'z', feedUrl: '' } });
+    const r = moveWithoutHostPublishers({ ...createEmptyAlbum(), publisher: { feedGuid: 'z', feedUrl: '' } });
     expect(r.removed).toBe(0);
     expect(r.publisher?.feedGuid).toBe('z');
   });
@@ -329,5 +329,115 @@ describe('a wallet hosted on wavlake.com is dead after the move (Chad, 2026-12-0
     expect(moveRecipientFlag(ln('Artist', 'x@wavlake.com', 50))).toBe('Change: points to Wavlake');
     expect(moveRecipientFlag(ln('Artist', '', 45))).toBe('Add your address: the Wavlake one was removed');
     expect(moveRecipientFlag(ln('Artist', 'a@strike.me', 90))).toBeNull();
+  });
+});
+
+describe('the host a feed is moving from (Chad, 2026-12-06: scrub whatever host the feed links to)', () => {
+  const fountain = getMoveHost('fountain')!;
+  const rssblue = getMoveHost('rssblue')!;
+  const ln = (name: string, address: string, split: number, extra = {}) => ({ name, address, split, type: 'lnaddress' as const, ...extra });
+
+  it('finds the host from the feed address, on its domain or a subdomain', () => {
+    expect(findMoveHost('https://wavlake.com/feed/music/x')?.id).toBe('wavlake');
+    expect(findMoveHost('https://feeds.wavlake.com/v1/album/naddr1abc')?.id).toBe('wavlake');
+    expect(findMoveHost('https://feeds.fountain.fm/show/abc')?.id).toBe('fountain');
+    expect(findMoveHost('https://feeds.rssblue.com/abc')?.id).toBe('rssblue');
+    expect(findMoveHost('https://serve.podhome.fm/rss/abc')?.id).toBe('podhome');
+  });
+  it('finds no host for a self-hosted feed, an MSP feed, or text that is not an address', () => {
+    expect(findMoveHost('https://www.doerfelverse.com/feeds/xmas08.xml')).toBeNull();
+    expect(findMoveHost('https://musicsideproject.com/api/hosted/abc')).toBeNull();
+    expect(findMoveHost('not an address')).toBeNull();
+    expect(getMoveHost(null)).toBeNull();
+  });
+  it('lists the four hosts the search already names, each with a label and a domain', () => {
+    expect(MOVE_HOSTS.map(h => h.label)).toEqual(['Wavlake', 'Fountain', 'RSS Blue', 'Podhome']);
+    expect(MOVE_HOSTS.every(h => h.domains.length > 0)).toBe(true);
+  });
+  it('checks an address against the chosen host only', () => {
+    expect(isHostAddress('https://feeds.fountain.fm/a.mp3', fountain)).toBe(true);
+    expect(isHostAddress('https://op3.dev/e,pg=x/fountain.fm/a.mp3', fountain)).toBe(true);
+    expect(isHostAddress('https://wavlake.com/a.mp3', fountain)).toBe(false);
+    expect(isHostAddress('https://fountain.fm/a.mp3', WAVLAKE_HOST)).toBe(false);
+  });
+  it('marks the website, audio, art and owner email on the host that the feed is leaving', () => {
+    const a = {
+      ...createEmptyAlbum(),
+      link: 'https://fountain.fm/show/x', ownerEmail: 'team@fountain.fm', imageUrl: 'https://fountain.fm/i.jpg',
+      tracks: [{ ...createEmptyTrack(1), enclosureUrl: 'https://feeds.fountain.fm/t.mp3' }, { ...createEmptyTrack(2), enclosureUrl: 'https://example.com/t.mp3' }]
+    };
+    const c = moveChecks(a, fountain);
+    expect(c.filter(x => !x.done && x.id !== 'payment').map(x => x.id).sort()).toEqual(['art', 'audio', 'ownerEmail', 'website']);
+    expect(c.find(x => x.id === 'audio')?.count).toBe(1);
+  });
+  it('shows no payment item for a host whose value rules are not known yet', () => {
+    expect(moveChecks(createEmptyAlbum(), rssblue).some(x => x.id === 'payment' || x.id === 'splits')).toBe(false);
+  });
+  it('lists the artist name only when it has the host name in it', () => {
+    const a = { ...createEmptyAlbum(), author: 'Band (Fountain)' };
+    expect(moveChecks(a, fountain).some(x => x.id === 'artist')).toBe(true);
+    expect(moveChecks(a, WAVLAKE_HOST).some(x => x.id === 'artist')).toBe(false);
+  });
+  it('does not touch a Fountain wallet in a Wavlake feed (donky@fountain.fm stays)', () => {
+    const rows = [ln('Artist', 'donky@fountain.fm', 90), ln('Wavlake', 'wavlake@wavlake.com', 10, { fee: true })];
+    const r = moveValueRecipients(rows, WAVLAKE_HOST);
+    expect(r.recipients.find(x => x.address === 'donky@fountain.fm')?.split).toBe(98);
+    expect(r.cleared).toBe(0);
+  });
+  it('leaves the value block alone for a host with no value rules yet', () => {
+    const rows = [ln('Artist', 'a@strike.me', 90), ln('RSS Blue', 'fee@rssblue.com', 10, { fee: true })];
+    expect(moveValueRecipients(rows, rssblue).outcome).toBe('unchanged');
+  });
+  it('cleans a Fountain value block like a Wavlake one (a real Fountain feed, 2026-12-06)', () => {
+    const rows = [ln('vinterkarusell@fountain.fm', 'vinterkarusell@fountain.fm', 90), ln('Fountain', 'boostbot@fountain.fm', 10)];
+    const r = moveValueRecipients(rows, fountain);
+    expect(r.outcome).toBe('single');
+    expect([r.removed, r.cleared]).toEqual([1, 1]);
+    expect(r.recipients.map(x => [x.address, x.split])).toEqual([['', 98], [createSupportRecipients()[0].address, 1], ['podcastindex@getalby.com', 1]]);
+    expect(moveChecks({ ...createEmptyAlbum(), value: { type: 'lightning', method: 'keysend', recipients: rows } }, fountain).find(x => x.id === 'payment')?.label).toBe('Fountain payment split');
+  });
+  it('removes only that host\'s publisher link', () => {
+    const wl = { feedGuid: 'a', feedUrl: 'https://feeds.wavlake.com/v1/channel/a' };
+    const ft = { feedGuid: 'b', feedUrl: 'https://feeds.fountain.fm/pub/b' };
+    expect(moveWithoutHostPublishers({ ...createEmptyAlbum(), publisher: ft }, fountain).removed).toBe(1);
+    expect(moveWithoutHostPublishers({ ...createEmptyAlbum(), publisher: wl }, fountain).removed).toBe(0);
+  });
+  it('words the flags with the host name', () => {
+    expect(moveRecipientFlag(ln('Artist', 'x@wavlake.com', 50), WAVLAKE_HOST)).toBe('Change: points to Wavlake');
+  });
+});
+
+describe('moveValueBlocks: the track-level value blocks of a Wavlake feed (96% of them, bob 2026-12-06)', () => {
+  const node = '02682b7c86f474d082fa9d274c3751291225448468691784c6f112187de975a8c2';
+  const nodeRow = { name: 'Radon via Wavlake', address: node, split: 100, type: 'node' as const, customKey: '16180339', customValue: 'g' };
+  const block = (recipients: typeof nodeRow[]) => ({ type: 'lightning', method: 'keysend', recipients });
+  const ln = (name: string, address: string, split: number, extra = {}) => ({ name, address, split, type: 'lnaddress' as const, ...extra });
+
+  it('empties the channel block and sends each track back to inheriting it (old shape)', () => {
+    const a = { ...createEmptyAlbum(), value: block([nodeRow]), tracks: [1, 2].map(n => ({ ...createEmptyTrack(n), overrideValue: true, value: block([nodeRow]) })) };
+    const r = moveValueBlocks(a as never, WAVLAKE_HOST);
+    expect(r.outcome).toBe('wallet');
+    expect(r.value?.recipients).toEqual([]);
+    expect(r.tracks?.every(t => t.overrideValue === false && t.value?.recipients.length === 0)).toBe(true);
+  });
+  it('cleans a track block that still has an artist wallet, like the channel block', () => {
+    const a = {
+      ...createEmptyAlbum(), value: { type: 'lightning', method: 'keysend', recipients: [ln('Artist', 'a@strike.me', 90), ln('Wavlake', 'wavlake@wavlake.com', 10, { fee: true })] },
+      tracks: [{ ...createEmptyTrack(1), overrideValue: true, value: { type: 'lightning', method: 'keysend', recipients: [ln('Artist', 'a@strike.me', 90), ln('Wavlake', 'wavlake@wavlake.com', 10, { fee: true })] } }]
+    };
+    const r = moveValueBlocks(a as never, WAVLAKE_HOST);
+    expect(r.tracks?.[0].overrideValue).toBe(true);
+    expect(r.tracks?.[0]?.value?.recipients.map(x => [x.address, x.split])).toEqual([['a@strike.me', 98], [createSupportRecipients()[0].address, 1], ['podcastindex@getalby.com', 1]]);
+  });
+  it('changes nothing when no block has a host row', () => {
+    const a = { ...createEmptyAlbum(), tracks: [createEmptyTrack(1)] };
+    const r = moveValueBlocks(a as never, WAVLAKE_HOST);
+    expect(r).toMatchObject({ outcome: 'unchanged', removed: 0, cleared: 0 });
+    expect(r.value).toBeUndefined();
+    expect(r.tracks).toBeUndefined();
+  });
+  it('asks for an address while a track block has a wallet row with none', () => {
+    const a = { ...createEmptyAlbum(), tracks: [{ ...createEmptyTrack(1), overrideValue: true, value: { type: 'lightning', method: 'keysend', recipients: [ln('Artist', '', 98)] } }] };
+    expect(moveChecks(a as never, WAVLAKE_HOST).find(c => c.id === 'payment')?.done).toBe(false);
   });
 });

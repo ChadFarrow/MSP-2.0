@@ -11,8 +11,8 @@ interface ArtworkFieldsProps {
   urlPlaceholder?: string;
   titlePlaceholder?: string;
   previewAlt?: string;
-  /** The move tour (/move): the image address is on the old host. It gets an orange mark. */
-  flagUrl?: boolean;
+  /** The move tour (/move): the tag text when the image address is on the old host. It gets an orange mark. */
+  flagUrl?: string;
 }
 
 export function ArtworkFields({
@@ -25,12 +25,12 @@ export function ArtworkFields({
   urlPlaceholder = 'https://example.com/image.jpg',
   titlePlaceholder = 'Image description',
   previewAlt = 'Image preview',
-  flagUrl = false
+  flagUrl
 }: ArtworkFieldsProps) {
   return (
     <div className="form-grid">
       <div className={`form-group${flagUrl ? ' move-flag' : ''}`}>
-        <label className="form-label">{urlLabel} <span className="required">*</span><InfoIcon text={urlInfo} />{flagUrl && <span className="move-flag-tag">Change: points to Wavlake</span>}</label>
+        <label className="form-label">{urlLabel} <span className="required">*</span><InfoIcon text={urlInfo} />{flagUrl && <span className="move-flag-tag">{flagUrl}</span>}</label>
         <input
           type="url"
           className="form-input"

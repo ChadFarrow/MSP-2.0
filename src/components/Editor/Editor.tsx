@@ -33,7 +33,7 @@ import { RolePicker } from '../RolePicker';
 import { showsAlternateVersions } from '../../utils/alternateEnclosure';
 import { FeedCheckPanel } from '../FeedCheckPanel';
 import '../../pages/move.css';
-import { isWavlakeAddress, moveRecipientFlag, type MoveValueOutcome } from '../../utils/moveTour';
+import { isHostAddress, moveRecipientFlag, type MoveHost, type MoveValueOutcome } from '../../utils/moveTour';
 import { MoveValueExplainer } from '../MoveValueExplainer';
 import { PubDateInput } from '../PubDateInput';
 import { ConfirmModal } from '../modals/ConfirmModal';
@@ -134,10 +134,11 @@ function Op3StatsLink({ podcastGuid }: { podcastGuid: string }) {
 }
 
 // hideFeedCheck: the move tour (/move) drops the Feed check, its launcher and its link probes.
-// moveFlags: ids from moveChecks() that still point to Wavlake. Their fields get an orange mark.
-export function Editor({ hideFeedCheck = false, moveFlags, moveValueNotes, moveValueOutcome, movePublisherRemoved = 0, moveValueCleared = 0 }: { hideFeedCheck?: boolean; moveFlags?: ReadonlySet<string>; moveValueNotes?: string[]; moveValueOutcome?: MoveValueOutcome; movePublisherRemoved?: number; moveValueCleared?: number } = {}) {
+// moveHost: the host the move tour is leaving (null: self-hosted). moveFlags: ids from moveChecks() that still
+// point to it. Their fields get an orange mark.
+export function Editor({ hideFeedCheck = false, moveHost = null, moveFlags, moveValueNotes, moveValueOutcome, movePublisherRemoved = 0, moveValueCleared = 0 }: { hideFeedCheck?: boolean; moveHost?: MoveHost | null; moveFlags?: ReadonlySet<string>; moveValueNotes?: string[]; moveValueOutcome?: MoveValueOutcome; movePublisherRemoved?: number; moveValueCleared?: number } = {}) {
   const flagClass = (id: string) => (moveFlags?.has(id) ? ' move-flag' : '');
-  const flagTag = (id: string) => (moveFlags?.has(id) ? <span className="move-flag-tag">Change: points to Wavlake</span> : null);
+  const flagTag = (id: string) => (moveFlags?.has(id) ? <span className="move-flag-tag">{`Change: points to ${moveHost?.label}`}</span> : null);
   const { state, dispatch } = useFeed();
   const { state: nostrState } = useNostr();
   const { showBeta } = useExperimental();
@@ -482,7 +483,7 @@ export function Editor({ hideFeedCheck = false, moveFlags, moveValueNotes, moveV
               urlPlaceholder={isVideo ? "https://example.com/video-art.jpg" : "https://example.com/album-art.jpg"}
               titlePlaceholder={isVideo ? "Video cover description" : "Album cover description"}
               previewAlt={isVideo ? "Video preview" : "Album preview"}
-              flagUrl={!!moveFlags?.has('art') && isWavlakeAddress(album.imageUrl ?? '')}
+              flagUrl={moveHost && moveFlags?.has('art') && isHostAddress(album.imageUrl ?? '', moveHost) ? `Change: points to ${moveHost.label}` : undefined}
             />
             <PodcastImagesList
               images={album.podcastImages || []}
@@ -707,7 +708,7 @@ export function Editor({ hideFeedCheck = false, moveFlags, moveValueNotes, moveV
 
           {/* Value Block Section */}
           <Section title="Value Block (Lightning)" icon="&#9889;">
-            {moveValueOutcome && <MoveValueExplainer outcome={moveValueOutcome} cleared={moveValueCleared} />}
+            {moveValueOutcome && <MoveValueExplainer outcome={moveValueOutcome} cleared={moveValueCleared} hostLabel={moveHost?.label ?? ''} />}
             {moveValueNotes?.map(note => <p key={note} className="move-note" role="status">{note}</p>)}
             <RecipientsList
               recipients={album.value.recipients}
@@ -717,7 +718,7 @@ export function Editor({ hideFeedCheck = false, moveFlags, moveValueNotes, moveV
               })}
               onRemove={index => dispatch({ type: 'REMOVE_RECIPIENT', payload: index })}
               onAdd={recipient => dispatch({ type: 'ADD_RECIPIENT', payload: recipient })}
-              flagRecipient={moveFlags ? moveRecipientFlag : undefined}
+              flagRecipient={moveFlags && moveHost ? (r => moveRecipientFlag(r, moveHost)) : undefined}
             />
           </Section>
 
@@ -733,8 +734,8 @@ export function Editor({ hideFeedCheck = false, moveFlags, moveValueNotes, moveV
           <Section title="Publisher Feed (Advanced)" icon="&#127970;">
             {movePublisherRemoved > 0 && (
               <div className="move-explainer" role="note">
-                <p className="move-explainer-title">The Wavlake publisher link was removed.</p>
-                <p>This feed linked to a publisher page on Wavlake, so we took that link out. You can add your own publisher feed here later.</p>
+                <p className="move-explainer-title">The {moveHost?.label} publisher link was removed.</p>
+                <p>This feed linked to a publisher page on {moveHost?.label}, so we took that link out. You can add your own publisher feed here later.</p>
               </div>
             )}
             <p style={{ color: 'var(--text-secondary)', marginBottom: '16px', fontSize: '14px' }}>
@@ -936,8 +937,8 @@ export function Editor({ hideFeedCheck = false, moveFlags, moveValueNotes, moveV
                       />
                     </div>
                     {/* Move tour: mark only the track whose own audio address is on the old host. */}
-                    <div className={`form-group${moveFlags?.has('audio') && isWavlakeAddress(track.enclosureUrl ?? '') ? ' move-flag' : ''}`}>
-                      <label className="form-label">{isVideo ? 'Video URL' : 'MP3 URL'} <span className="required">*</span><InfoIcon text={FIELD_INFO.enclosureUrl} />{moveFlags?.has('audio') && isWavlakeAddress(track.enclosureUrl ?? '') && <span className="move-flag-tag">Change: points to Wavlake</span>}</label>
+                    <div className={`form-group${moveHost && moveFlags?.has('audio') && isHostAddress(track.enclosureUrl ?? '', moveHost) ? ' move-flag' : ''}`}>
+                      <label className="form-label">{isVideo ? 'Video URL' : 'MP3 URL'} <span className="required">*</span><InfoIcon text={FIELD_INFO.enclosureUrl} />{moveHost && moveFlags?.has('audio') && isHostAddress(track.enclosureUrl ?? '', moveHost) && <span className="move-flag-tag">{`Change: points to ${moveHost.label}`}</span>}</label>
                       <input
                         type="url"
                         className="form-input"
@@ -1210,8 +1211,8 @@ export function Editor({ hideFeedCheck = false, moveFlags, moveValueNotes, moveV
                         </div>
                       </div>
                     </div>
-                    <div className={`form-group${moveFlags?.has('art') && isWavlakeAddress(track.trackArtUrl ?? '') ? ' move-flag' : ''}`}>
-                      <label className="form-label">{isVideo ? 'Thumbnail URL' : 'Track Art URL'}<InfoIcon text={FIELD_INFO.trackArtUrl} />{moveFlags?.has('art') && isWavlakeAddress(track.trackArtUrl ?? '') && <span className="move-flag-tag">Change: points to Wavlake</span>}</label>
+                    <div className={`form-group${moveHost && moveFlags?.has('art') && isHostAddress(track.trackArtUrl ?? '', moveHost) ? ' move-flag' : ''}`}>
+                      <label className="form-label">{isVideo ? 'Thumbnail URL' : 'Track Art URL'}<InfoIcon text={FIELD_INFO.trackArtUrl} />{moveHost && moveFlags?.has('art') && isHostAddress(track.trackArtUrl ?? '', moveHost) && <span className="move-flag-tag">{`Change: points to ${moveHost.label}`}</span>}</label>
                       <input
                         type="url"
                         className="form-input"

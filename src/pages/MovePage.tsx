@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { describeImportError } from '../utils/feedInspect';
 import { albumStorage } from '../utils/storage';
-import { draftHasContent, moveSearchRows, type MoveSearchRow, type PiSearchFeed } from '../utils/moveTour';
+import { draftHasContent, findMoveHost, moveSearchRows, type MoveSearchRow, type PiSearchFeed } from '../utils/moveTour';
 import { fetchFeedFromUrl, isPublisherFeed, isVideoFeed, parseRssFeed } from '../utils/xmlParser';
 import './move.css';
 
@@ -23,6 +23,8 @@ type SearchState =
 export interface MovePick {
   xml: string;
   url: string;
+  /** The host the feed is leaving, found from its address once (moveTour.ts), or null when self-hosted. */
+  hostId: string | null;
 }
 
 export function MovePage({ onLoad }: { onLoad: (pick: MovePick) => void }) {
@@ -81,7 +83,7 @@ export function MovePage({ onLoad }: { onLoad: (pick: MovePick) => void }) {
         return;
       }
       if (askBeforeReplacing && draftHasContent(albumStorage.load()) && !window.confirm('This replaces the feed that is saved in this browser. Continue?')) return;
-      onLoad({ xml, url });
+      onLoad({ xml, url, hostId: findMoveHost(url)?.id ?? null });
     } catch (err) {
       setPickError(err instanceof Error ? err.message : 'Could not load this feed. Try again.');
     } finally {

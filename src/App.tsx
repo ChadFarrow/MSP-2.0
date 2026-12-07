@@ -31,7 +31,7 @@ import { VerifyMagicLink } from './pages/VerifyMagicLink';
 import { ChartsPage } from './pages/ChartsPage';
 import { MovePage, type MovePick } from './pages/MovePage';
 import { MoveChecklist } from './components/MoveChecklist';
-import { moveChecks, moveValueRecipients, moveWithoutWavlakePublishers, type MoveValueOutcome } from './utils/moveTour';
+import { getMoveHost, moveChecks, moveValueBlocks, moveWithoutHostPublishers, type MoveValueOutcome } from './utils/moveTour';
 import type { Album, Track } from './types/feed';
 // The 40px header logo. Points at the 192px file in public/ rather than importing
 // assets/msp-logo.png, which is a 1024x1024 PNG weighing 1,810,143 bytes — the
@@ -254,11 +254,13 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
     }
   };
 
-  // What still points to Wavlake, for the orange marks on the form (tour only).
-  const moveCheckList = useMemo(() => (moveImport ? moveChecks(state.album) : undefined), [moveImport, state.album]);
+  // The host the feed is leaving, found once from its address when the artist picked it (null: self-hosted).
+  const moveHost = useMemo(() => (moveImport ? getMoveHost(moveImport.hostId) : null), [moveImport]);
+  // What still points to that host, for the orange marks on the form (tour only). A self-hosted feed has none.
+  const moveCheckList = useMemo(() => (moveImport && moveHost ? moveChecks(state.album, moveHost) : undefined), [moveImport, moveHost, state.album]);
   const moveFlags = useMemo(
-    () => (moveCheckList ? new Set(moveCheckList.filter(c => !c.done).map(c => c.id)) : undefined),
-    [moveCheckList]
+    () => (moveCheckList ? new Set(moveCheckList.filter(c => !c.done).map(c => c.id)) : moveImport ? new Set<string>() : undefined),
+    [moveCheckList, moveImport]
   );
   // Notices for the value block: no wallet left, or splits that do not add up.
   const moveValueNotes = useMemo(
@@ -293,21 +295,25 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
   useEffect(() => {
     if (!moveImport || !moveImported || moveValueDone.current) return;
     moveValueDone.current = true;
+    // A self-hosted feed has no host to leave: nothing is changed.
+    if (!moveHost) return;
     const changes: Partial<Album> = {};
-    const moved = moveValueRecipients(state.album.value.recipients);
+    // The channel value block and each track's own block (96% of Wavlake feeds have one in every track).
+    const moved = moveValueBlocks(state.album, moveHost);
     setMoveValueOutcome(moved.outcome);
     setMoveValueCleared(moved.cleared);
-    if (moved.outcome !== 'unchanged') changes.value = { ...state.album.value, recipients: moved.recipients };
-    // Publisher links on wavlake.com are dropped: that publisher page is not the artist's to keep.
+    if (moved.value) changes.value = moved.value;
+    if (moved.tracks) changes.tracks = moved.tracks;
+    // Publisher links on the host's domain are dropped: that publisher page is not the artist's to keep.
     // A self-hosted publisher link stays.
-    const pubs = moveWithoutWavlakePublishers(state.album);
+    const pubs = moveWithoutHostPublishers(state.album, moveHost);
     setMovePublisherRemoved(pubs.removed);
     if (pubs.removed > 0) {
       changes.publisher = pubs.publisher;
       changes.additionalPublishers = pubs.additionalPublishers;
     }
     if (Object.keys(changes).length > 0) dispatch({ type: 'UPDATE_ALBUM', payload: changes });
-  }, [moveImport, moveImported, state.album, dispatch]);
+  }, [moveImport, moveHost, moveImported, state.album, dispatch]);
 
   const handleLoadAlbum = (album: Album, hasFeedGuid = false) => {
     // Clear stale hosted credentials - Nostr/music imports don't use pending hosted storage
@@ -511,8 +517,8 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
             <p><a href="/move">Back to the search</a></p>
           </div>
         )}
-        {moveImport && !moveImportError && <MoveChecklist album={state.album} />}
-        {moveImportError ? null : state.feedType === 'publisher' ? <PublisherEditor /> : <Editor key={`${state.feedType}-${state.album?.podcastGuid}-${state.videoFeed?.podcastGuid}`} hideFeedCheck={!!moveImport} moveFlags={moveFlags} moveValueNotes={moveValueNotes} moveValueOutcome={moveValueOutcome} movePublisherRemoved={movePublisherRemoved} moveValueCleared={moveValueCleared} />}
+        {moveImport && !moveImportError && <MoveChecklist album={state.album} host={moveHost} />}
+        {moveImportError ? null : state.feedType === 'publisher' ? <PublisherEditor /> : <Editor key={`${state.feedType}-${state.album?.podcastGuid}-${state.videoFeed?.podcastGuid}`} hideFeedCheck={!!moveImport} moveHost={moveHost} moveFlags={moveFlags} moveValueNotes={moveValueNotes} moveValueOutcome={moveValueOutcome} movePublisherRemoved={movePublisherRemoved} moveValueCleared={moveValueCleared} />}
         <div className="bottom-toolbar">
           {!moveImport && (
             <>

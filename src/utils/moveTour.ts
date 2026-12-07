@@ -274,6 +274,11 @@ export function moveValueRecipients(
   return { recipients: [...users, ...supportRows], outcome: 'multi', removed, cleared };
 }
 
+/** True when two recipient lists pay the same addresses the same splits (a track's key and value are its own). */
+function sameSplits(a: ValueRecipient[], b: ValueRecipient[]): boolean {
+  return a.length === b.length && a.every((r, i) => r.address === b[i].address && r.split === b[i].split && r.name === b[i].name);
+}
+
 /**
  * moveValueRecipients on the channel block and on every track that has its own block. A track block
  * left with no recipient goes back to inheriting the channel block. `value` and `tracks` are set only
@@ -291,6 +296,7 @@ export function moveValueBlocks(album: Album, host: MoveHost = WAVLAKE_HOST): {
   let cleared = channel.cleared;
   let outcome = channel.outcome;
   let anyTrack = false;
+  const finalChannel = channel.outcome === 'unchanged' ? album.value?.recipients ?? [] : channel.recipients;
   const tracks = (album.tracks ?? []).map(track => {
     if (!track.overrideValue || !track.value) return track;
     const r = moveValueRecipients(track.value.recipients ?? [], host);
@@ -299,7 +305,10 @@ export function moveValueBlocks(album: Album, host: MoveHost = WAVLAKE_HOST): {
     removed += r.removed;
     cleared += r.cleared;
     if (outcome === 'unchanged') outcome = r.outcome;
-    return { ...track, overrideValue: r.recipients.length > 0, value: { ...track.value, recipients: r.recipients } };
+    // Empty, or the same as the album block: the track goes back to inheriting, so a later change at the
+    // album level reaches it (Chad, 2026-12-06).
+    const inherits = r.recipients.length === 0 || sameSplits(r.recipients, finalChannel);
+    return { ...track, overrideValue: !inherits, value: { ...track.value, recipients: r.recipients } };
   });
   const result: ReturnType<typeof moveValueBlocks> = { outcome, removed, cleared };
   if (channel.outcome !== 'unchanged') result.value = { ...album.value, recipients: channel.recipients };

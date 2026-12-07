@@ -420,14 +420,24 @@ describe('moveValueBlocks: the track-level value blocks of a Wavlake feed (96% o
     expect(r.value?.recipients).toEqual([]);
     expect(r.tracks?.every(t => t.overrideValue === false && t.value?.recipients.length === 0)).toBe(true);
   });
-  it('cleans a track block that still has an artist wallet, like the channel block', () => {
+  it('cleans a track block that still has its own artist wallet, like the channel block', () => {
     const a = {
       ...createEmptyAlbum(), value: { type: 'lightning', method: 'keysend', recipients: [ln('Artist', 'a@strike.me', 90), ln('Wavlake', 'wavlake@wavlake.com', 10, { fee: true })] },
-      tracks: [{ ...createEmptyTrack(1), overrideValue: true, value: { type: 'lightning', method: 'keysend', recipients: [ln('Artist', 'a@strike.me', 90), ln('Wavlake', 'wavlake@wavlake.com', 10, { fee: true })] } }]
+      tracks: [{ ...createEmptyTrack(1), overrideValue: true, value: { type: 'lightning', method: 'keysend', recipients: [ln('Artist', 'b@strike.me', 90), ln('Wavlake', 'wavlake@wavlake.com', 10, { fee: true })] } }]
     };
     const r = moveValueBlocks(a as never, WAVLAKE_HOST);
     expect(r.tracks?.[0].overrideValue).toBe(true);
-    expect(r.tracks?.[0]?.value?.recipients.map(x => [x.address, x.split])).toEqual([['a@strike.me', 98], [createSupportRecipients()[0].address, 1], ['podcastindex@getalby.com', 1]]);
+    expect(r.tracks?.[0]?.value?.recipients.map(x => [x.address, x.split])).toEqual([['b@strike.me', 98], [createSupportRecipients()[0].address, 1], ['podcastindex@getalby.com', 1]]);
+  });
+  it('sends a track back to inheriting when its cleaned block equals the album block, so it follows a later change (Chad, 2026-12-06)', () => {
+    const rows = () => [ln('Artist', 'a@strike.me', 90), ln('Wavlake', 'wavlake@wavlake.com', 10, { fee: true })];
+    const a = {
+      ...createEmptyAlbum(), value: { type: 'lightning', method: 'keysend', recipients: rows() },
+      tracks: [{ ...createEmptyTrack(1), overrideValue: true, value: { type: 'lightning', method: 'keysend', recipients: rows() } }]
+    };
+    const r = moveValueBlocks(a as never, WAVLAKE_HOST);
+    expect(r.tracks?.[0].overrideValue).toBe(false);
+    expect(r.value?.recipients[0].split).toBe(98);
   });
   it('changes nothing when no block has a host row', () => {
     const a = { ...createEmptyAlbum(), tracks: [createEmptyTrack(1)] };

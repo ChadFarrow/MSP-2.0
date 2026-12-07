@@ -76,7 +76,7 @@ Everything else below is a call made in this design, marked "my call" where it i
 
 | | Shape | Trade-off | Verdict |
 |---|---|---|---|
-| 1 | One "My website" panel: base URL once, drop the album's files, MSP matches them to tracks and fills every URL field | Mostly new files, so the Desktop App gets it with two named hand edits; the editor's URL fields stay the single source of truth | **Chosen** |
+| 1 | One "My website" panel: base URL once, drop the album's files, MSP matches them to tracks and fills every URL field | Mostly new files, so the Desktop App gets it with a few named hand edits; the editor's URL fields stay the single source of truth | **Chosen** |
 | 2 | A "Pick file" button beside each URL field | More direct, but about eight fields in `Editor.tsx` and the fork's own `TracksSection.tsx` change, each needing a hand port | Rejected |
 | 3 | Feed only: MSP composes URLs from names the artist types; the zip holds only the XML | Least work, but one typo is a broken link that nothing catches before upload | Rejected |
 
@@ -97,10 +97,19 @@ interface SiteHost {
 interface FeedPlacement {
   podcastGuid: string;
   hostId: string;
-  slug: string;          // frozen after the first export
+  baseUrl: string;       // copied from the SiteHost when the placement goes live
+  slug: string;
+  state: 'draft' | 'live';
   lastExport?: { at: string; feedSha256: string; files: string[] };
 }
 ```
+
+**When the feed address freezes (my call).** A placement starts as `draft`. It becomes `live` the first time "Check my website" sees the exported feed at its address, or at the first Podcast Index send, whichever comes first; the base URL is then copied into the placement.
+
+- While `draft`, the artist can change the base URL or the slug (a typo, a folder outside the site's document root). The panel then rewrites every URL it wrote for this feed (the ones under the old `<base><slug>/`), and the next zip carries the new layout. A zip downloaded with the old address is simply not used.
+- Once `live`, the address is the feed URL in apps and in Podcast Index, so a change is a move and stage 1 refuses it (moves are out of scope).
+- Editing the base URL of a shared `SiteHost` changes only the `draft` placements that use it. A `live` placement keeps its own copy, so one edit never moves an album that is already published.
+- "Forget this placement" (with a warning when it is `live`) removes the record from this browser and changes no field of the feed, for an artist who wants to start over.
 
 Why outside `Album` (my call): a new `Album` field needs a `FeedAction` and reducer change in `feedStore.tsx`, a deep fork, and would ride along into Nostr sync, backups and hosted saves. The placement is a fact about this artist's site, not part of the feed. The durable copy is the feed's own self link: when a feed is imported from its site URL, the panel reads the passthrough `atom:link rel="self"` and offers that folder as the base URL, so another browser recovers the placement.
 
@@ -127,7 +136,7 @@ Base URL rules:
 
 The panel writes these values into the existing fields with the existing actions (`UPDATE_ALBUM`, `UPDATE_TRACK`). The match is computed after an `await` (hashing), so the dispatch looks up each track's index by `Track.id` at dispatch time, never by an index captured before the `await`. A track that already has an `enclosureUrl` on another host asks before its link is replaced. A new audio file never changes a track's `guid` (only a press does).
 
-Changing the base URL or the slug of a feed that was already exported is a move. Stage 1 refuses it with a short explanation (moves are out of scope).
+Changing the base URL or the slug of a `live` placement is a move, and stage 1 refuses it with a short explanation (moves are out of scope). A `draft` placement can change both (see "When the feed address freezes").
 
 ### Folder layout and file names (my call)
 
@@ -140,7 +149,7 @@ Changing the base URL or the slug of a feed that was already exported is a move.
     cafe-song-final-master.d03f8a6e.vtt
 ```
 
-- **Feed slug:** made from the album title on the first export, editable before it, frozen after it (it is the feed URL). Several albums share one base URL, each with its own `<slug>.xml` and `<slug>/`. This is the layout MSI uses too, so an artist who uses both tools gets the same tree.
+- **Feed slug:** made from the album title, editable while the placement is `draft`, fixed once it is `live` (it is the feed URL). Several albums share one base URL, each with its own `<slug>.xml` and `<slug>/`. This is the layout MSI uses too, so an artist who uses both tools gets the same tree.
 - **File names:** the artist's own file name made safe, plus a content code, plus the extension:
   - Unicode NFKD, combining marks removed, lower case, every run of characters outside `a-z0-9` becomes one `-`, no leading or trailing `-`, at most 60 characters. A name that ends up empty (for example all non-Latin script) becomes `track-<n>`, `cover` or `file-<n>`.
   - The content code is the first 8 hex characters of the file's SHA-256, computed by streaming `file.stream()` through `@noble/hashes` (already a dependency), so a large file never sits in memory whole.
@@ -153,7 +162,12 @@ Changing the base URL or the slug of a feed that was already exported is a move.
 - **Media names never repeat with new bytes** (the content code). They can be cached for a year: in stage 2 MSP sets `Cache-Control: public, max-age=31536000, immutable` on media.
 - **The feed keeps one stable address** and is the only file that is ever replaced. In stage 2 MSP sets `Cache-Control: public, max-age=60` on it (my call; same order as MSP's own hosted feeds). For a hand upload MSP cannot set headers; the help text says that most shared hosts serve a static file with `Last-Modified` and no long cache, and that a CDN in front of the site must not cache `.xml` for long. Cloudflare does not cache `.xml` by default (docs, 2026-12-07).
 - **Upload order, every host:** media first, feed last. A podcast app never reads a feed that names a file that is not there yet.
-- **Before the first export to a new slug**, MSP fetches `<base><slug>.xml` through `/api/proxy-feed`. If it exists and its `podcast:guid` is a different feed's, MSP refuses the slug and proposes `<slug>-2`. If it is this feed's guid, the export goes on (a re-export from another browser).
+- **Before the first export to a new slug**, MSP fetches `<base><slug>.xml` through `/api/proxy-feed`:
+  - a feed with a different `podcast:guid` → MSP refuses the slug and proposes `<slug>-2`;
+  - a feed with this feed's guid → the export goes on (a re-export from another browser);
+  - 404 → the slug is free (this cannot tell a free slug from a wrong folder; the `draft` state covers that case);
+  - 415 (something that is not a feed is at that address) → MSP refuses the slug;
+  - 403, a timeout or a 5xx → MSP says it could not check, and the export goes on.
 - Old files are not deleted. The export dialog lists the files the last export from this browser used and the feed no longer uses, so the artist can delete them by hand if they want.
 
 ### Stage 1: the "My website" panel and the zip
@@ -196,12 +210,12 @@ Changing the base URL or the slug of a feed that was already exported is a move.
 
 **"Check my website"** (after the hand upload):
 
-1. **The feed.** MSP fetches `/api/proxy-feed?url=<feed URL>?msp-check=<random>` with `cache: 'no-store'` and compares the body with the XML of the last export (its SHA-256 is kept in `lastExport.feedSha256`). The random query keeps MSP's proxy, the browser and an ordinary CDN from answering with an older copy; a static host ignores it. If the host refuses the query, MSP tries the plain URL and says the result may be cached.
+1. **The feed.** MSP fetches `/api/proxy-feed?url=<feed URL>?msp-check=<random>` with `cache: 'no-store'` and compares the body with the XML of the last export (its SHA-256 is kept in `lastExport.feedSha256`). The compare ignores `\r` characters, because an FTP client in ASCII mode can change line endings and `/api/proxy-feed` hands the body over as decoded text; podcast apps read both the same. The random query keeps MSP's proxy, the browser and an ordinary CDN from answering with an older copy; a static host ignores it. If the host refuses the query, MSP tries the plain URL and says the result may be cached.
    - Same bytes: "Your website serves the new feed."
    - Other bytes: "Your website serves an older or different feed. Upload `my-album.xml` again."
    - 404: "No feed at <address>. Check that you uploaded the contents of the zip into <folder>."
    This proves the bytes at the origin. It does not prove what every cache in front of the site serves; the text says so when the plain URL and the check URL differ.
-2. **The media.** The existing link check runs over every URL under the base URL. It proves each file loads in a browser and that each duration matches the one MSP read from the file. It cannot prove the bytes: the artist's host sends no CORS headers, and `/api/proxy-feed` serves feeds only. The panel states this limit in one line.
+2. **The media.** The existing link check runs over every audio, video and image URL under the base URL. It proves each file loads in a browser and that each duration matches the one MSP read from the file. Transcripts and banners are outside the link check; for those the builder uses the `reachable` answer of `/api/verify-feed-url` (its `looksLikeFeed` is ignored for them) or a lighter equivalent. It cannot prove the bytes: the artist's host sends no CORS headers, and `/api/proxy-feed` serves feeds only. The panel states this limit in one line.
 3. **Podcast Index.** "Send to Podcast Index" opens the existing Submit to PodcastIndex destination with the feed URL filled in (the auto-fill gets the site URL as a fourth source). No new submit path is written, so the five pieces, `guid` and `medium` come with it.
    - A feed whose Listing is hidden (`itunes:block` / `podcast:block`) gets no button; the panel says why, as the nsite path does.
    - Before the button, MSP looks the feed's GUID up in Podcast Index (read-only `/api/pisearch` by GUID). If PI already lists it at another address, the panel warns that sending the new address makes a second entry and that moving a feed is not part of this version. It is a warning, not a block (my call).
@@ -217,6 +231,8 @@ Changing the base URL or the slug of a feed that was already exported is a move.
 - `src/components/modals/SaveModal.tsx` (fork copy): the "Zip for my website" destination and the PI auto-fill source.
 - The zip is saved with `plugin-dialog`'s `save()` and `plugin-fs`'s binary write, as `backup.ts` saves a backup; the builder checks that a path chosen in the dialog is inside the fs scope.
 - The fork's `TracksSection.tsx` needs no change: the panel writes the existing track fields.
+- The new shared modules must not call `fetch('/api/…')` themselves: the fork rewrites such calls to `apiFetch()` and would then own its own copy of each file. They take the fetch function as a parameter, passed in from `Editor.tsx` and `SaveModal.tsx`, the files that get hand edits anyway.
+- `SaveModal` is mounted from `App.tsx`, also a deep fork. If the new destination needs a new prop, that is a third hand edit; the builder avoids it if possible.
 
 ### Stage 2: upload to a bucket from the browser (web)
 
@@ -241,6 +257,7 @@ This is the probe idea of MSI's S3 connector. MSP differs in one point: a provid
 - The feed last, at its stable key:
   - R2 and AWS: `If-Match: <ETag of the feed MSP last wrote>` (or `If-None-Match: *` the first time). A 412 means another tool or browser changed the feed since; MSP stops and shows both versions' dates.
   - B2 and Spaces (no documented conditional write; B2 reportedly errors on `If-None-Match`): `HEAD` first and compare `Last-Modified` and `Content-Length` with the last write; both are CORS-safelisted, so no `ExposeHeaders` is needed. The gap between the `HEAD` and the `PUT` is accepted: the race is between two sessions of the same artist. MSI refuses such providers; MSP warns once in the host settings instead.
+  - **No stored last write** (a second browser, or cleared storage), on any provider: the feed exists but this browser never wrote it. MSP reads the live feed through `/api/proxy-feed` and checks that its `podcast:guid` is this feed's. Then it offers "Replace the feed on your host" with the date it was last changed. On yes, R2 and AWS take a fresh `HEAD` and write with `If-Match: <that ETag>`; B2 and Spaces write after the `HEAD` compare. A different guid is a hard stop (another album owns that address). This keeps an overwrite by another tool, such as MSI, visible without locking the artist to one browser (my call).
 - Then the same check as stage 1 (feed bytes through `/api/proxy-feed`, media through the link check), then "Announce the update" (below).
 
 **Where the keys live and how they are protected.**
@@ -363,8 +380,8 @@ Where MSP must not fall behind: the folder layout, the fingerprint check, media-
 
 ## Staged order and Chad's gates
 
-1. **This spec.** Chad approves it (the draft PR stays on hold until then).
-2. **Stage 1, web:** the panel, the zip, "Check my website", the PI auto-fill, behind beta. One PR through the review gate. Then the Desktop port PR with the two hand edits and the zip save.
+1. **This spec.** Chad approves it (the draft PR stays on hold until then). The first implementation plan (`superpowers:writing-plans`) covers stage 1 only: the web PR and its Desktop port. Stages 2 and 3 each get their own plan at their gate. The `hostUpload.ts` interface is built in stage 2, when it has a first user (my call).
+2. **Stage 1, web:** the panel, the zip, "Check my website", the PI auto-fill, behind beta. One PR through the review gate. Then the Desktop port PR with the named hand edits and the zip save.
 3. **Stage 2, web:** bucket hosts, R2 first, then AWS, B2 and Spaces. Gate: Chad's yes for a real R2 test on his account.
 4. **Stage 3, Desktop:** SFTP, then FTPS.
 5. **Later, each a new decision:** MSP-hosted feeds and moves (Chad's open question); publisher catalog feeds in the layout; multipart uploads; bucket uploads in the Desktop App (through Rust, which needs no CORS, or the webview with the Tauri origins); a list of unused files to clean up; a CSP for MSP's pages.

@@ -146,13 +146,22 @@ function valueHasWavlake(value: ValueBlock | undefined): boolean {
 }
 
 /**
- * How many publisher links a feed has (the main one and each further party). The tour removes all of
- * them on import: the artist's old host's publisher page is not theirs to keep, and publisher info
- * comes later (Chad, 2026-12-06).
+ * The feed's publisher links without the ones on wavlake.com. A Wavlake publisher page is not the
+ * artist's to keep (publisher info comes later, Chad 2026-12-06), but a self-hosted publisher feed
+ * is: it stays. A link with no address stays too, because it cannot be told from a self-hosted one.
+ * When the main publisher goes and another party is left, that party becomes the main one.
  */
-export function publisherLinkCount(album: Album): number {
-  const refs = [album.publisher, ...(album.additionalPublishers ?? [])];
-  return refs.filter(r => !!r && !!(r.feedGuid ?? '').trim()).length;
+export function moveWithoutWavlakePublishers(album: Album): {
+  publisher: Album['publisher'];
+  additionalPublishers: Album['additionalPublishers'];
+  removed: number;
+} {
+  const refs = [album.publisher, ...(album.additionalPublishers ?? [])].filter(
+    (r): r is NonNullable<Album['publisher']> => !!r && !!(r.feedGuid ?? '').trim()
+  );
+  const kept = refs.filter(r => !isWavlakeAddress(r.feedUrl ?? ''));
+  const rest = kept.slice(1);
+  return { publisher: kept[0], additionalPublishers: rest.length > 0 ? rest : undefined, removed: refs.length - kept.length };
 }
 
 export type MoveValueOutcome =

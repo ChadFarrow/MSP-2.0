@@ -733,8 +733,8 @@ export function Editor({ hideFeedCheck = false, moveFlags, moveValueNotes, moveV
           <Section title="Publisher Feed (Advanced)" icon="&#127970;">
             {movePublisherRemoved > 0 && (
               <div className="move-explainer" role="note">
-                <p className="move-explainer-title">The publisher link was removed.</p>
-                <p>This feed linked to a publisher page on your old host, so we took that link out. You can add your own publisher feed here later.</p>
+                <p className="move-explainer-title">The Wavlake publisher link was removed.</p>
+                <p>This feed linked to a publisher page on Wavlake, so we took that link out. You can add your own publisher feed here later.</p>
               </div>
             )}
             <p style={{ color: 'var(--text-secondary)', marginBottom: '16px', fontSize: '14px' }}>

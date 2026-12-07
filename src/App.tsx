@@ -31,7 +31,7 @@ import { VerifyMagicLink } from './pages/VerifyMagicLink';
 import { ChartsPage } from './pages/ChartsPage';
 import { MovePage, type MovePick } from './pages/MovePage';
 import { MoveChecklist } from './components/MoveChecklist';
-import { moveChecks, moveValueRecipients, publisherLinkCount, type MoveValueOutcome } from './utils/moveTour';
+import { moveChecks, moveValueRecipients, moveWithoutWavlakePublishers, type MoveValueOutcome } from './utils/moveTour';
 import type { Album, Track } from './types/feed';
 // The 40px header logo. Points at the 192px file in public/ rather than importing
 // assets/msp-logo.png, which is a 1024x1024 PNG weighing 1,810,143 bytes — the
@@ -298,12 +298,13 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
     setMoveValueOutcome(moved.outcome);
     setMoveValueCleared(moved.cleared);
     if (moved.outcome !== 'unchanged') changes.value = { ...state.album.value, recipients: moved.recipients };
-    // Publisher links are dropped: the old host's publisher page is not the artist's to keep.
-    const links = publisherLinkCount(state.album);
-    setMovePublisherRemoved(links);
-    if (links > 0) {
-      changes.publisher = undefined;
-      changes.additionalPublishers = undefined;
+    // Publisher links on wavlake.com are dropped: that publisher page is not the artist's to keep.
+    // A self-hosted publisher link stays.
+    const pubs = moveWithoutWavlakePublishers(state.album);
+    setMovePublisherRemoved(pubs.removed);
+    if (pubs.removed > 0) {
+      changes.publisher = pubs.publisher;
+      changes.additionalPublishers = pubs.additionalPublishers;
     }
     if (Object.keys(changes).length > 0) dispatch({ type: 'UPDATE_ALBUM', payload: changes });
   }, [moveImport, moveImported, state.album, dispatch]);

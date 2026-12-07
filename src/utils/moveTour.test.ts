@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createEmptyAlbum, createSupportRecipients, isCommunitySupport } from '../types/feed';
-import { draftHasContent, hostLabel, isWavlakeFeedUrl, isWavlakeRecipient, moveChecks, moveSearchRows, moveValueRecipients, publisherLinkCount, moveRecipientFlag, type MoveCheck } from './moveTour';
+import { draftHasContent, hostLabel, isWavlakeFeedUrl, isWavlakeRecipient, moveChecks, moveSearchRows, moveValueRecipients, moveWithoutWavlakePublishers, moveRecipientFlag, type MoveCheck } from './moveTour';
 
 const FEED_GUID = '7192ec54-3aa2-5c61-987b-51bf75f68568';
 
@@ -270,19 +270,30 @@ describe('moveChecks payment', () => {
   });
 });
 
-describe('publisherLinkCount', () => {
-  const ref = (guid: string) => ({ feedGuid: guid, feedUrl: `https://feeds.wavlake.com/v1/channel/${guid}` });
-  it('is 0 for a feed with no publisher link', () => {
-    expect(publisherLinkCount(createEmptyAlbum())).toBe(0);
+describe('moveWithoutWavlakePublishers', () => {
+  const wl = (guid: string) => ({ feedGuid: guid, feedUrl: `https://feeds.wavlake.com/v1/channel/${guid}` });
+  const own = { feedGuid: 'aead72bf-fd98-53ed-81c9-57306d880ecf', feedUrl: 'https://www.doerfelverse.com/feeds/doerfels-pubfeed.xml' };
+
+  it('removes nothing from a feed with no publisher link', () => {
+    expect(moveWithoutWavlakePublishers(createEmptyAlbum()).removed).toBe(0);
   });
-  it('counts the main publisher and each further party', () => {
-    const a = createEmptyAlbum();
-    expect(publisherLinkCount({ ...a, publisher: ref('a8ad6318-7312-4f77-adbf-80b54944c8da') })).toBe(1);
-    expect(publisherLinkCount({ ...a, publisher: ref('a'), additionalPublishers: [ref('b'), ref('c')] })).toBe(3);
+  it('removes the publisher link of a feed on wavlake.com (Sara Jade)', () => {
+    const r = moveWithoutWavlakePublishers({ ...createEmptyAlbum(), publisher: wl('a8ad6318-7312-4f77-adbf-80b54944c8da') });
+    expect(r).toEqual({ publisher: undefined, additionalPublishers: undefined, removed: 1 });
   });
-  it('ignores an empty reference with no feed GUID', () => {
-    const a = createEmptyAlbum();
-    expect(publisherLinkCount({ ...a, publisher: { feedGuid: '', feedUrl: '' } })).toBe(0);
+  it('keeps a self-hosted publisher link (the Doerfels, 2026-12-06)', () => {
+    const r = moveWithoutWavlakePublishers({ ...createEmptyAlbum(), publisher: own });
+    expect(r).toEqual({ publisher: own, additionalPublishers: undefined, removed: 0 });
+  });
+  it('removes only the Wavlake party when a label and Wavlake are both listed, and promotes the one left', () => {
+    const a = { ...createEmptyAlbum(), publisher: wl('x'), additionalPublishers: [own, wl('y')] };
+    const r = moveWithoutWavlakePublishers(a);
+    expect(r).toEqual({ publisher: own, additionalPublishers: undefined, removed: 2 });
+  });
+  it('keeps a publisher link with no address, because it cannot be told from a self-hosted one', () => {
+    const r = moveWithoutWavlakePublishers({ ...createEmptyAlbum(), publisher: { feedGuid: 'z', feedUrl: '' } });
+    expect(r.removed).toBe(0);
+    expect(r.publisher?.feedGuid).toBe('z');
   });
 });
 

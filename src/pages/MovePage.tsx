@@ -69,7 +69,7 @@ export function MovePage({ onLoad }: { onLoad: (pick: MovePick) => void }) {
         return;
       }
       if (isVideoFeed(xml)) {
-        setPickError('This is a video feed. The tour only moves music albums.');
+        setPickError('This is a video feed. The tour only moves music: albums, EPs and singles.');
         return;
       }
       let medium: string | undefined;
@@ -79,7 +79,7 @@ export function MovePage({ onLoad }: { onLoad: (pick: MovePick) => void }) {
         throw new Error(describeImportError(xml, err));
       }
       if (medium !== 'music') {
-        setPickError(`This feed has medium "${medium}". The tour only moves music albums.`);
+        setPickError(`This feed has medium "${medium}". The tour only moves music: albums, EPs and singles.`);
         return;
       }
       if (askBeforeReplacing && draftHasContent(albumStorage.load()) && !window.confirm('This replaces the feed that is saved in this browser. Continue?')) return;
@@ -92,7 +92,7 @@ export function MovePage({ onLoad }: { onLoad: (pick: MovePick) => void }) {
   };
 
   const pick = (row: MoveSearchRow) => {
-    if (row.onMsp && !window.confirm('MSP already hosts this album. Moving it again makes a second feed with the same GUID. Continue?')) return;
+    if (row.onMsp && !window.confirm('MSP already hosts this release. Moving it again makes a second feed with the same GUID. Continue?')) return;
     void loadFeed(row.url, row.id);
   };
 
@@ -121,17 +121,17 @@ export function MovePage({ onLoad }: { onLoad: (pick: MovePick) => void }) {
 
       <main className="move-main">
         <p className="move-lead">
-          Find the album that you want to move to MSP. Each result shows where it is hosted now.
+          Find the album, EP or single that you want to move to MSP. Each result shows where it is hosted now.
         </p>
 
-        <label className="move-label" htmlFor="move-search">Search for your album</label>
+        <label className="move-label" htmlFor="move-search">Search for your album, EP or single</label>
         <input
           id="move-search"
           className="form-input move-input"
           type="search"
           inputMode="search"
           autoComplete="off"
-          placeholder="Album title"
+          placeholder="Album, EP or single title"
           value={query}
           onChange={e => setQuery(e.target.value)}
         />
@@ -142,7 +142,7 @@ export function MovePage({ onLoad }: { onLoad: (pick: MovePick) => void }) {
           {pickError && <p className="move-status move-error" role="alert">{pickError}</p>}
           {search.kind === 'error' && <p className="move-status move-error">{search.message}</p>}
           {search.kind === 'done' && search.rows.length === 0 && (
-            <p className="move-status">No album found. Try another word from the title.</p>
+            <p className="move-status">Nothing found. Try another word from the title.</p>
           )}
           {search.kind === 'done' && search.rows.length > 0 && (
             <ul className="move-list">

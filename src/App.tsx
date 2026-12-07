@@ -31,7 +31,7 @@ import { VerifyMagicLink } from './pages/VerifyMagicLink';
 import { ChartsPage } from './pages/ChartsPage';
 import { MovePage, type MovePick } from './pages/MovePage';
 import { MoveChecklist } from './components/MoveChecklist';
-import { getMoveHost, moveChecks, moveValueBlocks, moveWithoutHostPublishers, type MoveValueOutcome } from './utils/moveTour';
+import { getMoveHost, moveChecks, moveIssuesOpen, moveValueBlocks, moveWithoutHostPublishers, type MoveValueOutcome } from './utils/moveTour';
 import type { Album, Track } from './types/feed';
 // The 40px header logo. Points at the 192px file in public/ rather than importing
 // assets/msp-logo.png, which is a 1024x1024 PNG weighing 1,810,143 bytes — the
@@ -258,6 +258,7 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
   const moveHost = useMemo(() => (moveImport ? getMoveHost(moveImport.hostId) : null), [moveImport]);
   // What still points to that host, for the orange marks on the form (tour only). A self-hosted feed has none.
   const moveCheckList = useMemo(() => (moveImport && moveHost ? moveChecks(state.album, moveHost) : undefined), [moveImport, moveHost, state.album]);
+  const moveLocked = moveIssuesOpen(moveCheckList);
   const moveFlags = useMemo(
     () => (moveCheckList ? new Set(moveCheckList.filter(c => !c.done).map(c => c.id)) : moveImport ? new Set<string>() : undefined),
     [moveCheckList, moveImport]
@@ -548,6 +549,7 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
             <span className="bottom-toolbar-icon">💾</span>
             <span className="bottom-toolbar-label">Save</span>
           </button>
+          {!moveLocked && (
           <button
             className="bottom-toolbar-btn"
             onClick={() => setShowPodpingModal(true)}
@@ -556,6 +558,7 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
             <span className="bottom-toolbar-icon">📡</span>
             <span className="bottom-toolbar-label">Podping</span>
           </button>
+          )}
           <button
             className="bottom-toolbar-btn"
             onClick={() => setShowPreviewModal(true)}
@@ -603,6 +606,7 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
           onPodcastIndexId={setPiFeedId}
           onPodcastIndexPending={() => setPiWatch(n => n + 1)}
           moveTour={!!moveImport}
+          moveLocked={moveLocked}
         />
       )}
 

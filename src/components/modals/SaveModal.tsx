@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { generateRssFeed, generatePublisherRssFeed, downloadXml, copyToClipboard } from '../../utils/xmlGenerator';
-import { MOVE_SAVE_DESTINATIONS } from '../../utils/moveTour';
+import { moveSaveDestinations } from '../../utils/moveTour';
 import { saveFeedToNostr, publishNostrMusicTracks, deleteNostrMusicTracks } from '../../utils/nostrSync';
 import { uploadFeedToBlossom } from '../../utils/blossom';
 import { publishToNsite, defaultSiteId } from '../../utils/nsite';
@@ -85,14 +85,16 @@ interface SaveModalProps {
   onPodcastIndexId?: (id: number) => void;
   /** Signals a save left the feed not yet indexed, so the watch can outlive this modal. */
   onPodcastIndexPending?: () => void;
-  /** The move tour (/move): offer only the destinations a move needs, and open on Host on MSP. */
+  /** The move tour (/move): offer only the destinations a move needs (the artist hosts the XML), and open on Download XML. */
   moveTour?: boolean;
+  /** The move tour: items at the top of the page are still open. No Podcast Index submit yet. */
+  moveLocked?: boolean;
 }
 
-export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', isDirty, isLoggedIn, onImport, onPodcastIndexId, onPodcastIndexPending, moveTour = false }: SaveModalProps) {
+export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', isDirty, isLoggedIn, onImport, onPodcastIndexId, onPodcastIndexPending, moveTour = false, moveLocked = false }: SaveModalProps) {
   const { state: nostrState } = useNostr();
   const { showExperimental } = useExperimental();
-  const [mode, setMode] = useState<SaveMode>(moveTour ? 'hosted' : 'local');
+  const [mode, setMode] = useState<SaveMode>(moveTour ? 'download' : 'local');
   const [destOpen, setDestOpen] = useState(false);
   const [destMenuPos, setDestMenuPos] = useState<{ left: number; width: number; top?: number; bottom?: number; maxHeight: number } | null>(null);
   const destRef = useRef<HTMLDivElement>(null);
@@ -213,7 +215,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
   // Reset mode if the current selection is an experimental option that just got hidden
   useEffect(() => {
     if (!showExperimental && (mode === 'nostr' || mode === 'blossom' || mode === 'nsite')) {
-      setMode(moveTour ? 'hosted' : 'local');
+      setMode(moveTour ? 'download' : 'local');
     }
   }, [showExperimental, mode, moveTour]);
 
@@ -999,7 +1001,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     return true;
   };
   const visibleDestinations = moveTour
-    ? MOVE_SAVE_DESTINATIONS.map((v) => SAVE_DESTINATIONS.find((d) => d.value === v)).filter((d): d is SaveDestination => !!d)
+    ? moveSaveDestinations(moveLocked).map((v) => SAVE_DESTINATIONS.find((d) => d.value === v)).filter((d): d is SaveDestination => !!d)
     : SAVE_DESTINATIONS.filter((d) => isDestinationVisible(d.value));
   const selectedDestination = SAVE_DESTINATIONS.find((d) => d.value === mode) ?? SAVE_DESTINATIONS[0];
 
@@ -1866,12 +1868,12 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
           }
         >
           <ul className="import-help-list">
-                <li><strong>Local Storage</strong> - Save to your browser's local storage. Data persists until you clear browser data.</li>
+                {!moveTour && <li><strong>Local Storage</strong> - Save to your browser's local storage. Data persists until you clear browser data.</li>}
                 <li><strong>Download XML</strong> - Download the RSS feed as an XML file to your computer.</li>
                 <li><strong>Copy to Clipboard</strong> - Copy the RSS XML to your clipboard for pasting elsewhere.</li>
-                <li><strong>Host on MSP</strong> - Host your feed on MSP servers. Get a permanent URL for your RSS feed to use in any app. Requires signing in with email or Nostr so the feed is owned by your account and editable from any device. Enable "Draft mode" to host without notifying Podcast Index or sending a podping.</li>
+                {!moveTour && <li><strong>Host on MSP</strong> - Host your feed on MSP servers. Get a permanent URL for your RSS feed to use in any app. Requires signing in with email or Nostr so the feed is owned by your account and editable from any device. Enable "Draft mode" to host without notifying Podcast Index or sending a podping.</li>}
                 <li><strong>Submit to PodcastIndex</strong> - Submit a feed URL to Podcast Index so it gets indexed and becomes discoverable in apps like Fountain, Castamatic, and others.</li>
-                <li><strong>Publish to Nostr Music</strong> - Publishes each track (kind 36787) and the playlist (kind 34139) as Nostr events for Nostr-native music apps like Sunami. Audio files must already be hosted somewhere - these events just point to them. Not a podcast RSS feed.</li>
+                {!moveTour && <li><strong>Publish to Nostr Music</strong> - Publishes each track (kind 36787) and the playlist (kind 34139) as Nostr events for Nostr-native music apps like Sunami. Audio files must already be hosted somewhere - these events just point to them. Not a podcast RSS feed.</li>}
                 {showExperimental && <li><strong>Save RSS feed to Nostr 🧪</strong> - Stores the entire RSS XML inside a Nostr event (kind 30054) on your relays. Personal cross-device backup tied to your Nostr key. Not readable by podcast apps.</li>}
                 {showExperimental && <li><strong>Publish RSS feed to a Blossom server 🧪</strong> - Uploads the RSS file to a Blossom server and registers a Nostr pointer (kind 1063) so MSP can serve a permanent URL. Subscribable in any podcast app.</li>}
                 {showExperimental && <li><strong>Publish RSS feed to nsite 🧪</strong> - Uploads the RSS file to a Blossom server and publishes an nsite site manifest (NIP-5A). Reachable as a permanent web URL through any nsite gateway. Subscribable in podcast apps.</li>}

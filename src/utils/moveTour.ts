@@ -446,7 +446,22 @@ export function moveKeysendToLightningAddress(
 }
 
 /**
- * The Save window's destinations in the move tour, in this order. Not Local Storage: the tour draft saves
- * itself in the browser. Not the Nostr options: they are a different job from moving a feed (Chad, 2026-12-06).
+ * The Save window's destinations in the move tour, in this order. The artist hosts the XML, so there is no
+ * Host on MSP and the tour does not mention it (Chad, 2026-12-06). Not Local Storage: the tour draft saves
+ * itself in the browser. Not the Nostr options: they are a different job from moving a feed.
  */
-export const MOVE_SAVE_DESTINATIONS = ['hosted', 'download', 'clipboard', 'podcastIndex'] as const;
+export const MOVE_SAVE_DESTINATIONS = ['download', 'clipboard', 'podcastIndex'] as const;
+
+/**
+ * True while any item of the move checklist is still open. The tour then keeps every notice to the world
+ * (podping, Podcast Index) back: until the audio and art addresses change, the feed still points at the host
+ * it is leaving. No checklist (a self-hosted feed) is nothing open.
+ */
+export function moveIssuesOpen(checks: MoveCheck[] | undefined): boolean {
+  return !!checks && checks.some(c => !c.done);
+}
+
+/** The Save window's destinations in the tour: no Podcast Index submit while items are open. */
+export function moveSaveDestinations(issuesOpen: boolean): string[] {
+  return MOVE_SAVE_DESTINATIONS.filter(d => !(issuesOpen && d === 'podcastIndex'));
+}

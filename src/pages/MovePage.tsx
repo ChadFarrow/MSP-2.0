@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { describeImportError } from '../utils/feedInspect';
 import { albumStorage } from '../utils/storage';
-import { draftHasContent, MOVE_TEST_FEED_URL, moveSearchRows, type MoveSearchRow, type PiSearchFeed } from '../utils/moveTour';
+import { draftHasContent, moveSearchRows, type MoveSearchRow, type PiSearchFeed } from '../utils/moveTour';
 import { fetchFeedFromUrl, isPublisherFeed, isVideoFeed, parseRssFeed } from '../utils/xmlParser';
 import './move.css';
 
@@ -94,23 +94,19 @@ export function MovePage({ onLoad }: { onLoad: (pick: MovePick) => void }) {
     void loadFeed(row.url, row.id);
   };
 
-  // /move loads the test feed at once while the tour is built (MOVE_TEST_FEED_URL). /move?search=1
-  // shows the search box, and /move?feed=<address> loads another feed. Only http(s) addresses; the
-  // fetch goes through the same guarded loader. The built-in test feed asks nothing (a reload while
-  // designing must not ask); a ?feed= link asks before it replaces a saved draft.
+  // /move shows the search. /move?feed=<address> loads that feed at once, through the same guarded
+  // loader, and asks before it replaces a saved draft. Only http(s) addresses.
   const autoLoadDone = useRef(false);
   useEffect(() => {
     if (autoLoadDone.current) return;
     autoLoadDone.current = true;
-    const params = new URLSearchParams(window.location.search);
-    const fromLink = params.get('feed')?.trim();
-    if (!fromLink && params.has('search')) return;
-    const url = fromLink || MOVE_TEST_FEED_URL;
-    if (!/^https?:\/\//i.test(url)) {
+    const fromLink = new URLSearchParams(window.location.search).get('feed')?.trim();
+    if (!fromLink) return;
+    if (!/^https?:\/\//i.test(fromLink)) {
       setPickError('The feed address must start with https://');
       return;
     }
-    void loadFeed(url, -1, !!fromLink);
+    void loadFeed(fromLink, -1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

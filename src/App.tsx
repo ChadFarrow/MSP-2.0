@@ -507,7 +507,7 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
           <div className="move-explainer" role="alert">
             <p className="move-explainer-title">This feed could not be loaded.</p>
             <p>{moveImportError}</p>
-            <p><a href="/move?search=1">Back to the search</a></p>
+            <p><a href="/move">Back to the search</a></p>
           </div>
         )}
         {moveImport && !moveImportError && <MoveChecklist album={state.album} />}

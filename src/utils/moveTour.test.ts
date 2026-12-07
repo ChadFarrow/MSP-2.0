@@ -497,6 +497,19 @@ describe('keysend wallets: suggest a Lightning address, never force it (Chad, 20
   it('finds each distinct node public key once, with how many rows use it', () => {
     expect(findKeysendWallets(album() as never)).toEqual([{ address: KEY, name: 'Insomniak', rows: 2 }]);
   });
+  it('lists two different keys as two wallets, and swapping one leaves the other (one box each)', () => {
+    const KEY2 = '03' + 'b'.repeat(64);
+    const a = {
+      ...createEmptyAlbum(),
+      value: { type: 'lightning' as const, method: 'keysend', recipients: [node(KEY, 60), { ...node(KEY2, 38), name: 'Drummer' }, ...createSupportRecipients()] }
+    };
+    expect(findKeysendWallets(a as never)).toEqual([
+      { address: KEY, name: 'Insomniak', rows: 1 }, { address: KEY2, name: 'Drummer', rows: 1 }
+    ]);
+    const next = moveKeysendToLightningAddress(a as never, KEY, 'me@getalby.com').value!;
+    expect(next.recipients.map(r => [r.type, r.split])).toEqual([['lnaddress', 60], ['node', 38], ['lnaddress', 1], ['lnaddress', 1]]);
+    expect(findKeysendWallets({ ...a, value: next } as never).map(w => w.name)).toEqual(['Drummer']);
+  });
   it('ignores Lightning addresses, support rows, blank rows and a node-typed row that holds an address', () => {
     const a = {
       ...createEmptyAlbum(),

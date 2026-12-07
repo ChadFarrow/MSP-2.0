@@ -15,9 +15,10 @@ const hints = (label: string): Record<string, string> => ({
 
 /**
  * The move tour's list of what in the feed still points to the host that the feed is leaving. Reads the
- * live feed. `host` is null for a self-hosted feed: there is nothing to move off.
+ * live feed. `host` is null for a self-hosted feed: there is nothing to move off. The Finished button stays
+ * grey until every item is done, then it leads to the next page (Chad, 2026-12-06).
  */
-export function MoveChecklist({ album, host }: { album: Album; host: MoveHost | null }) {
+export function MoveChecklist({ album, host, onFinish }: { album: Album; host: MoveHost | null; onFinish: () => void }) {
   const checks = useMemo(() => (host ? moveChecks(album, host) : []), [album, host]);
   const HINTS = hints(host?.label ?? '');
   const [open, setOpen] = useState(false);
@@ -50,6 +51,12 @@ export function MoveChecklist({ album, host }: { album: Album; host: MoveHost | 
           </li>
         ))}
       </ul>
+      <div className="move-finish-row">
+        <button type="button" className="btn btn-primary move-finish-btn" disabled={left > 0} onClick={onFinish}>
+          Finished
+        </button>
+        {left > 0 && <span className="move-finish-hint">Fix the orange items to finish.</span>}
+      </div>
       {open && (
         <ul className="move-checklist-list">
           {checks.map(c => (

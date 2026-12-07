@@ -31,6 +31,7 @@ import { VerifyMagicLink } from './pages/VerifyMagicLink';
 import { ChartsPage } from './pages/ChartsPage';
 import { MovePage, type MovePick } from './pages/MovePage';
 import { MoveChecklist } from './components/MoveChecklist';
+import { MoveFinishPage } from './pages/MoveFinishPage';
 import { getMoveHost, moveChecks, moveIssuesOpen, moveValueBlocks, moveWithoutHostPublishers, type MoveValueOutcome } from './utils/moveTour';
 import type { Album, Track } from './types/feed';
 // The 40px header logo. Points at the 192px file in public/ rather than importing
@@ -255,6 +256,8 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
   };
 
   // The host the feed is leaving, found once from its address when the artist picked it (null: self-hosted).
+  // The move tour's next page, after Finished. The editor goes away there.
+  const [moveFinished, setMoveFinished] = useState(false);
   const moveHost = useMemo(() => (moveImport ? getMoveHost(moveImport.hostId) : null), [moveImport]);
   // What still points to that host, for the orange marks on the form (tour only). A self-hosted feed has none.
   const moveCheckList = useMemo(() => (moveImport && moveHost ? moveChecks(state.album, moveHost) : undefined), [moveImport, moveHost, state.album]);
@@ -377,6 +380,8 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
       dispatch({ type: 'CREATE_NEW_PUBLISHER_FEED' });
     }
   };
+
+  if (moveImport && moveFinished) return <MoveFinishPage onBack={() => setMoveFinished(false)} />;
 
   return (
     <>
@@ -518,7 +523,7 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
             <p><a href="/move">Back to the search</a></p>
           </div>
         )}
-        {moveImport && !moveImportError && <MoveChecklist album={state.album} host={moveHost} />}
+        {moveImport && !moveImportError && <MoveChecklist album={state.album} host={moveHost} onFinish={() => { window.scrollTo(0, 0); setMoveFinished(true); }} />}
         {moveImportError ? null : state.feedType === 'publisher' ? <PublisherEditor /> : <Editor key={`${state.feedType}-${state.album?.podcastGuid}-${state.videoFeed?.podcastGuid}`} hideFeedCheck={!!moveImport} moveHost={moveHost} moveFlags={moveFlags} moveValueNotes={moveValueNotes} moveValueOutcome={moveValueOutcome} movePublisherRemoved={movePublisherRemoved} moveValueCleared={moveValueCleared} />}
         <div className="bottom-toolbar">
           {!moveImport && (
@@ -608,7 +613,6 @@ function AppContent({ moveImport }: { moveImport?: MovePick } = {}) {
           onPodcastIndexId={setPiFeedId}
           onPodcastIndexPending={() => setPiWatch(n => n + 1)}
           moveTour={!!moveImport}
-          moveLocked={moveLocked}
         />
       )}
 

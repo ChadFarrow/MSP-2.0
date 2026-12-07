@@ -65,3 +65,9 @@
 .move-keysend-inputs { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .move-keysend-inputs .form-input { flex: 1 1 15rem; min-width: 0; }
 .move-keysend-inputs .btn { min-height: 44px; }
+
+/* The Finished button at the end of the checklist bar: grey until nothing is left to change. */
+.move-finish-row { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .6rem; }
+.move-finish-btn { min-height: 44px; padding: 0 1.25rem; }
+.move-finish-btn:disabled { opacity: .7; cursor: not-allowed; background: transparent; color: var(--text-muted); border: 1px solid var(--border-color); }
+.move-finish-hint { color: var(--text-muted); font-size: .85rem; }

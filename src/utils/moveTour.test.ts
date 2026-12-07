@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createEmptyAlbum, createEmptyTrack, createSupportRecipients, isCommunitySupport } from '../types/feed';
-import { draftHasContent, hostLabel, isWavlakeFeedUrl, isWavlakeRecipient, moveChecks, moveSearchRows, moveValueRecipients, moveWithoutHostPublishers, moveRecipientFlag, findKeysendWallets, findMoveHost, MOVE_SAVE_DESTINATIONS, moveIssuesOpen, moveSaveDestinations, getMoveHost, isHostAddress, isLightningAddress, moveKeysendToLightningAddress, moveValueBlocks, MOVE_HOSTS, WAVLAKE_HOST, type MoveCheck } from './moveTour';
+import { draftHasContent, hostLabel, isWavlakeFeedUrl, isWavlakeRecipient, moveChecks, moveSearchRows, moveValueRecipients, moveWithoutHostPublishers, moveRecipientFlag, findKeysendWallets, findMoveHost, MOVE_SAVE_DESTINATIONS, moveIssuesOpen, getMoveHost, isHostAddress, isLightningAddress, moveKeysendToLightningAddress, moveValueBlocks, MOVE_HOSTS, WAVLAKE_HOST, type MoveCheck } from './moveTour';
 
 const FEED_GUID = '7192ec54-3aa2-5c61-987b-51bf75f68568';
 
@@ -546,11 +546,11 @@ describe('keysend wallets: suggest a Lightning address, never force it (Chad, 20
 });
 
 describe('the Save window in the move tour (Chad, 2026-12-06)', () => {
-  it('offers only what a move needs: download, copy and Podcast Index. The artist hosts the XML (Chad, 2026-12-06)', () => {
-    expect([...MOVE_SAVE_DESTINATIONS]).toEqual(['download', 'clipboard', 'podcastIndex']);
+  it('offers only what a move needs: download and copy. The artist hosts the XML, and Podcast Index is the next page (Chad, 2026-12-06)', () => {
+    expect([...MOVE_SAVE_DESTINATIONS]).toEqual(['download', 'clipboard']);
   });
-  it('leaves out Host on MSP, Local Storage (the tour draft saves itself) and every Nostr option', () => {
-    for (const gone of ['hosted', 'local', 'nostrMusic', 'nostr', 'blossom', 'nsite']) expect(MOVE_SAVE_DESTINATIONS).not.toContain(gone);
+  it('leaves out Submit to PodcastIndex, Host on MSP, Local Storage (the tour draft saves itself) and every Nostr option', () => {
+    for (const gone of ['podcastIndex', 'hosted', 'local', 'nostrMusic', 'nostr', 'blossom', 'nsite']) expect(MOVE_SAVE_DESTINATIONS).not.toContain(gone);
   });
 });
 
@@ -563,9 +563,5 @@ describe('guards while the move checklist has open items (Chad, 2026-12-06)', ()
   it('treats a feed with no checklist (self-hosted) as nothing open', () => {
     expect(moveIssuesOpen([])).toBe(false);
     expect(moveIssuesOpen(undefined)).toBe(false);
-  });
-  it('hides Submit to PodcastIndex while items are open and brings it back when they are done', () => {
-    expect(moveSaveDestinations(true)).toEqual(['download', 'clipboard']);
-    expect(moveSaveDestinations(false)).toEqual(['download', 'clipboard', 'podcastIndex']);
   });
 });

@@ -18,7 +18,7 @@ Why: the artist owns the address that Podcast Index and listeners' apps keep, an
 
 ## Decisions Chad made (2026-12-07)
 
-1. **Stage 1 is the base URL and the zip.** The bucket upload (stage 2) and the Desktop SFTP upload (stage 3) follow, in that order.
+1. **Stage 1 is the base URL and the zip.** The bucket upload and the Desktop SFTP upload are later stages; putting the bucket (stage 2) before SFTP (stage 3) is my call.
 2. **Feeds that MSP already hosts are left out** of stage 1 and of the move design. How MSP hosting sits beside a user host is an open question for Chad (see "MSP hosting beside user hosts").
 
 Everything else below is a call made in this design, marked "my call" where it is not obvious from the brief. Chad can overrule any of them in review.
@@ -68,11 +68,11 @@ Everything else below is a call made in this design, marked "my call" where it i
 
 | | Order | Trade-off | Verdict |
 |---|---|---|---|
-| A | Base URL + zip, then bucket, then Desktop SFTP | Stage 1 needs no keys, no CORS and no provider; it works on every host and builds the pieces (file intake, naming, URL rules, the check) that stages 2 and 3 reuse | **Chosen by Chad** |
+| A | Base URL + zip, then bucket, then Desktop SFTP | Stage 1 needs no keys, no CORS and no provider; it works on every host and builds the pieces (file intake, naming, URL rules, the check) that stages 2 and 3 reuse | **Stage 1 chosen by Chad; bucket before SFTP is my call** |
 | B | Bucket first | One-click for bucket users, but every artist must set keys and CORS before anything works, and the file intake has to be built anyway | Later stage |
 | C | Desktop SFTP first | One-click for shared hosts, desktop only; the web app gets nothing | Later stage |
 
-### Shape of stage 1 (my call; sent to Chad 2026-12-07 with no objection at the time of writing)
+### Shape of stage 1 (my call; sent to Chad 2026-12-07, not yet confirmed by him)
 
 | | Shape | Trade-off | Verdict |
 |---|---|---|---|
@@ -166,7 +166,7 @@ Changing the base URL or the slug of a `live` placement is a move, and stage 1 r
   - a feed with a different `podcast:guid` → MSP refuses the slug and proposes `<slug>-2`;
   - a feed with this feed's guid → the export goes on (a re-export from another browser);
   - 404 → the slug is free (this cannot tell a free slug from a wrong folder; the `draft` state covers that case);
-  - 415 (something that is not a feed is at that address) → MSP refuses the slug;
+  - 415 (the address answers, but not with a feed; many hosts answer a missing file with a web page) → treated as 404, the slug is free;
   - 403, a timeout or a 5xx → MSP says it could not check, and the export goes on.
 - Old files are not deleted. The export dialog lists the files the last export from this browser used and the feed no longer uses, so the artist can delete them by hand if they want.
 
@@ -213,7 +213,7 @@ Changing the base URL or the slug of a `live` placement is a move, and stage 1 r
 1. **The feed.** MSP fetches `/api/proxy-feed?url=<feed URL>?msp-check=<random>` with `cache: 'no-store'` and compares the body with the XML of the last export (its SHA-256 is kept in `lastExport.feedSha256`). The compare ignores `\r` characters, because an FTP client in ASCII mode can change line endings and `/api/proxy-feed` hands the body over as decoded text; podcast apps read both the same. The random query keeps MSP's proxy, the browser and an ordinary CDN from answering with an older copy; a static host ignores it. If the host refuses the query, MSP tries the plain URL and says the result may be cached.
    - Same bytes: "Your website serves the new feed."
    - Other bytes: "Your website serves an older or different feed. Upload `my-album.xml` again."
-   - 404: "No feed at <address>. Check that you uploaded the contents of the zip into <folder>."
+   - 404, or a page that is not a feed (415): "No feed at <address>. Check that you uploaded the contents of the zip into <folder>." `/api/proxy-feed` passes the host's 404, 403 and 5xx status through, so each gets its own sentence.
    This proves the bytes at the origin. It does not prove what every cache in front of the site serves; the text says so when the plain URL and the check URL differ.
 2. **The media.** The existing link check runs over every audio, video and image URL under the base URL. It proves each file loads in a browser and that each duration matches the one MSP read from the file. Transcripts and banners are outside the link check; for those the builder uses the `reachable` answer of `/api/verify-feed-url` (its `looksLikeFeed` is ignored for them) or a lighter equivalent. It cannot prove the bytes: the artist's host sends no CORS headers, and `/api/proxy-feed` serves feeds only. The panel states this limit in one line.
 3. **Podcast Index.** "Send to Podcast Index" opens the existing Submit to PodcastIndex destination with the feed URL filled in (the auto-fill gets the site URL as a fourth source). No new submit path is written, so the five pieces, `guid` and `medium` come with it.
@@ -246,7 +246,7 @@ Changing the base URL or the slug of a `live` placement is a move, and stage 1 r
 
 This is the probe idea of MSI's S3 connector. MSP differs in one point: a provider without a 412 is not refused (see the feed write below).
 
-**Signing.** SigV4 in the browser with WebCrypto, `UNSIGNED-PAYLOAD` so a large file is not hashed for the signature. `aws4fetch` 1.0.20 (MIT, no dependencies) does this; Spaces needs `service: 's3'` and `region` passed explicitly. My call, to be confirmed by the builder: a small own signer instead, tested against AWS's published SigV4 test vectors, because it can keep the secret as a non-extractable `CryptoKey` (`HMAC` key of `"AWS4" + secret`), so even a script running in the page while the keys are unlocked gets a one-day signing key, never the secret. `aws4fetch` takes the secret as a string. If the own signer costs too much, `aws4fetch` is the fallback and the threat-model text changes accordingly.
+**Signing.** SigV4 in the browser with WebCrypto, `UNSIGNED-PAYLOAD` so a large file is not hashed for the signature. `aws4fetch` 1.0.20 (MIT, no dependencies) does this; Spaces needs `service: 's3'` and `region` passed explicitly. My call: `aws4fetch` (R2 documents it, and it is small). An own signer could keep the secret as a non-extractable `CryptoKey` (`HMAC` key of `"AWS4" + secret`), so a script in the page never reads the raw secret. That gains little: the holder of that key can still derive a signing key for any date, so while the keys are unlocked such a script can make signing keys for every day until the artist replaces the key. It is not worth a signer of MSP's own.
 
 **Writes.**
 
@@ -266,16 +266,16 @@ This is the probe idea of MSI's S3 connector. MSP differs in one point: a provid
 - **Passphrase wrapper (the default, needs nothing else):** AES-256-GCM, with the key derived from the artist's passphrase by Argon2id (`@noble/hashes`) at settings the builder measures to about one second on a mid-range laptop, or PBKDF2-SHA-256 at 600,000 iterations if Argon2id is too slow in Safari. The artist types the passphrase once per session.
 - **Nostr wrapper (optional, for artists already signed in with a signer):** the secret is encrypted to the artist's own pubkey with NIP-44 through the signer (`window.nostr.nip44` for NIP-07, `nip44_encrypt` for NIP-46), with `checkSignerConnection()` and the timeout wrappers. NIP-07 marks `nip44` optional, and encrypting to one's own key is not a documented pattern, so the builder tests Sidecar (NIP-07), Clave and Amber (NIP-46); a signer that refuses falls back to the passphrase.
 - No recovery wrapper (my call): a lost passphrase costs only a new key from the provider.
-- After unlock, the secret is imported as a non-extractable key and the string is dropped. The keys lock after 15 minutes without an upload, and "Forget these keys" deletes them.
+- After unlock, the secret is held in memory only. The keys lock after 15 minutes without an upload (the memory copy is dropped), and "Forget these keys" deletes the stored copy.
 - **Never sent to MSP:** every signed request goes from the browser to the bucket. A browser test records every request to MSP's own origin during a full upload and fails if the access key id or the secret appears in any URL, header or body.
-- **Threat model, stated in the settings:** encryption at rest protects a stolen disk or a copied browser profile. It does not protect against a script running in MSP's page while the keys are unlocked: that script can sign uploads (with the own signer, only for that day). So MSP asks for the narrowest key the provider offers, never asks for delete permission, and the setup text says so per provider. A CSP for MSP's pages (there is none today) would shrink this risk; it is listed as a follow-up, not part of this work.
+- **Threat model, stated in the settings:** encryption at rest protects a stolen disk or a copied browser profile. It does not protect against a script running in MSP's page while the keys are unlocked: that script can read the secret and use it until the artist replaces the key at the provider. So MSP asks for the narrowest key the provider offers, never asks for delete permission, and the setup text says so per provider. A CSP for MSP's pages (there is none today) would shrink this risk; it is listed as a follow-up, not part of this work.
 
 **Narrowest key per provider** (from docs, 2026-12-07, untested):
 
 | Provider | Key MSP asks for | Note |
 |---|---|---|
 | R2 | API token, "Object Read & Write", scoped to the one bucket | It cannot set CORS; the artist sets CORS in the dashboard |
-| AWS S3 | IAM user with `s3:PutObject` and `s3:GetObject` on `arn:aws:s3:::<bucket>/<prefix>*` | `GetObject` is needed for `If-Match` |
+| AWS S3 | IAM user with `s3:PutObject` and `s3:GetObject` on `arn:aws:s3:::<bucket>/<prefix>*`, and `s3:ListBucket` on the bucket limited to the prefix | `GetObject` is needed for `If-Match`; without `ListBucket` a `HEAD` of a missing file gives 403, not 404 |
 | Backblaze B2 | Application key restricted to the bucket, "Read and Write", optional file-name prefix | |
 | Spaces | "Limited access" key, Read/Write/Delete on the one bucket | Spaces has no write-only level; it cannot set CORS |
 
@@ -369,7 +369,7 @@ Where MSP must not fall behind: the folder layout, the fingerprint check, media-
 
 **Stage 2**
 
-- Unit: the signer against AWS's published SigV4 test vectors and the S3 examples in AWS's docs (fixed example keys, no secrets).
+- Unit: the request building (headers, `Cache-Control`, `x-amz-acl` only for Spaces, the conditional headers per provider) with a mocked `fetch`; one `aws4fetch` signature checked against an S3 example in AWS's docs (fixed example keys, no secrets); the "Announce the update" trigger passes the feed's `medium` and `guid` to `/api/pubnotify` (the podping hot spot).
 - Sandbox, no real provider and no secret: a local S3 server in Docker with `--memory 1g --cpus 1` on a port in 4000–4099. `minio/minio` answered "object not found" on Docker Hub on 2026-12-07; `chrislusf/seaweedfs` and `dxflrs/garage` both had tags pushed that day. The builder picks the one that supports `PutBucketCors` and `If-None-Match`, and records it. Throwaway keys are made inside the container. Checks: the CORS preflight passes with the sample rule and fails without it; uploads land with the right names, `Content-Type` and `Cache-Control`; media skip; the feed conditional write and the `HEAD` compare; the connection test; the key never appears in a request to MSP's origin; the passphrase lock, unlock and forget.
 - A real R2 bucket test needs Chad's Cloudflare account and a scoped token. It runs on the Mac mini only (the sandbox holds no secrets), and only with Chad's yes when stage 2 starts. B2, Spaces and AWS ship marked "not tested on the real provider" unless Chad has accounts for a test.
 
@@ -395,6 +395,7 @@ Webhooks; Git-host OAuth; a web relay that holds passwords; plain FTP and implic
 - **Every CORS step is from docs, not tested.** In particular: B2's `s3_head` name, Spaces' signing region, and whether R2 accepts `*` in AllowedHeaders (the samples avoid it).
 - **Browser limits:** the size of a `Blob` zip in Safari and Firefox; the speed of streamed SHA-256 on a large WAV album. The builder measures both and adjusts the 2 GiB line.
 - **The artist uploads the `.zip` itself** instead of its contents, or into the wrong folder. The check step's 404 text names the folder; the export dialog says it in one sentence.
+- **Bucket errors with no CORS headers:** R2 documents an expired presigned URL's 403 without CORS headers; a 412 or a 403 may come back the same way, and the browser then sees only a network error. After a failed write that passed its preflight, MSP takes a `HEAD` to learn what happened before it tells the artist anything.
 - **A host that refuses the check's query string** or blocks MSP's User-Agent: the check falls back to the plain URL and says the result may be cached.
 - **NIP-44 to one's own key** is not a documented pattern, and NIP-07 `nip44` is optional. The passphrase stays the baseline.
 - **The Desktop fork:** every stage needs named hand edits in diverged files, and a new npm dependency lands in the fork first.
@@ -404,7 +405,6 @@ Webhooks; Git-host OAuth; a web relay that holds passwords; plain FTP and implic
 
 - The module and component names, the zip writer, the exact copy of every message.
 - Whether the match table also offers extra images and alternate versions (FLAC beside MP3) in stage 1, or later.
-- The own SigV4 signer or `aws4fetch` (the threat-model text follows the choice).
 - The Argon2id settings or PBKDF2, from measurement.
 - The local S3 server image and the SFTP server image for the sandbox.
 - Where cPanel and DreamHost show an SSH host key fingerprint, for the help text.

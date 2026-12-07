@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Album } from '../types/feed';
 import { generateRssFeed, downloadXml, copyToClipboard } from '../utils/xmlGenerator';
 import { fetchFeedFromUrl } from '../utils/xmlParser';
 import { getFeedUrlError, normalizeFeedUrl } from '../utils/urlValidation';
-import { checkNewFeedXml, moveOldHostMessage, type NewFeedCheck } from '../utils/moveFinish';
+import { checkNewFeedXml, moveOldHostMessage, mediaTargets, summarizeMedia, mediaLines, type NewFeedCheck } from '../utils/moveFinish';
+import { runLinkCheck, type LinkResult, type LinkTarget } from '../utils/linkCheck';
+import { probeLink } from '../utils/mediaProbe';
 import { isHostAddress, type MoveHost } from '../utils/moveTour';
 import './move.css';
 
@@ -25,6 +27,22 @@ export function MoveFinishPage({ album, oldUrl, host, onBack }: { album: Album; 
   const [url, setUrl] = useState('');
   const [result, setResult] = useState<Result>({ kind: 'idle' });
   const [copied, setCopied] = useState(false);
+  // The audio and art of the feed found at the new address, loaded the way the editor's previews load them.
+  const [media, setMedia] = useState<{ targets: LinkTarget[]; links: Record<string, LinkResult> } | null>(null);
+  const mediaRun = useRef<AbortController | null>(null);
+  useEffect(() => () => mediaRun.current?.abort(), []);
+
+  const startMedia = (targets: LinkTarget[]) => {
+    mediaRun.current?.abort();
+    const run = new AbortController();
+    mediaRun.current = run;
+    setMedia({ targets, links: {} });
+    void runLinkCheck(targets, {
+      probe: probeLink,
+      signal: run.signal,
+      onResult: (url, result) => setMedia(m => (m && mediaRun.current === run ? { ...m, links: { ...m.links, [url]: result } } : m))
+    });
+  };
 
   const download = () => {
     const xml = generateRssFeed({ ...album, lastBuildDate: new Date().toUTCString() });
@@ -40,18 +58,23 @@ export function MoveFinishPage({ album, oldUrl, host, onBack }: { album: Album; 
       setResult({ kind: 'error', message: 'This is your old address. Enter the address where you put the new feed.' });
       return;
     }
+    mediaRun.current?.abort();
+    setMedia(null);
     setResult({ kind: 'checking' });
     try {
       // A read-only GET of the address that the artist typed. Nothing is sent to MSP, Podcast Index or the host.
       const xml = await fetchFeedFromUrl(address);
-      setResult({ kind: 'done', url: address, check: checkNewFeedXml(xml, album.podcastGuid), onOldHost: !!host && isHostAddress(address, host) });
+      const found = checkNewFeedXml(xml, album.podcastGuid);
+      setResult({ kind: 'done', url: address, check: found, onOldHost: !!host && isHostAddress(address, host) });
+      if (found.album) startMedia(mediaTargets(found.album));
     } catch (err) {
       setResult({ kind: 'error', message: err instanceof Error ? err.message : 'The address could not be loaded.' });
     }
   };
 
   const done = result.kind === 'done' ? result : null;
-  const allGreen = !!done && done.check.isFeed && done.check.guidMatches && !done.onOldHost;
+  const mediaSummary = media ? summarizeMedia(media.targets, media.links) : null;
+  const allGreen = !!done && done.check.isFeed && done.check.guidMatches && !done.onOldHost && !!mediaSummary?.allOk;
   const newUrl = done ? done.url : '';
   const copyMessage = async () => {
     await copyToClipboard(moveOldHostMessage({ title: album.title, guid: album.podcastGuid, oldUrl, newUrl, hostLabel: host?.label ?? null }));
@@ -89,7 +112,7 @@ export function MoveFinishPage({ album, oldUrl, host, onBack }: { album: Album; 
               spellCheck={false}
               placeholder="https://example.com/feed.xml"
               value={url}
-              onChange={e => { setUrl(normalizeFeedUrl(e.target.value)); setResult({ kind: 'idle' }); setCopied(false); }}
+              onChange={e => { setUrl(normalizeFeedUrl(e.target.value)); mediaRun.current?.abort(); setMedia(null); setResult({ kind: 'idle' }); setCopied(false); }}
             />
             <button type="button" className="btn btn-secondary" disabled={!url.trim() || !!urlError || result.kind === 'checking'} onClick={check}>
               {result.kind === 'checking' ? 'Checking…' : 'Check'}
@@ -112,6 +135,9 @@ export function MoveFinishPage({ album, oldUrl, host, onBack }: { album: Album; 
                         : `✗ It has no feed GUID. It must be ${album.podcastGuid}.`}
                   </li>
                 )}
+                {mediaSummary && mediaLines(mediaSummary).map(line => (
+                  <li key={line.key} className={line.className}>{line.text}</li>
+                ))}
                 {host && (
                   <li className={done.onOldHost ? 'move-bad' : 'move-ok'}>
                     {done.onOldHost ? `✗ This address is still on ${host.label}` : `✓ This address is not on ${host.label}`}

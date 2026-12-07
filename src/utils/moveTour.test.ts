@@ -350,8 +350,8 @@ describe('the host a feed is moving from (Chad, 2026-12-06: scrub whatever host 
     expect(findMoveHost('not an address')).toBeNull();
     expect(getMoveHost(null)).toBeNull();
   });
-  it('lists the four hosts the search already names, each with a label and a domain', () => {
-    expect(MOVE_HOSTS.map(h => h.label)).toEqual(['Wavlake', 'Fountain', 'RSS Blue', 'Podhome']);
+  it('lists the hosts the search names, each with a label and a domain', () => {
+    expect(MOVE_HOSTS.map(h => h.label)).toEqual(['Wavlake', 'Fountain', 'RSS Blue', 'Podhome', 'Epoch Radio']);
     expect(MOVE_HOSTS.every(h => h.domains.length > 0)).toBe(true);
   });
   it('checks an address against the chosen host only', () => {
@@ -450,5 +450,37 @@ describe('moveValueBlocks: the track-level value blocks of a Wavlake feed (96% o
   it('asks for an address while a track block has a wallet row with none', () => {
     const a = { ...createEmptyAlbum(), tracks: [{ ...createEmptyTrack(1), overrideValue: true, value: { type: 'lightning', method: 'keysend', recipients: [ln('Artist', '', 98)] } }] };
     expect(moveChecks(a as never, WAVLAKE_HOST).find(c => c.id === 'payment')?.done).toBe(false);
+  });
+});
+
+describe('Epoch Radio (real feeds "Terrible Fight" and a Sara Jade one, 2026-12-06)', () => {
+  const epoch = getMoveHost('epoch')!;
+  const ln = (name: string, address: string, split: number) => ({ name, address, split, type: 'lnaddress' as const });
+  const rows = () => [
+    ln('Epoch Radio Hosting', 'epochhosting@epochwallet.xyz', 8),
+    ln('Epoch Radio Services', 'epoch-radio-features@epochwallet.xyz', 1),
+    ln('Phantom Power Music', 'radio@epochwallet.xyz', 1),
+    ln('The Trusted', 'thetrustedband@fountain.fm', 90)
+  ];
+
+  it('finds the host from the feed address and labels it in the search', () => {
+    expect(findMoveHost('https://epochradio.com/feed/the-trusted-terrible-fight')?.id).toBe('epoch');
+    expect(hostLabel('https://epochradio.com/feed/x')).toBe('Epoch Radio');
+  });
+  it('marks audio and art on Epoch\'s own storage project, and no other Supabase project', () => {
+    expect(isHostAddress('https://ytrdgmoucoypnximyqhi.supabase.co/storage/v1/object/public/artwork/a/cover.jpg', epoch)).toBe(true);
+    expect(isHostAddress('https://someoneelse.supabase.co/storage/v1/object/public/a.jpg', epoch)).toBe(false);
+  });
+  it('removes the two Epoch fee rows only; the label and the artist keep their splits', () => {
+    const r = moveValueRecipients(rows(), epoch);
+    expect(r.outcome).toBe('multi');
+    expect([r.removed, r.cleared]).toEqual([2, 0]);
+    expect(r.recipients.map(x => [x.address, x.split])).toEqual([
+      ['radio@epochwallet.xyz', 1], ['thetrustedband@fountain.fm', 90], [createSupportRecipients()[0].address, 1], ['podcastindex@getalby.com', 1]
+    ]);
+  });
+  it('does not flag the band\'s own website', () => {
+    const a = { ...createEmptyAlbum(), link: 'https://www.thetrusted.co.uk/' };
+    expect(moveChecks(a, epoch).find(c => c.id === 'website')?.done).toBe(true);
   });
 });

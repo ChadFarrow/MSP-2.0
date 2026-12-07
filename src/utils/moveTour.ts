@@ -92,7 +92,17 @@ export const MOVE_HOSTS: MoveHost[] = [
     value: { feeAddresses: ['boostbot@fountain.fm'], names: ['fountain'], walletDomains: [] }
   },
   { id: 'rssblue', label: 'RSS Blue', domains: ['rssblue.com'], namePattern: /rss ?blue/i },
-  { id: 'podhome', label: 'Podhome', domains: ['podhome.fm'], namePattern: /pod ?home/i }
+  { id: 'podhome', label: 'Podhome', domains: ['podhome.fm'], namePattern: /pod ?home/i },
+  // Two real Epoch feeds (2026-12-06): audio and art sit on Epoch's own Supabase storage project, and the feed
+  // pays two Epoch fee rows (8% + 1%). The "Phantom Power Music" row (radio@epochwallet.xyz) is a label, not
+  // Epoch, so it stays. An artist's own wallet (a Fountain address) stays too.
+  {
+    id: 'epoch', label: 'Epoch Radio', domains: ['epochradio.com', 'ytrdgmoucoypnximyqhi.supabase.co'], namePattern: /epoch/i,
+    value: {
+      feeAddresses: ['epochhosting@epochwallet.xyz', 'epoch-radio-features@epochwallet.xyz'],
+      names: ['epoch radio hosting', 'epoch radio services'], walletDomains: []
+    }
+  }
 ];
 
 const onHost = (host: string, moveHost: MoveHost): boolean => moveHost.domains.some(d => isHostOrSubdomain(host, d));

@@ -85,10 +85,11 @@ export const WAVLAKE_HOST: MoveHost = {
  */
 export const MOVE_HOSTS: MoveHost[] = [
   WAVLAKE_HOST,
-  // Value rules from one real Fountain feed (2026-12-06): the artist wallet and the fee row are both @fountain.fm.
+  // Value rules from one real Fountain feed (2026-12-06): the fee row is boostbot@fountain.fm. An artist's
+  // @fountain.fm address stays: Fountain is a podcast app, and its wallet works without its hosting (Chad).
   {
     id: 'fountain', label: 'Fountain', domains: ['fountain.fm'], namePattern: /fountain/i,
-    value: { feeAddresses: ['boostbot@fountain.fm'], names: ['fountain'], walletDomains: ['fountain.fm'] }
+    value: { feeAddresses: ['boostbot@fountain.fm'], names: ['fountain'], walletDomains: [] }
   },
   { id: 'rssblue', label: 'RSS Blue', domains: ['rssblue.com'], namePattern: /rss ?blue/i },
   { id: 'podhome', label: 'Podhome', domains: ['podhome.fm'], namePattern: /pod ?home/i }

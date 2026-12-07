@@ -388,13 +388,14 @@ describe('the host a feed is moving from (Chad, 2026-12-06: scrub whatever host 
     const rows = [ln('Artist', 'a@strike.me', 90), ln('RSS Blue', 'fee@rssblue.com', 10, { fee: true })];
     expect(moveValueRecipients(rows, rssblue).outcome).toBe('unchanged');
   });
-  it('cleans a Fountain value block like a Wavlake one (a real Fountain feed, 2026-12-06)', () => {
+  it('removes only Fountain\'s own fee row and keeps the artist\'s Fountain wallet, which works without Fountain hosting (Chad, 2026-12-06)', () => {
     const rows = [ln('vinterkarusell@fountain.fm', 'vinterkarusell@fountain.fm', 90), ln('Fountain', 'boostbot@fountain.fm', 10)];
     const r = moveValueRecipients(rows, fountain);
     expect(r.outcome).toBe('single');
-    expect([r.removed, r.cleared]).toEqual([1, 1]);
-    expect(r.recipients.map(x => [x.address, x.split])).toEqual([['', 98], [createSupportRecipients()[0].address, 1], ['podcastindex@getalby.com', 1]]);
-    expect(moveChecks({ ...createEmptyAlbum(), value: { type: 'lightning', method: 'keysend', recipients: rows } }, fountain).find(x => x.id === 'payment')?.label).toBe('Fountain payment split');
+    expect([r.removed, r.cleared]).toEqual([1, 0]);
+    expect(r.recipients.map(x => [x.address, x.split])).toEqual([['vinterkarusell@fountain.fm', 98], [createSupportRecipients()[0].address, 1], ['podcastindex@getalby.com', 1]]);
+    expect(moveChecks({ ...createEmptyAlbum(), value: { type: 'lightning', method: 'keysend', recipients: r.recipients } }, fountain).find(x => x.id === 'payment')?.done).toBe(true);
+    expect(moveRecipientFlag(rows[0], fountain)).toBeNull();
   });
   it('removes only that host\'s publisher link', () => {
     const wl = { feedGuid: 'a', feedUrl: 'https://feeds.wavlake.com/v1/channel/a' };

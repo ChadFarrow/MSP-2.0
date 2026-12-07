@@ -33,8 +33,9 @@ import { RolePicker } from '../RolePicker';
 import { showsAlternateVersions } from '../../utils/alternateEnclosure';
 import { FeedCheckPanel } from '../FeedCheckPanel';
 import '../../pages/move.css';
-import { isHostAddress, moveRecipientFlag, type MoveHost, type MoveValueOutcome } from '../../utils/moveTour';
+import { findKeysendWallets, isHostAddress, moveKeysendToLightningAddress, moveRecipientFlag, type MoveHost, type MoveValueOutcome } from '../../utils/moveTour';
 import { MoveValueExplainer } from '../MoveValueExplainer';
+import { MoveKeysendNote } from '../MoveKeysendNote';
 import { PubDateInput } from '../PubDateInput';
 import { ConfirmModal } from '../modals/ConfirmModal';
 import { NewFeedGuidModal } from '../modals/NewFeedGuidModal';
@@ -709,6 +710,12 @@ export function Editor({ hideFeedCheck = false, moveHost = null, moveFlags, move
           {/* Value Block Section */}
           <Section title="Value Block (Lightning)" icon="&#9889;">
             {moveValueOutcome && <MoveValueExplainer outcome={moveValueOutcome} cleared={moveValueCleared} hostLabel={moveHost?.label ?? ''} />}
+            {moveFlags && (
+              <MoveKeysendNote
+                wallets={findKeysendWallets(album)}
+                onApply={(nodeKey, address) => dispatch({ type: 'UPDATE_ALBUM', payload: moveKeysendToLightningAddress(album, nodeKey, address) })}
+              />
+            )}
             {moveValueNotes?.map(note => <p key={note} className="move-note" role="status">{note}</p>)}
             <RecipientsList
               recipients={album.value.recipients}

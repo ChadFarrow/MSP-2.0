@@ -57,3 +57,11 @@
 .move-explainer p { margin: 0 0 .4rem; }
 .move-explainer p:last-child { margin-bottom: 0; }
 .move-explainer-title { color: var(--text-primary); font-weight: 700; }
+
+/* The keysend suggestion sits in the Value Block section, under the explainer. */
+.move-keysend { margin-top: 0.75rem; }
+.move-keysend-row { margin-top: 0.75rem; }
+.move-keysend-key { font-weight: 400; opacity: 0.75; overflow-wrap: anywhere; }
+.move-keysend-inputs { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.move-keysend-inputs .form-input { flex: 1 1 15rem; min-width: 0; }
+.move-keysend-inputs .btn { min-height: 44px; }

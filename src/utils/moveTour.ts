@@ -368,3 +368,79 @@ export function moveChecks(album: Album, host: MoveHost = WAVLAKE_HOST): MoveChe
     { id: 'art', label: 'Cover art', done: art === 0, count: art }
   ];
 }
+
+// ---- Keysend wallets: suggest a Lightning address (Chad, 2026-12-06) ----
+
+/** A node public key: 66 hex characters (compressed). A node-typed row that holds an address is not one. */
+const NODE_KEY_RE = /^[0-9a-f]{66}$/i;
+
+/** True for `name@domain.tld`. Spaces around it are ignored. */
+export function isLightningAddress(value: string): boolean {
+  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value.trim());
+}
+
+export interface MoveKeysendWallet {
+  /** The node public key. */
+  address: string;
+  name: string;
+  /** How many rows in the channel block and the tracks' own blocks use it. */
+  rows: number;
+}
+
+const isKeysendRow = (r: ValueRecipient): boolean => r.type === 'node' && NODE_KEY_RE.test(r.address ?? '');
+
+/**
+ * The artist's own keysend wallets: each distinct node key in the channel block and in every track block
+ * that carries its own. A Lightning address is easier for apps and keeps working when the node moves, so the
+ * tour suggests one. It never changes a keysend wallet by itself.
+ */
+export function findKeysendWallets(album: Album): MoveKeysendWallet[] {
+  const found = new Map<string, MoveKeysendWallet>();
+  const blocks = [album.value?.recipients ?? [], ...album.tracks.filter(t => t.overrideValue).map(t => t.value?.recipients ?? [])];
+  for (const rows of blocks) {
+    for (const r of rows) {
+      if (!isKeysendRow(r)) continue;
+      const key = r.address.toLowerCase();
+      const seen = found.get(key);
+      if (seen) seen.rows += 1;
+      else found.set(key, { address: r.address, name: r.name, rows: 1 });
+    }
+  }
+  return [...found.values()];
+}
+
+const withLightningAddress = (rows: ValueRecipient[], nodeKey: string, address: string): ValueRecipient[] =>
+  rows.map(r => {
+    if (!isKeysendRow(r) || r.address.toLowerCase() !== nodeKey.toLowerCase()) return r;
+    const { customKey: _key, customValue: _value, ...rest } = r;
+    void _key; void _value;
+    return { ...rest, address, type: 'lnaddress' as const };
+  });
+
+/**
+ * Swaps one node key for a Lightning address in the channel block and in every track block that has it.
+ * The row keeps its name and its split. A track block that then equals the channel block inherits it, so a
+ * later change at the album level reaches that track. A key that is not there changes nothing.
+ */
+export function moveKeysendToLightningAddress(
+  album: Album,
+  nodeKey: string,
+  lightningAddress: string
+): { value?: ValueBlock; tracks?: Album['tracks'] } {
+  const address = lightningAddress.trim();
+  const channelRows = album.value?.recipients ?? [];
+  const newChannel = withLightningAddress(channelRows, nodeKey, address);
+  const channelChanged = newChannel.some((r, i) => r !== channelRows[i]);
+  let anyTrack = false;
+  const tracks = album.tracks.map(track => {
+    if (!track.overrideValue || !track.value) return track;
+    const rows = withLightningAddress(track.value.recipients, nodeKey, address);
+    if (!rows.some((r, i) => r !== track.value?.recipients[i])) return track;
+    anyTrack = true;
+    return { ...track, overrideValue: !sameSplits(rows, newChannel), value: { ...track.value, recipients: rows } };
+  });
+  const result: { value?: ValueBlock; tracks?: Album['tracks'] } = {};
+  if (channelChanged) result.value = { ...album.value, recipients: newChannel };
+  if (anyTrack) result.tracks = tracks;
+  return result;
+}

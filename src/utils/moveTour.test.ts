@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createEmptyAlbum, createEmptyTrack, createSupportRecipients, isCommunitySupport } from '../types/feed';
-import { draftHasContent, hostLabel, isWavlakeFeedUrl, isWavlakeRecipient, moveChecks, moveSearchRows, moveValueRecipients, moveWithoutHostPublishers, moveRecipientFlag, findMoveHost, getMoveHost, isHostAddress, moveValueBlocks, MOVE_HOSTS, WAVLAKE_HOST, type MoveCheck } from './moveTour';
+import { draftHasContent, hostLabel, isWavlakeFeedUrl, isWavlakeRecipient, moveChecks, moveSearchRows, moveValueRecipients, moveWithoutHostPublishers, moveRecipientFlag, findKeysendWallets, findMoveHost, getMoveHost, isHostAddress, isLightningAddress, moveKeysendToLightningAddress, moveValueBlocks, MOVE_HOSTS, WAVLAKE_HOST, type MoveCheck } from './moveTour';
 
 const FEED_GUID = '7192ec54-3aa2-5c61-987b-51bf75f68568';
 
@@ -482,5 +482,52 @@ describe('Epoch Radio (real feeds "Terrible Fight" and a Sara Jade one, 2026-12-
   it('does not flag the band\'s own website', () => {
     const a = { ...createEmptyAlbum(), link: 'https://www.thetrusted.co.uk/' };
     expect(moveChecks(a, epoch).find(c => c.id === 'website')?.done).toBe(true);
+  });
+});
+
+describe('keysend wallets: suggest a Lightning address, never force it (Chad, 2026-12-06)', () => {
+  const KEY = '0318cd91fe43b9f015707e3f5575154664a6aab931b102a910e7b6212a8e9a6dc3';
+  const node = (address = KEY, split = 98) => ({ name: 'Insomniak', address, split, type: 'node' as const, customKey: '696969', customValue: '11' });
+  const album = () => ({
+    ...createEmptyAlbum(),
+    value: { type: 'lightning' as const, method: 'keysend', recipients: [node(), ...createSupportRecipients()] },
+    tracks: [{ ...createEmptyTrack(1), overrideValue: true, value: { type: 'lightning' as const, method: 'keysend', recipients: [node(), ...createSupportRecipients()] } }]
+  });
+
+  it('finds each distinct node public key once, with how many rows use it', () => {
+    expect(findKeysendWallets(album() as never)).toEqual([{ address: KEY, name: 'Insomniak', rows: 2 }]);
+  });
+  it('ignores Lightning addresses, support rows, blank rows and a node-typed row that holds an address', () => {
+    const a = {
+      ...createEmptyAlbum(),
+      value: { type: 'lightning' as const, method: 'keysend', recipients: [
+        { name: 'A', address: 'a@getalby.com', split: 90, type: 'lnaddress' as const },
+        { name: 'B', address: 'iamwiirdo@getalby.com', split: 5, type: 'node' as const },
+        { name: 'C', address: '', split: 3, type: 'node' as const }, ...createSupportRecipients()
+      ] }
+    };
+    expect(findKeysendWallets(a as never)).toEqual([]);
+  });
+  it('checks a Lightning address by its shape', () => {
+    expect(isLightningAddress('me@getalby.com')).toBe(true);
+    expect(isLightningAddress(' me@getalby.com ')).toBe(true);
+    expect(['me@', '@getalby.com', 'me getalby.com', KEY, ''].some(isLightningAddress)).toBe(false);
+  });
+  it('swaps the key and its custom record for the address in the channel and in every track block, and keeps name and split', () => {
+    const r = moveKeysendToLightningAddress(album() as never, KEY, 'me@getalby.com');
+    const row = r.value?.recipients[0];
+    expect(row).toMatchObject({ name: 'Insomniak', address: 'me@getalby.com', split: 98, type: 'lnaddress' });
+    expect(row?.customKey).toBeUndefined();
+    expect(row?.customValue).toBeUndefined();
+    expect(r.value?.recipients.length).toBe(3);
+  });
+  it('sends a track back to inheriting when its block then equals the album block', () => {
+    const r = moveKeysendToLightningAddress(album() as never, KEY, 'me@getalby.com');
+    expect(r.tracks?.[0].overrideValue).toBe(false);
+  });
+  it('changes nothing for a key that is not there', () => {
+    const r = moveKeysendToLightningAddress(album() as never, '02'.padEnd(66, 'a'), 'me@getalby.com');
+    expect(r.value).toBeUndefined();
+    expect(r.tracks).toBeUndefined();
   });
 });

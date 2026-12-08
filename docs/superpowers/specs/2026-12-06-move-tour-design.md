@@ -134,3 +134,27 @@ Names, exact copy, the anchors that "Show me" scrolls to, the snapshot's exact s
 ## Decisions by Chad, continued (2026-12-06)
 
 - Phase 1 is one example: leaving Wavlake. It lives at `/move`, behind the Nostr admin gate, until it is done. The Wavlake name may be used.
+
+## Status: parked (Chad, 2026-12-08)
+
+Chad: "we got a good bit of work done with this new MSP guide, and I'm not sure where I want to go with it next". The branch `feat/move-tour` is pushed (40 commits on `master`, head 3705459). No PR is open for it; draft #206 (the static page) stays on hold, and Chad closes it.
+
+What is built, all behind `import.meta.env.DEV` (local dev server only, no `/move` rewrite in `vercel.json`, web only, no Desktop port):
+
+- `/move` search page and host detection (Wavlake, Fountain, Epoch Radio, Podhome, RSS Blue, self-hosted; `?host=` forces one for demos).
+- The checklist chips and guide panel over the real editor: GUIDs, old-host value rows and publisher links, keysend wallets with a Lightning-address suggestion, audio and cover addresses, a Save window that offers only what a move needs. No Host on MSP, Podping or Podcast Index submit from the tour.
+- The "N to change" count with the Details button (28 px, like the chips) and Finished at the right end of the chip row (32 px).
+- The Finished page, "Publish your feed" (`src/pages/MoveFinishPage.tsx`, `src/utils/moveFinish.ts`, 22 tests): 1 download the XML; 2 paste the new address and Check it (read-only fetch, same GUID, not on the old host, then every audio file and image loads, through the editor's preview probes); 3 Podcast Index and podping, shown but switched off; 4 the old and new addresses and "Copy a message for them" for the old host (301, `<itunes:new-feed-url>`, keep the old feed at least four weeks).
+
+The tour only makes the new feed. Saving the file, uploading it and telling Podcast Index is the next phase (Chad, 2026-12-07).
+
+Open when work resumes:
+
+- How to run step 3: when Podcast Index and podping turn on, and how Podcast Index treats the same GUID at a new address (not verified).
+- The finish page does not check image size or squareness.
+- The progress and "could not be confirmed" lines are unit-tested only, not seen in a browser.
+- The other first-page paths (mirroring a release that stays elsewhere, a fresh single).
+- Public launch: the `/move` rewrites and the Nostr admin gate first.
+- Mobile: MSP is not built for phones; a read-only mode on a phone is an idea only (Chad, 2026-12-06).
+- A track-only value block: hoist it to the album or not (asked, no answer).
+- The feed updater (`/update`) on the roadmap under To plan.

@@ -2,6 +2,15 @@
 
 Date: 2026-12-07. Status: plan only. No feature code is written, nothing is bought, and no provider account is used. The PR that holds this file is a draft with the label `hold`; building starts only after Chad approves this design (then `superpowers:writing-plans`, run inline with `superpowers:executing-plans`).
 
+**Parked by Chad on 2026-12-08** ("save this MSP hosting plan for a later date so I can come back to it"). Nothing in it is approved yet.
+
+## Where this stopped (2026-12-08)
+
+- **Decided by Chad:** stage 1 is the base URL and the zip; MSP-hosted feeds stay out of stage 1; when the songs and art are on nostr.build, the feed lives on MSP hosting (see "Decisions Chad made").
+- **Open for Chad:** approve or correct this design; the MSP hosting questions in "MSP hosting beside user hosts" (items 1 to 5); where a nostr.build stage goes in the order (item 6 there).
+- **My calls to check while reading:** the "My website" panel shape; the hash in each media file name; the feed URL freezing when MSP first sees it live; bucket before SFTP, R2 first, no Wasabi; bucket keys in the browser behind a passphrase; Desktop passwords in the OS key store.
+- **Next step after a yes:** `superpowers:writing-plans` for stage 1 only, run inline.
+
 ## Intent
 
 Today an artist who wants their feed on their own site downloads the XML from MSP, uploads it by hand, and types every media URL into MSP by hand before that. MSP's own hosting (`/api/hosted/{id}.xml`) is the only place MSP can put a feed for them, and it holds only the XML, never the audio or the art.
@@ -16,10 +25,11 @@ Webhooks and Git-host OAuth were looked at and rejected for now.
 
 Why: the artist owns the address that Podcast Index and listeners' apps keep, and MSP stops being a place the feed must live. This also serves the rule that Nostr and Bitcoin stay optional: the whole path (make → zip → upload → Podcast Index and podping) needs no account of any kind.
 
-## Decisions Chad made (2026-12-07)
+## Decisions Chad made (2026-12-07 and 2026-12-08)
 
 1. **Stage 1 is the base URL and the zip.** The bucket upload and the Desktop SFTP upload are later stages; putting the bucket (stage 2) before SFTP (stage 3) is my call.
 2. **Feeds that MSP already hosts are left out** of stage 1 and of the move design. How MSP hosting sits beside a user host is an open question for Chad (see "MSP hosting beside user hosts").
+3. **Songs and art on nostr.build means the feed is on MSP** (2026-12-08): "For items that are hosted on Nostr.build, the feed has to be on MSP because the feed can't be hosted on Nostr.build." So a nostr.build path pairs a Blossom upload of the media with MSP's existing hosting (`api/hosted/`) for the XML, not with the Blossom feed pointer. When this path is built, and in which stage, is not decided.
 
 Everything else below is a call made in this design, marked "my call" where it is not obvious from the brief. Chad can overrule any of them in review.
 
@@ -336,11 +346,13 @@ Chad has not decided how MSP hosting should work next (2026-12-07), so this desi
 3. **Podcast Index and podping after an upload to a user host** are covered above; for an MSP-hosted feed nothing changes.
 4. Whether MSP hosting stays open to new feeds at all (MSP already avoids free anonymous hosting).
 5. **Publisher feeds for self-hosted music** (Chad's goal, 2026-12-07: a reason he values a host MSP can write to). A publisher feed lists album feeds by `remoteItem`, and each album feed links back with `podcast:publisher`. On a user host MSP must write both: the publisher feed, and the link-back in every album feed it names. The zip of stage 1 cannot keep them in step (the artist uploads each change by hand); stage 2 and stage 3 can. How MSP-hosted and self-hosted albums mix in one publisher feed is part of this question.
-6. **nostr.build, or another Blossom server, as a media host** (raised 2026-12-07; no decision). Facts checked that day:
+6. **nostr.build, or another Blossom server, as a media host** (raised 2026-12-07). Decided 2026-12-08: the feed for such media lives on MSP hosting (decision 3). Still open: which stage builds it, and whether servers other than nostr.build are offered. Facts checked on 2026-12-07:
    - `blossom.nostr.build` answers a CORS preflight for `PUT /upload` from any origin with `Authorization` allowed, so the browser can upload songs and art signed by the artist's Nostr key (kind 24242), with no MSP proxy and no stored password. No real upload was made.
    - Its published NIP-96 info lists `image/*`, `video/*` and `audio/*`, with 20 MiB per file on the free plan. A typical MP3 fits; a WAV usually does not. Whether it accepts feed XML, chapters JSON or transcripts is not known (the upload-requirements check needs a signed request).
    - A Blossom URL is the file's SHA-256, so each feed edit gets a new URL. The only fixed feed address today is MSP's `/api/feed/<npub>/<guid>.xml`, which redirects to the newest kind 1063 event. That keeps MSP in the path (its domain, and the npub in the URL), and a lost key freezes that feed for good: no new copy, no `itunes:new-feed-url`. With only the media on nostr.build and the feed on the artist's site, a lost key stops new uploads and nothing else.
    - So it would be a media-only host kind whose file URLs come back from the upload; the base URL does not drive them. Nostr stays optional: it is one host choice beside the others, never the only path.
+   - With the feed on MSP hosting, a lost Nostr key stops new uploads and deletes on nostr.build, and nothing else: the hosted feed keeps its own edit credential, so MSP can still change it (for example, to point at songs on another host).
+   - Notes for the builder of that stage, not checked: Blossom auth is one signed event per upload, so an album of 12 songs and its art means about 13 signer prompts (check whether one kind 24242 event may carry several `x` tags); a file over the plan's size limit is refused before the upload starts; the URL MSP writes is the one in the server's blob descriptor, never one MSP composes; tests use a local Blossom server in the sandbox, never nostr.build.
    - MSP's Blossom save today (`uploadFeedToBlossom`, save mode `blossom`) is behind `showExperimental`, uploads the feed XML only, and defaults to `blossom.primal.net`.
 
 ### What MSI does the same way, and where MSP differs
@@ -391,7 +403,7 @@ Where MSP must not fall behind: the folder layout, the fingerprint check, media-
 2. **Stage 1, web:** the panel, the zip, "Check my website", the PI auto-fill, behind beta. One PR through the review gate. Then the Desktop port PR with the named hand edits and the zip save.
 3. **Stage 2, web:** bucket hosts, R2 first, then AWS, B2 and Spaces. Gate: Chad's yes for a real R2 test on his account.
 4. **Stage 3, Desktop:** SFTP, then FTPS.
-5. **Later, each a new decision:** MSP-hosted feeds and moves (Chad's open question); publisher catalog feeds in the layout; multipart uploads; bucket uploads in the Desktop App (through Rust, which needs no CORS, or the webview with the Tauri origins); a list of unused files to clean up; a CSP for MSP's pages.
+5. **Later, each a new decision:** MSP-hosted feeds and moves (Chad's open question); songs and art on nostr.build with the feed on MSP hosting (Chad's decision 3; the stage is not chosen); publisher catalog feeds in the layout; multipart uploads; bucket uploads in the Desktop App (through Rust, which needs no CORS, or the webview with the Tauri origins); a list of unused files to clean up; a CSP for MSP's pages.
 
 ## Not in scope
 

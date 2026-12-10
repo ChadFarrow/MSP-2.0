@@ -11,9 +11,32 @@ MSP also asks for a key that reaches **only your music bucket**, so a key that l
 anything else you store there.
 
 Every host below was checked against its own documentation on **2026-12-10**. Prices change: check
-the host's pricing page before you choose. Only Cloudflare R2 has been tested end to end with MSP;
-for the others, MSP's connection test (a small file written with your key and read back from the
-public address) tells you on the spot whether the setup works.
+the host's pricing page before you choose. The upload itself was tested against a local S3 server,
+not yet against any of these hosts; MSP's connection test (a small file written with your key and
+read back from the public address) tells you on the spot whether your setup works.
+
+## Cloudflare R2, step by step (the suggested host)
+
+MSP does steps 5 to 8 of [cloudflare-r2.md](cloudflare-r2.md) for you, from the browser: it uploads
+the songs and the art, fills in every address, size and length, and puts the feed next to them.
+
+1. Do steps 1 to 3 of [cloudflare-r2.md](cloudflare-r2.md) (turn on R2, make a bucket, give it a
+   public address).
+2. In the bucket's **Settings → CORS Policy**, paste the **upload** policy that MSP shows (the read
+   policy of step 4 plus `PUT` and the headers of a signed upload). A write still needs your key:
+   the policy alone lets nobody upload.
+3. Make a key for this bucket only: **R2 → Overview → API Tokens: Manage → Create Account API
+   token**, permission **Object Read & Write**, and under the bucket choice select only this
+   bucket. Copy the **Access Key ID** and the **Secret Access Key** (Cloudflare shows it once).
+4. In MSP, open the hamburger menu and turn on **Beta Features**. In the album editor, open
+   **Upload to my own storage**, pick **Cloudflare R2**, and paste the bucket's **S3 API** address
+   (bucket → Settings), the public address and the key. MSP tests the key by writing a small file
+   and reading it back.
+5. Drop the album folder (or pick single files), check where each file goes, upload, then
+   **Publish the feed**.
+
+The key stays in your browser, locked with a passphrase you choose (or only until you close the
+page); MSP's server never sees it. On another computer you paste the key again.
 
 ## Hosts in MSP's list
 

@@ -28,6 +28,7 @@ import { FundingFields } from '../FundingFields';
 import { ArtworkFields } from '../ArtworkFields';
 import { PodcastImagesList } from '../PodcastImagesList';
 import { AlternateEnclosuresList } from '../AlternateEnclosuresList';
+import { BucketUploadSection } from '../BucketUpload/BucketUploadSection';
 import { AdditionalPublishers } from './AdditionalPublishers';
 import { RolePicker } from '../RolePicker';
 import { showsAlternateVersions } from '../../utils/alternateEnclosure';
@@ -36,7 +37,6 @@ import { PubDateInput } from '../PubDateInput';
 import { ConfirmModal } from '../modals/ConfirmModal';
 import { NewFeedGuidModal } from '../modals/NewFeedGuidModal';
 import { TrackGuidBanner, TrackGuidField } from './TrackGuidField';
-import { BucketUploadSection } from '../BucketUpload/BucketUploadSection';
 
 // Roles Reference Modal
 function RolesModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {

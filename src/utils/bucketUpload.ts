@@ -264,7 +264,7 @@ export async function writeFeed(
   key: string,
   xml: string,
   guid: string,
-  options: { lastEtag: string | null; replaceEtag?: string | null; unconditional?: boolean }
+  options: { lastEtag: string | null; replaceEtag?: string | null; unconditional?: boolean; retried?: boolean }
 ): Promise<FeedWriteResult> {
   const sha256 = await sha256HexOfString(xml);
   const ifMatch = options.replaceEtag ?? options.lastEtag ?? undefined;
@@ -289,7 +289,9 @@ export async function writeFeed(
   const existing = await getObjectText(ctx, key);
   if (!existing) {
     // Deleted between the PUT and the GET: one more conditional write settles it.
-    return writeFeed(ctx, key, xml, guid, { lastEtag: null });
+    // Only one: a host that keeps answering 412 and then 404 would loop on billed requests.
+    if (options.retried) throw new BucketError('server', 'The storage host answered "changed" and then "not found" for the feed. Try again in a minute.');
+    return writeFeed(ctx, key, xml, guid, { lastEtag: null, retried: true });
   }
   const existingGuid = feedGuidOf(existing.text);
   return {

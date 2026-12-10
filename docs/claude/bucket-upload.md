@@ -72,6 +72,14 @@ bucket lacks.
   relays and the artist's own bucket host), so it is not the guard. `contentSecurityPolicy.test.ts`
   pins the strict parts. The build has no inline script and no `eval`; keep it that way, or the page
   goes blank in production. The Vercel preview toolbar is blocked by this policy, on purpose.
+- **CSP on `/api`** (`vercel.json` rule `/api/(.*)`, and set in `api/proxy-feed.ts` and
+  `api/hosted/[feedId].ts` themselves): `default-src 'none'; sandbox` plus `nosniff`. The app
+  page's policy does not cover `/api`, and `/api/proxy-feed` serves any third-party feed's bytes
+  from MSP's origin: opened as a document, an `<?xml-stylesheet?>` or an XHTML script element in it
+  would run beside the app's storage (the sealed key, hosted edit tokens, the email session).
+- **Web only**: the desktop app shows a note instead of the panel (`isDesktopApp()`), its own
+  `Editor.tsx` never mounts it, and `BetaBanner` hides the item there. `BucketPublish.tsx` keeps a
+  plain `fetch('/api/pubnotify…')` for that reason: do not port the panel to the fork as it is.
 - **What it can not stop**: a script that runs in the page while the key is unlocked can use it.
   That is why the panel asks for a key scoped to one bucket, and why the lock is short.
 
@@ -125,6 +133,16 @@ answer never depends on how a host orders rules, and a CDN-cached response alway
   Firefox folder picks, phones.
 
 ## Lessons
+
+- The app page's CSP left out every `/api` path, and one of them (`proxy-feed`) serves foreign
+  bytes from MSP's origin: a key guarded by the page's CSP was reachable from a crafted feed opened
+  through the proxy. Pinned by `contentSecurityPolicy.test.ts` (the `/api` block) and
+  `proxy-feed.test.ts`.
+- The panel stays mounted when the album changes (New, an import, a new GUID): without
+  `key={podcastGuid}` on `ConnectedSteps`, the last album's folder, files and publish state stayed
+  on screen. A bucket placement belongs to one GUID, so the GUID is the right key here.
+- A host that answers a conditional PUT with 412 and the read after it with 404 made `writeFeed`
+  recurse on billed requests: it now tries once more, then stops.
 
 - The app's first mount writes the beta flag back to storage, so a test that sets
   `msp-show-beta` after the page loaded loses it: set it with

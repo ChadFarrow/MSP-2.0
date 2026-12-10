@@ -155,11 +155,13 @@ export function BucketConnect({ newDeviceHint, onConnected }: { newDeviceHint: b
       addressing: provider.addressing,
       publicAcl: provider.id === 'custom' ? customAcl : provider.publicAcl,
     };
+    let step: 'check' | 'save' = 'check';
     try {
       setBusy('Testing the key: MSP writes a small test file to the bucket and reads it back…');
       const check = await checkConnection({ target: base, credentials: { accessKeyId, secretKey: await importS3Secret(secretAccessKey) } });
       if (!check.ok) return setError(check.message);
       const target: BucketTarget = { ...base, conditionalWrites: check.conditionalWrites };
+      step = 'save';
       if (remember) {
         setBusy('Locking the key with your passphrase…');
         const sealed = await sealSecret({ accessKeyId, secretAccessKey }, passphrase, sealContext(target));
@@ -175,7 +177,11 @@ export function BucketConnect({ newDeviceHint, onConnected }: { newDeviceHint: b
       ].filter(Boolean);
       onConnected(notices.length ? notices.join(' ') : null);
     } catch {
-      setError('MSP could not save the key in this browser. Check that the browser allows site storage, or clear "Remember this key".');
+      setError(
+        step === 'save'
+          ? 'MSP could not save the key in this browser. Check that the browser allows site storage, or clear "Remember this key".'
+          : 'MSP could not test the key. Check the Secret Access Key (paste it again), then try once more.'
+      );
     } finally {
       setBusy(null);
     }

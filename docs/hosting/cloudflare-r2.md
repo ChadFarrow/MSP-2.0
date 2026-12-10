@@ -40,30 +40,6 @@ address is rate-limited ("hundreds of requests/second", then `429 Too Many Reque
 bandwidth can be slowed) and has no caching. Cloudflare says it is for development only
 (<https://developers.cloudflare.com/r2/platform/limits/>).
 
-## The short way: upload from MSP (beta)
-
-MSP can do steps 5 to 8 for you, from the browser: it uploads the songs and the art, fills in every
-address, size and length, and puts the feed next to them. R2 is the suggested host; the same
-section also works with other S3-compatible storage
-([s3-compatible-hosts.md](s3-compatible-hosts.md)).
-
-1. Do steps 1 to 3 below (turn on R2, make a bucket, give it a public address).
-2. In the bucket's **Settings → CORS Policy**, paste the **upload** policy that MSP shows (it is the
-   policy of step 4 plus `PUT` and the headers of a signed upload). A write still needs your key:
-   the policy alone lets nobody upload.
-3. Make a key for this bucket only: **R2 → Overview → API Tokens: Manage → Create Account API
-   token**, permission **Object Read & Write**, and under the bucket choice select only this
-   bucket. Copy the **Access Key ID** and the **Secret Access Key** (Cloudflare shows it once).
-4. In MSP, open the hamburger menu and turn on **Beta Features**. In the album editor, open
-   **Upload to my own storage**, pick **Cloudflare R2**, and paste the bucket's **S3 API** address
-   (bucket → Settings), the public address and the key. MSP tests the key by writing a small file
-   and reading it back.
-5. Drop the album folder (or pick single files), check where each file goes, upload, then
-   **Publish the feed**.
-
-The key stays in your browser, locked with a passphrase you choose (or only until you close the
-page); MSP's server never sees it. On another computer you paste the key again.
-
 ## Step 1. Turn on R2
 
 R2 is off on a new account. Turning it on is a checkout, and Cloudflare can ask for a card even

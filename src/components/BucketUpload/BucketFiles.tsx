@@ -149,6 +149,8 @@ export function BucketFiles({ session, slug }: { session: BucketSession; slug: s
     return true;
   };
   const used = rows.filter(isUsed);
+  // A song whose length is still being read would go up with no duration.
+  const probing = used.some(r => r.kind === 'audio' && !probes[r.id]);
   const tooLarge = used.filter(r => r.file.size > MAX_SINGLE_PUT_BYTES);
   const replacing = rows.filter(r => r.target.type === 'track' && album.tracks.find(t => t.id === (r.target as { trackId: string }).trackId)?.enclosureUrl);
 
@@ -316,8 +318,8 @@ export function BucketFiles({ session, slug }: { session: BucketSession; slug: s
             <p className="bucket-message bucket-error">{tooLarge.map(r => r.path).join(', ')}: over 5 GB, which is too large for one upload.</p>
           )}
           <div className="bucket-actions">
-            <button type="button" className="btn btn-primary" onClick={upload} disabled={!!busy || used.length === 0 || tooLarge.length > 0}>
-              Upload {used.length} {used.length === 1 ? 'file' : 'files'}
+            <button type="button" className="btn btn-primary" onClick={upload} disabled={!!busy || probing || used.length === 0 || tooLarge.length > 0}>
+              {probing ? 'Reading song lengths…' : `Upload ${used.length} ${used.length === 1 ? 'file' : 'files'}`}
             </button>
             <button type="button" className="btn btn-secondary" onClick={() => { setRows([]); setProbes({}); }} disabled={!!busy}>Clear</button>
           </div>

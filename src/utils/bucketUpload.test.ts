@@ -148,6 +148,13 @@ describe('writeFeed', () => {
     expect(result).toEqual({ status: 'conflict', sameFeed: false, existingGuid: 'guid-OTHER', etag: '"x"', lastModified: 'Wed, 09 Dec 2026 10:00:00 GMT' });
   });
 
+  it('tries once more when the feed vanished between the 412 and the read, and stops after that', async () => {
+    const { ctx, calls } = await context(call => (call.method === 'PUT' ? new Response('', { status: 412 }) : new Response('', { status: 404 })));
+    await expect(writeFeed(ctx, 'my-album.xml', xml, 'guid-1', { lastEtag: '"v1"' })).rejects.toThrow(/changed.*not found/);
+    expect(calls.filter(c => c.method === 'PUT')).toHaveLength(2);
+    expect(calls[2].headers['if-none-match']).toBe('*');
+  });
+
   it('replaces after a yes with the ETag from the conflict', async () => {
     const { ctx, calls } = await context(() => new Response('', { status: 200, headers: { etag: '"v3"' } }));
     await writeFeed(ctx, 'my-album.xml', xml, 'guid-1', { lastEtag: '"v1"', replaceEtag: '"x"' });

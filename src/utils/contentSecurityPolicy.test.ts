@@ -36,8 +36,23 @@ describe('app Content-Security-Policy', () => {
     expect(policy().get('connect-src')).toEqual(["'self'", 'https:', 'wss:']);
   });
 
-  it('is not sent on /api, whose feed responses carry their own stricter policy', () => {
+  it('is not sent on /api, which gets the stricter policy below instead', () => {
     expect('/api/hosted/x.xml').not.toMatch(/^\/((?!api\/).*)$/);
     expect('/').toMatch(/^\/((?!api\/).*)$/);
+  });
+});
+
+// Every /api response is served from MSP's own origin, and some carry bytes
+// that MSP did not write (proxy-feed: any third-party feed; hosted feeds). Opened
+// as a document, such bytes would run outside the app page's CSP and reach the
+// same storage (hosted edit tokens, the email session, a sealed bucket key).
+describe('/api Content-Security-Policy', () => {
+  const rule = vercel.headers.find(h => h.source === '/api/(.*)');
+  const header = (key: string) => rule?.headers.find(h => h.key === key)?.value;
+
+  it('runs no script, loads nothing and sandboxes every /api response', () => {
+    expect(header('Content-Security-Policy')).toBe("default-src 'none'; sandbox");
+    expect(header('X-Content-Type-Options')).toBe('nosniff');
+    expect('/api/proxy-feed').toMatch(/^\/api\/(.*)$/);
   });
 });

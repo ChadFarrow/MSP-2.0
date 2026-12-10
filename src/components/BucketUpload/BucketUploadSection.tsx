@@ -79,7 +79,7 @@ function SlugStep({ slug, setSlug, locked, publicBase }: { slug: string; setSlug
             ? 'This feed is published here, so the folder and the feed address stay as they are.'
             : <>Lowercase letters, numbers and hyphens. The feed goes next to the folder: <code className="bucket-code">{publicBase}{valid ? slug : '…'}.xml</code></>}
         </span>
-        {!valid && <span className="bucket-message bucket-error">Use 1 to 60 lowercase letters, numbers and hyphens, with no hyphen at either end.</span>}
+        {!valid && <span className="bucket-message bucket-error" role="alert">Use 1 to 60 lowercase letters, numbers and hyphens, with no hyphen at either end.</span>}
       </div>
     </div>
   );
@@ -136,7 +136,11 @@ export function BucketUploadSection() {
       <>
         <ConnectedBar session={session} onForget={forget} />
         {notice && <p className="bucket-message bucket-warning">{notice}</p>}
-        <ConnectedSteps session={session} />
+        {/* A bucket placement belongs to one podcast:guid, so another album (New, an
+            import, a new GUID) starts the steps again: its own folder, files and feed.
+            Without the key, the folder, the picked files and the publish state of the
+            last album stayed on screen. */}
+        <ConnectedSteps session={session} key={state.album.podcastGuid} />
       </>
     );
   } else if (stored === undefined) {

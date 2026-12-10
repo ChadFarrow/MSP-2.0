@@ -136,7 +136,7 @@
 
 .bucket-success {
   border-color: var(--success);
-  background: rgba(16, 185, 129, 0.1);
+  background: color-mix(in srgb, var(--success) 10%, transparent);
   color: var(--text-primary);
 }
 
@@ -236,6 +236,19 @@
 
 .bucket-row-unused td {
   color: var(--text-muted);
+}
+
+/* index.css makes every link look like plain text; links in this panel lead to setup steps, so they must show. */
+.bucket-upload a {
+  color: var(--accent-secondary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.bucket-upload a:focus-visible {
+  outline: 2px solid var(--accent-secondary);
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 
 /* Phones: each file becomes a small card, so the select keeps a usable width. */

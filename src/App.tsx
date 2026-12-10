@@ -26,6 +26,7 @@ import { NewFeedChoiceModal } from './components/modals/NewFeedChoiceModal';
 import { WelcomeModal } from './components/modals/WelcomeModal';
 import { TUTORIAL_VIDEO_URL } from './data/tutorial';
 import { BetaBanner } from './components/BetaBanner';
+import { FeedUpdatesBanner } from './components/FeedUpdatesBanner';
 import { Editor } from './components/Editor/Editor';
 import { PublisherEditor } from './components/Editor/PublisherEditor';
 import { AdminPage } from './components/admin/AdminPage';
@@ -447,6 +448,7 @@ function AppContent() {
           </div>
         </header>
         <BetaBanner />
+        <FeedUpdatesBanner />
         {state.feedType === 'publisher' ? <PublisherEditor /> : <Editor key={`${state.feedType}-${state.album?.podcastGuid}-${state.videoFeed?.podcastGuid}`} />}
         <div className="bottom-toolbar">
           <button

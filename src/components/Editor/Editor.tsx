@@ -345,7 +345,7 @@ export function Editor() {
         <div className="editor-panel">
           <FeedCheckPanel knownFeeds={state.knownFeeds} onCheckSize={checkSize} />
           {/* Album/Video Info Section */}
-          <Section title={isVideo ? "Video Info" : "Album Info"} icon={isVideo ? "🎬" : "💿"}>
+          <Section id="section-info" title={isVideo ? "Video Info" : "Album Info"} icon={isVideo ? "🎬" : "💿"}>
             <div className="form-grid">
               <div className="form-group">
                 <label className="form-label">Artist/Band <span className="required">*</span><InfoIcon text={FIELD_INFO.author} /></label>
@@ -506,7 +506,7 @@ export function Editor() {
           </Section>
 
           {/* Artwork Section */}
-          <Section title={isVideo ? "Video Artwork" : "Album Artwork"} icon={isVideo ? "🎬" : "🎨"}>
+          <Section id="section-artwork" title={isVideo ? "Video Artwork" : "Album Artwork"} icon={isVideo ? "🎬" : "🎨"}>
             <ArtworkFields
               imageUrl={album.imageUrl}
               imageTitle={album.imageTitle}
@@ -524,7 +524,7 @@ export function Editor() {
           </Section>
 
           {/* Credits Section */}
-          <Section title="Credits / Persons" icon="&#128100;">
+          <Section id="section-credits" title="Credits / Persons" icon="&#128100;">
             <div className="repeatable-list">
               {album.persons.map((person, personIndex) => (
                 <div key={personIndex} className="repeatable-item">
@@ -742,7 +742,7 @@ export function Editor() {
           </Section>
 
           {/* Value Block Section */}
-          <Section title="Value Block (Lightning)" icon="&#9889;">
+          <Section id="section-value" title="Value Block (Lightning)" icon="&#9889;">
             <RecipientsList
               recipients={album.value.recipients}
               onUpdate={(index, recipient) => dispatch({
@@ -755,7 +755,7 @@ export function Editor() {
           </Section>
 
           {/* Funding Section */}
-          <Section title="Funding" icon="&#128176;">
+          <Section id="section-funding" title="Funding" icon="&#128176;">
             <FundingFields
               funding={album.funding}
               onUpdate={funding => dispatch({ type: 'UPDATE_ALBUM', payload: { funding } })}
@@ -763,7 +763,7 @@ export function Editor() {
           </Section>
 
           {/* Publisher Section */}
-          <Section title="Publisher Feed (Advanced)" icon="&#127970;">
+          <Section id="section-publisher-feed" title="Publisher Feed (Advanced)" icon="&#127970;">
             <p style={{ color: 'var(--text-secondary)', marginBottom: '16px', fontSize: '14px' }}>
               Add this release to a publisher catalog by entering the publisher's feed URL (must be in Podcast Index).
             </p>
@@ -889,7 +889,7 @@ export function Editor() {
           </Section>
 
           {/* Tracks/Videos Section */}
-          <Section title={isVideo ? "Videos" : "Tracks"} icon={isVideo ? "🎬" : "🎵"}>
+          <Section id="section-tracks" title={isVideo ? "Videos" : "Tracks"} icon={isVideo ? "🎬" : "🎵"}>
             {orderIssue && (
               <div className="track-order-warning">
                 <span>

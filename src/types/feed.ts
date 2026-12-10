@@ -1,4 +1,5 @@
 // MSP 2.0 - Feed Type Definitions (Demu Template Compatible)
+import { MSP_GENERATOR } from '../utils/feedFormat';
 
 // Feed type enum
 export type FeedType = 'album' | 'video' | 'publisher';
@@ -538,7 +539,7 @@ export const createEmptyAlbum = (): Album => ({
   description: '',
   link: '',
   language: 'en',
-  generator: 'MSP 2.0 - Music Side Project Studio',
+  generator: MSP_GENERATOR,
   pubDate: new Date().toUTCString(),
   lastBuildDate: new Date().toUTCString(),
   podcastGuid: crypto.randomUUID(),
@@ -581,7 +582,7 @@ export const createEmptyVideoAlbum = (): Album => ({
   description: '',
   link: '',
   language: 'en',
-  generator: 'MSP 2.0 - Music Side Project Studio',
+  generator: MSP_GENERATOR,
   pubDate: new Date().toUTCString(),
   lastBuildDate: new Date().toUTCString(),
   podcastGuid: crypto.randomUUID(),
@@ -670,7 +671,7 @@ export const createEmptyPublisherFeed = (): PublisherFeed => ({
   description: '',
   link: '',
   language: 'en',
-  generator: 'MSP 2.0 - Music Side Project Studio',
+  generator: MSP_GENERATOR,
   pubDate: new Date().toUTCString(),
   lastBuildDate: new Date().toUTCString(),
   podcastGuid: crypto.randomUUID(),

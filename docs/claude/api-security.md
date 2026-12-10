@@ -6,6 +6,7 @@ Read before changing anything in `api/` that fetches a user-supplied URL, rate-l
 
 - `fast-xml-parser` is the only dependency that parses untrusted input (any host's feed, in the user's browser), so its advisories are urgent. Build-tool advisories (`rollup`, `postcss`, `esbuild`, `tar`) never reach the app; don't force them through.
 - Update one package at a time, check the lockfile diff size, run `npm run build` after each (a bulk toolchain update once broke `tsc`; `npm ci` recovers). Prefer updates inside the semver range.
+- Not even a plain `npm audit fix` (no `--force`): on 2026-12-10 it lifted `@vercel/node` 5.5.16 → 5.10.2 (a 2,230-line lockfile diff, 36 packages removed), and over the old `node_modules` it deleted `.bin/tsc` — the Vercel build trap in `CLAUDE.md` "Deployment". Use `npm update <pkg>` for each advisory, and check `node_modules/.bin/tsc` after it.
 - Code must work across the whole `^` range: the Desktop App fork's lockfile resolves it differently. Library hooks take exactly the documented arguments (the one-argument `sha256` hook in `api/_utils/adminAuth.ts`: `@noble/secp256k1` 3.1 passes two, and the extra `undefined` failed every NIP-98 signature).
 - A bump does not reach the fork intact (the sync keeps the fork's lockfile, `npm ci` fails). Port it to the fork before the upstream PR merges.
 
@@ -58,7 +59,7 @@ Six guards replaced the old allowlist; dropping any one reopens an SSRF read pri
 
 - `GET /api/hosted/{id}.xml` sends `nosniff` and `Content-Security-Policy: default-src 'none'; sandbox`: it serves user bytes from the origin whose `localStorage` holds edit tokens and the email JWT, and the CSP blocks `<?xml-stylesheet?>` XSLT. Podcast apps ignore both.
 - `getVerifyOrigin()` (`api/auth/magic-link.ts`) accepts `*.vercel.app` only when `VERCEL_ENV !== 'production'`, or `X-Forwarded-Host` could aim a real magic-link email at an attacker's Vercel project.
-- `api/feed/[npub]/[guid].ts` redirects only to `http(s)`; the pointer is attacker-controlled. Proxying the bytes instead would trade phishing for SSRF.
+- `api/feed/[npub]/[guid].ts` follows only an event that verifies (`verifyEvent`, author = the npub in the path, kind 1063, `d` = the GUID), checked for every event a relay sends: never trust a relay to apply the REQ filter. It redirects only to `https`, reads at most 1 MiB per relay message (`ws` defaults to 100 MiB) and 20 messages per relay, and never fetches the URL itself. The URL is the one the npub's owner signed: any https host passes, so the stable URL can lead to any site that owner names. Pinned by `api/feed/[npub]/guid-pointer.test.ts`.
 - Free-form secrets (`MSP_ADMIN_KEY`, ingest tokens) use `timingSafeEqualString()`, never `===` or `timingSafeEqualHex` (its `Buffer.from(x, 'hex')` drops non-hex input, so different secrets can match).
 - `hydrateFeed()` strips `editTokenHash`; `ownerEmailHash` stays because `ImportModal` reads it.
 - `escapeXml` at every interpolation in `xmlGenerator.ts`, attributes too; a type proves nothing (`podcast:medium` is a cast).
@@ -68,7 +69,7 @@ Six guards replaced the old allowlist; dropping any one reopens an SSRF read pri
 One shared `Map`: always prefix the key, or two endpoints share a bucket and one trips on the other's traffic. Per hour unless noted: `pisearch:` 300, `pisubmit:` 30, `pubnotify:` 60, `podping:` 10, `podping-verify:` 60, `verify-feed-url:` 30, `proxy-feed:` 60, `media-size:` 120, `feed-guard:` 60, `boost-ingest:` 600, `boost-chart:` 120, `magiclink:ip:` and `magiclink:email:` 5 per 15 min.
 
 - Per warm lambda, not global. They stop casual abuse, not attackers; real limits need shared state.
-- No limit: `/api/hosted` and `/api/hosted/{id}` (all verbs), `/api/auth/verify`, `/api/account/feeds`, `/api/feed/{npub}/{guid}` (4 relay sockets), `/api/boosts/coverage`, `/api/admin/*`, `/api/op3check`.
+- No limit: `/api/hosted` and `/api/hosted/{id}` (all verbs), `/api/auth/verify`, `/api/account/feeds`, `/api/feed/{npub}/{guid}` (3 relay sockets), `/api/boosts/coverage`, `/api/admin/*`, `/api/op3check`.
 
 ## CORS (`_utils/cors.ts`)
 

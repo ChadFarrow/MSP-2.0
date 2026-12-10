@@ -729,7 +729,9 @@ function parseCommonChannelElements(channel: Record<string, unknown>): Omit<Base
   const description = getText(channel.description) || '';
   const link = getText(channel.link) || '';
   const language = getText(channel.language) || 'en';
-  const generator = getText(channel.generator) || 'MSP 2.0';
+  // Kept as the feed has it, "" when absent: readFeedFormat() tells MSP's own
+  // feeds and their format from it, so no default may look like MSP's.
+  const generator = getText(channel.generator) || '';
   const pubDate = getText(channel.pubDate) || new Date().toUTCString();
   const lastBuildDate = getText(channel.lastBuildDate) || new Date().toUTCString();
 

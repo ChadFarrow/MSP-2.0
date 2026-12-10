@@ -170,6 +170,7 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 - `docs/claude/hosting-and-indexing.md` — hosted feeds, Podcast Index, podping, domains and redirects, email magic-link ownership.
 - `docs/claude/xml-round-trip.md` — parser/generator rules, tags MSP keeps, Listing (block tags), people (`podcast:person` groups and roles), pinned tracks, alternate versions, enclosure size and the guess mark, `podcast:image`, track order, OP3, the corpus round-trip test.
 - `docs/claude/feed-check.md` — the import health report, Save gate rules and the link check.
+- `docs/claude/feed-updates.md` — the feed format stamp in `<generator>` and the banner that tells a returning artist what is new; read it before you change how MSP writes a feed, or add a feature an artist should hear about.
 - `docs/claude/publisher-catalog.md` — publisher feeds, link-back rules, several publishers per album, `<podcast:publisher>` shapes.
 - `docs/claude/save-modal-and-beta.md` — Save modal destinations and the experimental/beta gates.
 - `docs/claude/nostr.md` — event kinds, relays, signer and NIP-46 rules.

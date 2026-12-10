@@ -24,6 +24,7 @@ Spec-valid tags with no editor must survive parse→regenerate unchanged.
 - `<podcast:remoteItem>` `title` is an attribute. `parseRemoteItem` falls back to element text (older MSP feeds).
 - `<image>` always gets the `<link>` RSS 2.0 requires: `imageLink`, else the channel `link`.
 - Publisher feeds write `<atom:link rel="self">` from `sourceUrl` only, never a guess, and only when the passthrough has no `rel="self"` link. Album/video feeds write none.
+- `<generator>` is always MSP's own text with the feed format number, `MSP_GENERATOR` (`src/utils/feedFormat.ts`), never the parsed value. The parser keeps the feed's own `<generator>` in `generator` (`""` when absent, never an MSP-looking default), because the feed update banner reads the format from it: see `feed-updates.md`.
 
 ## People (`<podcast:person>`)
 The spec: `docs/tags/person.md` and `taxonomy.json` in podcast-namespace. `group` and `role` are optional, an absent one means `cast` / `host`, and both compare case-insensitively.

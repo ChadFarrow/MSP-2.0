@@ -53,4 +53,16 @@ export const FEED_UPDATES: FeedUpdate[] = [
     title: 'Feed format number',
     what: 'MSP writes its feed format number in the <generator> tag, so it can tell you what is new the next time you open the feed.',
   },
+  {
+    version: 2,
+    date: '2026-12-10',
+    kind: 'action',
+    feedTypes: ['album'],
+    title: 'Your own storage, with an artist feed',
+    what: 'Upload the songs and art to your own Cloudflare R2 or other S3-compatible storage from the editor. One Publish can also write your artist feed, which lists every album there and which each album points back to.',
+    target: 'section-bucket-upload',
+    // An album that already names a publisher has its link; the panel would refuse another one anyway.
+    applies: feed => !('remoteItems' in feed) && !feed.publisher?.feedGuid?.trim() && !feed.publisher?.feedUrl?.trim(),
+    beta: true,
+  },
 ];

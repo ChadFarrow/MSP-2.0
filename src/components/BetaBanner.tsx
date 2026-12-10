@@ -10,7 +10,7 @@ const BETA_FEATURES: { name: string; where: string; what: string; webOnly?: bool
   {
     name: 'Upload to my own storage',
     where: 'album editor, after Album Info',
-    what: 'uploads your songs and art to your own Cloudflare R2 or other S3-compatible bucket and publishes the feed next to them',
+    what: 'uploads your songs and art to your own Cloudflare R2 or other S3-compatible bucket and publishes the feed next to them, with an artist feed that lists every album there',
     webOnly: true,
   },
   {

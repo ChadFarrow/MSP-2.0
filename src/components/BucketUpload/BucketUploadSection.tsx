@@ -136,11 +136,7 @@ export function BucketUploadSection() {
       <>
         <ConnectedBar session={session} onForget={forget} />
         {notice && <p className="bucket-message bucket-warning">{notice}</p>}
-        {/* A bucket placement belongs to one podcast:guid, so another album (New, an
-            import, a new GUID) starts the steps again: its own folder, files and feed.
-            Without the key, the folder, the picked files and the publish state of the
-            last album stayed on screen. */}
-        <ConnectedSteps session={session} key={state.album.podcastGuid} />
+        <ConnectedSteps session={session} />
       </>
     );
   } else if (stored === undefined) {
@@ -152,7 +148,7 @@ export function BucketUploadSection() {
   }
 
   return (
-    <Section title="Upload to my own storage" icon="☁️">
+    <Section id="section-bucket-upload" title="Upload to my own storage" icon="☁️">
       <div className="beta-field bucket-upload">
         <p className="bucket-beta-line"><BetaTag /> Your own storage: you keep the files, MSP builds the feed.</p>
         {body}

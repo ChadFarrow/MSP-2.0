@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Move a release to MSP</title>
+<meta name="description" content="Steps to move a music release from another host to Music Side Project Studio.">
+<style>
+  :root {
+    --bg-primary: #0a0a0f;
+    --bg-secondary: #12121a;
+    --bg-card: #1a1a24;
+    --text-primary: #ffffff;
+    --text-secondary: #d0d0dc;
+    --text-muted: #9999aa;
+    --accent: #a78bfa;
+    --accent-bg: rgba(139, 92, 246, 0.14);
+    --border: rgba(255, 255, 255, 0.18);
+    --warning: #f59e0b;
+    --warning-bg: rgba(245, 158, 11, 0.12);
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg-primary: #ffffff;
+      --bg-secondary: #f5f5f7;
+      --bg-card: #f5f5f7;
+      --text-primary: #1d1d1f;
+      --text-secondary: #3b3b40;
+      --text-muted: #5c5c63;
+      --accent: #6d3fe0;
+      --accent-bg: rgba(139, 92, 246, 0.12);
+      --border: rgba(0, 0, 0, 0.2);
+      --warning: #8a5300;
+      --warning-bg: rgba(245, 158, 11, 0.16);
+      color-scheme: light;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg-primary);
+    color: var(--text-secondary);
+    font: 1rem/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 42rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+  h1 { color: var(--text-primary); font-size: 1.6rem; line-height: 1.2; margin: 0 0 .5rem; }
+  h2 { color: var(--text-primary); font-size: 1.15rem; margin: 2rem 0 .5rem; }
+  p { margin: .5rem 0; }
+  a { color: var(--accent); }
+  .lead { color: var(--text-muted); }
+  fieldset { border: 1px solid var(--border); border-radius: 12px; margin: 1.5rem 0 0; padding: 1rem; background: var(--bg-card); }
+  legend { color: var(--text-primary); font-weight: 600; padding: 0 .4rem; }
+  .choice { display: flex; gap: .75rem; align-items: flex-start; min-height: 44px; padding: .5rem; border-radius: 8px; cursor: pointer; }
+  .choice:hover { background: var(--accent-bg); }
+  .choice input { width: 1.25rem; height: 1.25rem; margin: .2rem 0 0; flex: none; accent-color: var(--accent); }
+  .choice span small { display: block; color: var(--text-muted); }
+  .panel { margin-top: 1.5rem; }
+  .panel[hidden] { display: none; }
+  ol { padding-left: 1.4rem; }
+  li { margin: .6rem 0; }
+  .note { border-left: 4px solid var(--warning); background: var(--warning-bg); padding: .6rem .9rem; border-radius: 0 8px 8px 0; margin: 1rem 0; color: var(--text-primary); }
+  ul { padding-left: 1.2rem; }
+  code { font-size: .9em; overflow-wrap: anywhere; }
+  footer { margin-top: 2.5rem; color: var(--text-muted); font-size: .9rem; }
+  footer a { display: inline-block; min-height: 24px; padding: .2rem 0; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+</style>
+<noscript><style>#panel-moving, #panel-both, #panel-hosted-yes, #panel-hosted-no { display: block !important; }</style></noscript>
+</head>
+<body>
+<main>
+  <h1>Move a release to MSP</h1>
+  <p class="lead">Use this page when a release of yours lives on one host and you want it on Music Side Project Studio (MSP). It is a short guide. You do the steps in MSP yourself.</p>
+
+  <h2>You need</h2>
+  <ul>
+    <li>The address of the old feed (the RSS address of the release).</li>
+    <li>Your own Lightning address for payments. If you have none, you can add a funding link instead.</li>
+    <li>Your audio files and your cover. Use your original files, not links to the old host.</li>
+    <li>A place to host the audio files.</li>
+  </ul>
+
+  <fieldset>
+    <legend>What do you want to do?</legend>
+    <label class="choice"><input type="radio" name="path" value="moving"><span>I am moving this release. The old copy will come down.<small>The release keeps its identity. Apps and playlists keep working.</small></span></label>
+    <label class="choice"><input type="radio" name="path" value="both"><span>I want the same release in both places.<small>The copy becomes a new release.</small></span></label>
+  </fieldset>
+
+  <section id="panel-moving" class="panel" hidden>
+    <h2>Moving: keep the same identity</h2>
+    <p>A release has a feed GUID, and each track has a GUID. Apps and playlists find your release by them. When you move, you keep all of them.</p>
+    <ol>
+      <li>Open MSP and press <strong>Import</strong>. Use the address of the old feed. Do not use <strong>New</strong> and then <strong>Use Template</strong>. That makes new GUIDs.</li>
+      <li>Check that the feed GUID is the same as in the old feed. Do not press "Generate new GUID" or "New GUID".</li>
+      <li>Put your own payment address in the album. Do the same in each track that has its own payment block.</li>
+      <li>Remove each link to the old host: the publisher link, the owner email and the website link.</li>
+      <li>Upload your audio and your cover to your host (see "Where is your audio?" below). Replace each audio address. Do not link to the old host's files. They break when the old host removes them.</li>
+      <li>Press <strong>Save</strong> and choose <strong>Download XML</strong>. Upload the file to your own host, next to your audio. Then press <strong>Save</strong> again, choose <strong>Submit to PodcastIndex</strong>, and give the new feed address. If you have no place for the file, choose <strong>Host on MSP</strong> instead. MSP then tells Podcast Index for you.</li>
+      <li>Take the old release down, or ask the old host to do it. Until then, Podcast Index lists two feeds with one GUID, and an app can pick either one. This ends when the old feed stops answering.</li>
+      <li>Check the result. Look up the GUID in Podcast Index, and open the release in an app. Podcast Index can label the new feed a "lookalike" of the old one, because it counts the feed that it saw first as the original. That is a label. It is not a merge.</li>
+    </ol>
+  </section>
+
+  <section id="panel-both" class="panel" hidden>
+    <h2>Both places: make a new release</h2>
+    <p>MSP does not recommend this. It is your choice. Two feeds with the same GUID confuse apps and Podcast Index, so the copy needs new GUIDs. To apps, it is a different release.</p>
+    <div class="note">What you lose: plays, boosts, comments and playlist links of the old release stay with the old release. Apps can show your release two times.</div>
+    <ol>
+      <li>Open MSP, press <strong>New</strong>, and choose <strong>Use Template</strong>. Use the address of the old feed. This makes new GUIDs.</li>
+      <li>Put your own payment address in the album. Do the same in each track that has its own payment block.</li>
+      <li>Remove each link to the old host: the publisher link, the owner email and the website link.</li>
+      <li>Upload your audio and your cover to your host (see "Where is your audio?" below). Replace each audio address. Do not link to the old host's files.</li>
+      <li>Press <strong>Save</strong> and choose <strong>Download XML</strong>. Upload the file to your own host, next to your audio. Then press <strong>Save</strong> again, choose <strong>Submit to PodcastIndex</strong>, and give the new feed address. If you have no place for the file, choose <strong>Host on MSP</strong> instead.</li>
+      <li>Leave the old release as it is. If you take it down later, nothing moves to the new release by itself.</li>
+    </ol>
+  </section>
+
+  <h2>Where is your audio?</h2>
+  <p>MSP makes your feed file. It does not host your songs. Your audio files must be on a host that you control, and the feed points to them. Best: put the feed file on that same host too. MSP can host the feed file for you if you have no place for it.</p>
+  <fieldset>
+    <legend>Is your audio already hosted somewhere?</legend>
+    <label class="choice"><input type="radio" name="hosted" value="yes"><span>Yes, on my own website or a host that I use.</span></label>
+    <label class="choice"><input type="radio" name="hosted" value="no"><span>No, or I am not sure.</span></label>
+  </fieldset>
+
+  <section id="panel-hosted-yes" class="panel" hidden>
+    <h2>Use what you have</h2>
+    <p>If you have your own website, host the files there. It is the best choice: the addresses are yours and nobody can remove them.</p>
+    <p>Whatever host you use, each audio address must pass these checks:</p>
+    <ul>
+      <li>It is a direct <code>https</code> address of the file. Open it in a browser: the song plays or downloads. It is not a web page.</li>
+      <li>It stays the same. Apps and Podcast Index remember it. If the host gives a new address each time you upload a file, or the address redirects to a link that expires, it is a poor choice.</li>
+      <li>Apps can jump to any point in the song. Most hosts allow this, but test one file.</li>
+    </ul>
+    <p>MSP checks each audio address when you paste it, and shows a warning if it cannot read the file size.</p>
+  </section>
+
+  <section id="panel-hosted-no" class="panel" hidden>
+    <h2>Pick a place to host your audio</h2>
+    <p>Each choice means you set up an account first. That is part of the process. Limits and prices below were read in December 2026. Check the provider's page before you start. A host keeps your files only while you pay for the account, or use it. Keep your original files, so that you can move them to another host.</p>
+    <ol>
+      <li><strong>Your own website or web host.</strong> Best choice. Upload the files with the host's file manager or SFTP. You keep the addresses. Many web hosts include file storage in their plans.</li>
+      <li><strong>A storage bucket.</strong> Cloudflare R2 gives 10 GB of storage in its free tier, with no download fees. For a public address, connect your own domain. Cloudflare says its free <code>r2.dev</code> address is for tests, not for production. Backblaze B2 is a similar service. Its pricing page says the first 10 GB is free, and downloads through Cloudflare cost nothing. One other source disagrees about the free 10 GB, so read the pricing page.</li>
+      <li><strong>GitHub.</strong> A free choice for a small catalog. GitHub blocks files over 100 MiB, and a GitHub Pages site may be 1 GB at most, with a soft limit of 100 GB of downloads a month. GitHub says Pages is not for running an online business. A music page that takes payments may break that rule, so read GitHub's page first.</li>
+      <li><strong>Internet Archive.</strong> Free. Each file has an address like <code>archive.org/download/NAME/FILE</code>. Link to that form, not to the server address that it redirects to. It is a public archive, not a content network. No rule about linking to the files from a feed was found, so read its terms.</li>
+      <li><strong>A site builder with a file area.</strong> It works if the address of each file is direct and stays the same. Test one file first. Some give a new address each time you upload.</li>
+      <li><strong>A Blossom media server (Nostr). Last resort.</strong> Use it only if nothing above works for you. You keep only the audio and images there, so you still need a place for the feed file: your own host, or MSP. Some Blossom addresses are tied to the content of the file. Others, such as the nostr.build upload links, are not, so test that the address stays the same. Public servers differ in size limits and file types, so upload one file and test it. nostr.build sells a plan for audio and images with a Blossom server: $18 a year for 5 GB, read in December 2026. It does not take an XML file, so the feed file goes on your own host or on MSP.</li>
+    </ol>
+    <div class="note">Share links from file-sharing services, such as a link to a file in a cloud drive, are often a web page and not the file. Test the address in a browser before you use it.</div>
+  </section>
+
+  <h2>What this guide does not do</h2>
+  <ul>
+    <li>It does not move your old plays and boosts.</li>
+    <li>It does not make Podcast Index drop the old feed. That takes time.</li>
+    <li>It cannot prove that a feed is yours. Only move feeds that you own.</li>
+  </ul>
+
+  <footer>Music Side Project Studio · <a href="https://musicsideproject.com">musicsideproject.com</a></footer>
+</main>
+<script>
+  (function () {
+    function wire(name, panels) {
+      var radios = document.querySelectorAll('input[name="' + name + '"]');
+      function show(value) {
+        for (var key in panels) panels[key].hidden = key !== value;
+      }
+      for (var i = 0; i < radios.length; i++) {
+        radios[i].addEventListener('change', function (e) { show(e.target.value); });
+      }
+    }
+    wire('path', { moving: document.getElementById('panel-moving'), both: document.getElementById('panel-both') });
+    wire('hosted', { yes: document.getElementById('panel-hosted-yes'), no: document.getElementById('panel-hosted-no') });
+  })();
+</script>
+</body>
+</html>

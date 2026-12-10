@@ -215,7 +215,11 @@ export function BucketConnect({ newDeviceHint, onConnected }: { newDeviceHint: b
         <span className="bucket-hint">
           {provider.cost}
           {provider.caveat ? ` ${provider.caveat}` : ''}
-          {provider.suggested ? ' No account yet? Start here.' : ''}
+          {provider.suggested && (
+            <>
+              {' '}No account yet? <a href={provider.guide} target="_blank" rel="noopener noreferrer">Start here</a>.
+            </>
+          )}
         </span>
       </div>
 

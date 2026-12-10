@@ -262,6 +262,19 @@
     border: none;
   }
 
+  /* Size and length side by side, each with the column name the hidden header gave. */
+  .bucket-table td.bucket-meta {
+    display: inline-block;
+    width: auto;
+    margin-right: 1rem;
+    color: var(--text-secondary);
+  }
+
+  .bucket-table td.bucket-meta[data-label]::before {
+    content: attr(data-label) ': ';
+    color: var(--text-muted);
+  }
+
   .bucket-file-name {
     min-width: 0;
     font-weight: 500;

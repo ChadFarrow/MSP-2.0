@@ -287,8 +287,8 @@ export function BucketFiles({ session, slug }: { session: BucketSession; slug: s
                         {row.path}
                         {replaces && <span className="bucket-hint"> Replaces the file this track has now.</span>}
                       </td>
-                      <td>{formatBytes(row.file.size)}</td>
-                      <td>{lengthText}</td>
+                      <td className="bucket-meta" data-label="Size">{formatBytes(row.file.size)}</td>
+                      <td className="bucket-meta" data-label={lengthText ? (row.kind === 'image' ? 'Pixels' : 'Length') : undefined}>{lengthText}</td>
                       <td>
                         <select
                           className="form-input bucket-select"

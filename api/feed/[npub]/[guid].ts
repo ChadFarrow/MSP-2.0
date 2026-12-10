@@ -20,6 +20,10 @@ const FILE_METADATA_KIND = 1063;
 // 1 KiB; ws would otherwise accept up to 100 MiB per message.
 const MAX_RELAY_MESSAGE_BYTES = 1024 * 1024;
 
+// The most messages read from one relay. The REQ asks for one event, so a relay
+// sends about two (EVENT, EOSE); this bounds the signature checks per relay.
+const MAX_RELAY_MESSAGES = 20;
+
 /** The hex pubkey of an npub, or null when it is not a valid npub (checksum included). */
 function npubToHex(npub: string): string | null {
   try {
@@ -63,6 +67,7 @@ function queryRelay(
     const subId = Math.random().toString(36).substring(7);
     let latestEvent: NostrEvent | null = null;
     let resolved = false;
+    let messages = 0;
 
     const finish = () => {
       if (resolved) return;
@@ -85,6 +90,8 @@ function queryRelay(
     });
 
     ws.on('message', (data: Buffer) => {
+      if (resolved) return;
+      if (++messages > MAX_RELAY_MESSAGES) return finish();
       try {
         const msg = JSON.parse(data.toString());
         if (msg[0] === 'EVENT' && msg[1] === subId) {
@@ -174,8 +181,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     // The event is signed by the npub in the path, so the URL is the one its
-    // owner published. Redirect only to https: Blossom servers serve https, and
-    // the web app can upload only to an https server.
+    // owner published; any https host passes. Redirect only to https: Blossom
+    // servers serve https, and the web app can upload only to an https server.
     let target: URL;
     try {
       target = new URL(urlTag[1]);

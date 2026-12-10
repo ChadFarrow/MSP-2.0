@@ -226,6 +226,18 @@ describe('/api/feed/{npub}/{guid}', () => {
     expect(result.location).toBeUndefined();
   });
 
+  it('reads at most 20 messages from a relay', async () => {
+    const unsigned: Partial<Event> = { ...pointer() };
+    delete unsigned.sig;
+    answers.set('*', [...Array.from({ length: 25 }, () => unsigned), pointer()]);
+    const result = await get(npub, GUID);
+    expect(result.status).toBe(404);
+    expect(result.location).toBeUndefined();
+
+    answers.set('*', [pointer(), ...Array.from({ length: 25 }, () => unsigned)]);
+    expect(await get(npub, GUID)).toMatchObject({ status: 302, location: FEED_URL });
+  });
+
   it('names MSP in the User-Agent of every relay socket', async () => {
     await get(npub, GUID);
     expect(connections).toHaveLength(4);

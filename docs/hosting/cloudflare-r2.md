@@ -4,7 +4,13 @@ This guide puts an MSP album feed (the RSS file, the MP3s and the album art) in 
 Cloudflare R2 storage. You keep the files; MSP only builds the feed. Use it when you do not want
 to use **Host on MSP**.
 
-> **Test status (2026-12-10).** TEST_STATUS_PLACEHOLDER
+> **Test status (2026-12-10).** An agent tested the whole path with Wrangler on a real bucket and
+> the `r2.dev` address: a two-track test album built by MSP's own feed generator, uploaded, read
+> back, imported into MSP and played in Chrome. Every check passed (see "Test record" at the end).
+> **Not tested:** the dashboard clicks themselves (steps 1 to 5 and 7 were done with the matching
+> Wrangler commands; the dashboard names come from Cloudflare's docs), a custom domain, the
+> Content-Type that a dashboard upload gives a `.xml` file, a podcast app on a phone, and step 9
+> (Podcast Index), which was not done on purpose.
 
 ## What you need
 
@@ -215,7 +221,26 @@ To delete: `wrangler r2 object delete "$BUCKET/<file>" --remote` for each file, 
 
 ## Test record
 
-TEST_RECORD_PLACEHOLDER
+2026-12-10, Wrangler 4.171.0, bucket `msp-test-r2-hosting` with its `r2.dev` address, the CORS
+policy above (set with the Wrangler shape), files `feed.xml` (written by MSP's
+`generateRssFeed()`, with a value block of three `lnaddress` recipients), `cover.png` and two
+12-second MP3s.
+
+| Check | Result |
+| --- | --- |
+| `GET feed.xml` | 200, `application/rss+xml; charset=utf-8`, well-formed (`xmllint`) |
+| `GET cover.png` | 200, `image/png` |
+| `GET track-01.mp3`, `track-02.mp3` | 200, `audio/mpeg` |
+| `GET` with `Range: bytes=0-99` | 206, `Content-Range: bytes 0-99/193171`, `Accept-Ranges: bytes` |
+| `GET` with `Origin:` the three MSP origins and an unknown player origin | 200, `Access-Control-Allow-Origin: *` |
+| `HEAD` with `Origin: https://musicsideproject.com` | 200, `Content-Length: 193171`, `Access-Control-Allow-Origin: *` |
+| Preflight `OPTIONS` asking for the `range` header | 204, `Allow-Headers: range`, `Allow-Methods: GET, HEAD` |
+| Missing file / bucket root | 404 (the bucket does not list its files) |
+| Upload with no `--content-type` | Wrangler guessed `application/xml` for `.xml` and `audio/mpeg` for `.mp3` |
+| MSP (local dev server, Chrome): paste the MP3 address into **MP3 URL** | Duration `00:00:12` and size `193171` (the real size, read through CORS) filled in |
+| MSP: **Import > From URL** with the feed address | 2 tracks, the art, both enclosures and all three splits came back |
+| Chrome: play `track-02.mp3`, seek to 8 s | Played on from 8 s (`readyState` 4), so seeking works |
+| Chrome: `fetch()` of the feed from another origin | 200, the full feed, readable by the page |
 
 ## Sources
 

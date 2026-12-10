@@ -128,8 +128,9 @@ read the files, which is what a public feed needs; the files are public in any c
 2. In **Album Artwork**, paste the art address into **Album Art URL**.
 3. In each track, **paste** the MP3 address into **MP3 URL** (paste, do not type: the paste makes
    MSP read the file's duration and size).
-4. Check that each track now shows a duration and a file size. If the size is missing, step 4
-   (CORS) is not right yet.
+4. Check that each track now shows a duration. MSP also reads the file's exact size, but only when
+   step 4 (CORS) is right; otherwise it writes an estimate and you see no error. The last check in
+   step 8 shows whether CORS is right.
 5. Fill the rest (value splits, description, and so on) as usual.
 
 ## Step 7. Download the feed and upload it

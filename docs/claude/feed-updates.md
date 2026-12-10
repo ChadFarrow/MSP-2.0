@@ -18,7 +18,7 @@ Read this before you change how MSP writes a feed, or ship a feature that a retu
 ## Adding an entry
 
 1. Append to `FEED_UPDATES` with `version` = last + 1 and today's `date`. Never edit the version of an entry that has shipped, and never reuse one: feeds out there carry it.
-2. For `action`: set `target` to an element id. Every editor `Section` has one (`section-info`, `section-artwork`, `section-credits`, `section-value`, `section-funding`, `section-publisher-feed`, `section-tracks`; publisher mode: `section-publisher-info`, `section-publisher-artwork`, `section-publisher-funding`, `section-publisher-value`, `section-catalog-feeds`). For a single field, add `id="..."` to it. `feedFormat.test.ts` fails when no component renders the id.
+2. For `action`: set `target` to an element id. Every editor `Section` has one (`section-info`, `section-artwork`, `section-credits`, `section-value`, `section-funding`, `section-publisher-feed`, `section-tracks`, and with beta on `section-bucket-upload`; publisher mode: `section-publisher-info`, `section-publisher-artwork`, `section-publisher-funding`, `section-publisher-value`, `section-catalog-feeds`). For a single field, add `id="..."` to it. `feedFormat.test.ts` fails when no component renders the id.
 3. Add `applies(feed)` when a feed can already have what the entry asks for, so an artist who filled it in stops seeing it.
 4. A beta feature gets `beta: true`: it shows only while Beta Features are on, as its field does.
 5. Write `title` and `what` for the artist, not for developers: what they can do now, in one sentence.

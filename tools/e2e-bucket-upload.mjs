@@ -410,6 +410,116 @@ async function main() {
   await waitFor(`return !!__t.section()`, 'section after reload');
   ok('a key kept for this page only is gone after a reload', await waitFor(`return !!document.getElementById('bucket-provider') && !document.getElementById('bucket-unlock')`, 'connect form after reload'));
 
+  // ── Artist feed: publisher.xml lists every album in the bucket, each album points back ──
+  const newAlbum = async (title) => {
+    await evaluate(`[...document.querySelectorAll('.bottom-toolbar-btn')].find(b => b.textContent.includes('New')).click(); return true;`);
+    await waitFor(`return !!__t.button('Start Blank')`, 'new feed choice');
+    await evaluate(`__t.button('Start Blank').click(); return true;`);
+    await waitFor(`return document.querySelector('input[placeholder="Enter album title"]').value === ''`, 'blank album');
+    await evaluate(`
+      __t.setVal(document.querySelector('input[placeholder="Enter artist or band name"]'), 'Test Artist');
+      __t.setVal(document.querySelector('input[placeholder="Enter album title"]'), '${title}');
+      __t.setVal(document.querySelector('textarea[placeholder^="Describe your album"]'), 'An album for the artist feed test.');
+      __t.setVal(document.querySelector('input[placeholder="Recipient name"]'), 'Test Artist');
+      __t.setVal(document.querySelector('input[placeholder="LN address or node pubkey"]'), '03' + 'ab'.repeat(32));
+      return true;`);
+    await sleep(300);
+    await evaluate(`const s = document.querySelector('input[placeholder="0"]'); __t.setVal(s, '90'); return true;`);
+    await sleep(300);
+  };
+  // A song and the cover: the album Save gate needs album art.
+  const uploadSong = async (file) => {
+    const doc = await send('DOM.getDocument', { depth: -1 });
+    const input = await send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: 'input[type=file]:not([webkitdirectory])' });
+    await send('DOM.setFileInputFiles', { nodeId: input.nodeId, files: [`${FOLDER}/${file}`, `${FOLDER}/cover.png`] });
+    await waitFor(`return !!__t.button('Upload 2 files')`, 'upload button', 20000);
+    await evaluate(`__t.button('Upload 2 files').click(); return true;`);
+    return waitFor(`const m = __t.section().querySelector('.bucket-success, .bucket-error'); return m && m.textContent`, 'upload song', 20000);
+  };
+  const publicText = async (key) => { const r = await fetch(`${S3}/${BUCKET}/${key}`, { cache: 'no-store' }); return r.ok ? r.text() : null; };
+
+  await newAlbum('Artist Album One');
+  await waitFor(`return !!document.getElementById('bucket-s3-url')`, 'connect form for the artist feed');
+  await evaluate(`
+    __t.setVal(document.getElementById('bucket-s3-url'), '${S3}/${BUCKET}');
+    __t.setVal(document.getElementById('bucket-public-url'), '${S3}/${BUCKET}');
+    document.getElementById('bucket-key-id').value = '${KEY_ID}';
+    document.getElementById('bucket-secret').value = '${SECRET}';
+    const keep = [...__t.section().querySelectorAll('.bucket-check')].find(l => l.textContent.includes('Remember this key')).querySelector('input');
+    if (keep.checked) keep.click();
+    return true;`);
+  await sleep(200);
+  await evaluate(`__t.button('Test and connect').click(); return true;`);
+  await waitFor(`return document.getElementById('bucket-slug')?.value === 'artist-album-one'`, 'artist album one folder', 20000);
+  ok('artist feed: the first album uploads its song and cover', /2 uploaded/.test(await uploadSong('01 First Song.mp3')));
+  ok('artist feed: the switch is off while the bucket has no publisher.xml', await waitFor(`const box = document.querySelector('#bucket-artist-feed input[type=checkbox]'); return box && !box.checked && __t.text().includes('publisher.xml')`, 'artist switch'));
+  await evaluate(`document.querySelector('#bucket-artist-feed input[type=checkbox]').click(); return true;`);
+  await waitFor(`return !!document.getElementById('bucket-artist-about')`, 'artist fields');
+  const artUrl = await evaluate(`return document.querySelector('input[placeholder="https://example.com/album-art.jpg"]').value`);
+  ok('artist feed: the name and the image are the album\'s until the artist types other ones', await evaluate(`const n = document.getElementById('bucket-artist-name'), i = document.getElementById('bucket-artist-image'); return n.value === '' && n.placeholder === 'Test Artist' && i.value === '' && i.placeholder === '${artUrl}'`), artUrl);
+  await evaluate(`__t.button('Publish the album and artist feeds').click(); return true;`);
+  const noAbout = await waitFor(`const e = __t.section().querySelector('.bucket-step .bucket-error'); return e && e.textContent`, 'artist save gate', 20000);
+  ok('artist feed: the Save gate asks for the description before anything is written', /Artist feed/.test(noAbout) && /Description/i.test(noAbout) && (await publicText('artist-album-one.xml')) === null, noAbout);
+  await evaluate(`__t.setVal(document.getElementById('bucket-artist-about'), 'A test artist from the sandbox.'); __t.button('Publish the album and artist feeds').click(); return true;`);
+  const first = await waitFor(`const m = [...__t.section().querySelectorAll('.bucket-message')].find(m => m.textContent.includes('artist feed is published') || m.classList.contains('bucket-error')); return m && m.textContent`, 'artist publish', 30000);
+  ok('artist feed: one Publish writes the album feed and the artist feed', /The artist feed is published too/.test(first), first);
+  const pub1 = await publicText('publisher.xml');
+  const album1 = await publicText('artist-album-one.xml');
+  const guid1 = await evaluate(`return [...document.querySelectorAll('input')].find(i => i.closest('.form-group')?.innerText.includes('Podcast GUID'))?.value`);
+  const pubGuid = (pub1 || '').match(/<podcast:guid>([^<]+)<\/podcast:guid>/)?.[1];
+  ok('artist feed: publisher.xml is a publisher feed with a self link and this album as a music remoteItem',
+    !!pub1 && /<podcast:medium>publisher<\/podcast:medium>/.test(pub1) && pub1.includes(`<atom:link href="${S3}/${BUCKET}/publisher.xml" rel="self"`) &&
+    pub1.includes(`feedGuid="${guid1}"`) && pub1.includes(`feedUrl="${S3}/${BUCKET}/artist-album-one.xml"`) && /medium="music"/.test(pub1) && pub1.includes('A test artist from the sandbox.') &&
+    pub1.includes('<title>Test Artist</title>') && pub1.includes(artUrl),
+    (pub1 || 'missing').slice(0, 200));
+  ok('artist feed: the album feed points back with podcast:publisher (medium publisher, the artist feed GUID and address)',
+    !!album1 && !!pubGuid && new RegExp(`<podcast:publisher>\\s*<podcast:remoteItem medium="publisher" feedGuid="${pubGuid}" feedUrl="${S3.replace(/[.]/g, '\\.')}/${BUCKET}/publisher\\.xml"`).test(album1));
+  ok('artist feed: the album on screen now names the artist feed (Publisher Feed section)', await evaluate(`return document.querySelector('input[placeholder="https://example.com/publisher-feed.xml"]').value === '${S3}/${BUCKET}/publisher.xml'`));
+  ok('artist feed: podcast apps can be told about both feeds (refused here: http test address)', /https address/.test(await evaluate(`return __t.section().querySelector('.bucket-pi')?.innerText || ''`)));
+
+  await newAlbum('Artist Album Two');
+  await waitFor(`return document.getElementById('bucket-slug')?.value === 'artist-album-two'`, 'artist album two folder', 20000);
+  ok('artist feed: a new album gets its own folder, not the last album\'s', true);
+  ok('artist feed: a second album in the bucket finds the artist feed (switch on, fields from publisher.xml)', await waitFor(`const box = document.querySelector('#bucket-artist-feed input[type=checkbox]'); return box && box.checked && document.getElementById('bucket-artist-about')?.value === 'A test artist from the sandbox.' && __t.text().includes('Albums in it now: Artist Album One')`, 'artist feed found', 15000));
+  ok('artist feed: the second album uploads its song and cover', /2 uploaded/.test(await uploadSong('02 Second Song.mp3')));
+  await evaluate(`__t.button('Publish the album and artist feeds').click(); return true;`);
+  const second = await waitFor(`const m = [...__t.section().querySelectorAll('.bucket-message')].find(m => m.textContent.includes('artist feed is published') || m.classList.contains('bucket-error')); return m && m.textContent`, 'artist publish two', 30000);
+  const pub2 = await publicText('publisher.xml');
+  const items = [...(pub2 || '').matchAll(/<podcast:remoteItem [^>]*feedUrl="([^"]+)"/g)].map(m => m[1].split('/').pop());
+  ok('artist feed: publisher.xml now lists both albums in order, with the same GUID', /artist feed is published too/.test(second) && items.join(',') === 'artist-album-one.xml,artist-album-two.xml' && pub2.includes(`<podcast:guid>${pubGuid}</podcast:guid>`), items.join(','));
+
+  await newAlbum('Label Album');
+  await waitFor(`return document.getElementById('bucket-slug')?.value === 'label-album'`, 'label album folder', 20000);
+  await evaluate(`__t.setVal(document.querySelector('input[placeholder="https://example.com/publisher-feed.xml"]'), 'https://label.example.com/feed.xml'); return true;`);
+  ok('artist feed: an album that names another publisher (a label) is refused, and Publish is off', await waitFor(`const warn = __t.section().querySelector('#bucket-artist-feed .bucket-warning'); const btn = __t.button('Publish the album and artist feeds'); return warn && warn.textContent.includes('another publisher') && btn && btn.disabled`, 'label refused', 15000));
+  ok('artist feed: the artist feed was not changed by the refused album', (await publicText('publisher.xml')) === pub2);
+
+  // ── Feed updates: an album from an older MSP hears about the panel (src/data/feedUpdates.ts, version 2) ──
+  const oldDraft = async (publisher) => {
+    await sleep(700); // past the app's 500 ms draft save, which would write its own state over this one
+    await evaluate(`
+      const a = JSON.parse(localStorage.getItem('msp2-album-data'));
+      a.generator = 'MSP 2.0 - Music Side Project Studio';
+      a.podcastGuid = crypto.randomUUID();
+      a.publisher = ${JSON.stringify(publisher)};
+      localStorage.setItem('msp2-album-data', JSON.stringify(a));
+      return true;`);
+    await load();
+  };
+  const entryText = `return [...document.querySelectorAll('.feed-updates-item')].find(li => li.textContent.includes('Your own storage, with an artist feed'))`;
+  await oldDraft(undefined);
+  ok('feed updates: an album from an older MSP lists the storage panel in the banner', await waitFor(`${entryText.replace('return ', 'return !!')}`, 'banner entry', 15000));
+  // Close the panel first, so the button has to open it.
+  await evaluate(`__t.section().querySelector('.section-header').click(); return true;`);
+  await waitFor(`return __t.section().querySelector(':scope > .section-content').classList.contains('collapsed')`, 'panel closed');
+  await evaluate(`const li = (() => { ${entryText} })(); li.querySelector('button').click(); return true;`);
+  ok('feed updates: its button opens the panel and brings it into view', await waitFor(`const sec = document.getElementById('section-bucket-upload'); const r = sec.getBoundingClientRect(); return !sec.querySelector(':scope > .section-content').classList.contains('collapsed') && r.top < innerHeight && r.bottom > 0`, 'panel shown', 10000));
+  await oldDraft({ feedGuid: '11111111-2222-4333-8444-555555555555', feedUrl: 'https://label.example.com/feed.xml' });
+  // The banner has no other entry for this album, so check that the draft loaded before trusting "no entry".
+  await waitFor(`return document.querySelector('input[placeholder="https://example.com/publisher-feed.xml"]')?.value === 'https://label.example.com/feed.xml'`, 'label draft loaded');
+  await sleep(500);
+  ok('feed updates: an album that already names a publisher does not get the entry', await evaluate(`${entryText.replace('return ', 'return !')}`));
+
   // ── No key, no secret in any request to MSP's own origin, ever ──
   const toApp = requests.filter(r => r.url.startsWith(APP));
   const leakToApp = toApp.filter(r => JSON.stringify(r).includes(KEY_ID) || JSON.stringify(r).includes(SECRET));

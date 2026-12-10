@@ -26,7 +26,7 @@
    light theme, so the border and the icon carry the color. */
 .media-note--warning {
   background: var(--warning-bg);
-  border-color: var(--warning, #f59e0b);
+  border-color: var(--warning);
 }
 
 .media-note-actions,

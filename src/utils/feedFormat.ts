@@ -17,8 +17,11 @@ export const MSP_GENERATOR = `${GENERATOR_NAME} (feed format ${FEED_FORMAT_VERSI
  * 0 for an MSP feed from before the stamp, null for a feed MSP did not make
  * (another tool's, or one with no <generator>). A null feed gets no notice.
  */
-export function readFeedFormat(generator: string | undefined): number | null {
-  const text = (generator ?? '').trim();
+export function readFeedFormat(generator: unknown): number | null {
+  // A damaged localStorage draft can hold anything here (storage.ts does not
+  // clean this field), and a throw in the banner blanks the whole app.
+  if (typeof generator !== 'string') return null;
+  const text = generator.trim();
   // Every MSP generator so far starts with "MSP 2.0". The parser keeps the
   // feed's own text; an absent tag reads as "", so it is not mistaken for MSP.
   if (!text.startsWith('MSP 2.0')) return null;

@@ -90,6 +90,10 @@ describe('readFeedFormat', () => {
     expect(readFeedFormat('RSS Blue v1.0')).toBeNull();
     expect(readFeedFormat('')).toBeNull();
     expect(readFeedFormat(undefined)).toBeNull();
+    // A damaged stored draft: never a throw, which would blank the app.
+    expect(readFeedFormat(42)).toBeNull();
+    expect(readFeedFormat({ text: 'MSP 2.0' })).toBeNull();
+    expect(readFeedFormat(null)).toBeNull();
     // Only MSP's own name at the start counts.
     expect(readFeedFormat('Made with not MSP 2.0 (feed format 3)')).toBeNull();
   });
@@ -134,6 +138,11 @@ describe('pendingFeedUpdates', () => {
   it('shows nothing for a new feed at the current format', () => {
     expect(pendingFeedUpdates('album', albumWith(`${OLD_MSP} (feed format 4)`), {}, list))
       .toEqual({ action: [], auto: [] });
+  });
+
+  it('shows nothing for a damaged draft whose generator is not text', () => {
+    const damaged = { ...createEmptyAlbum(), generator: 7 } as unknown as Album;
+    expect(pendingFeedUpdates('album', damaged, {}, list)).toEqual({ action: [], auto: [] });
   });
 
   it('shows nothing for a feed another tool made, or no feed', () => {

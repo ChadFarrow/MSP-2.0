@@ -3,6 +3,7 @@ import type { Album, Track, Person, ValueBlock, ValueRecipient, Funding, Publish
 import { DEFAULT_TRANSCRIPT_TYPE } from '../types/feed';
 import { formatRFC822Date } from './dateUtils';
 import { publisherParties } from './publisherParties';
+import { MSP_GENERATOR } from './feedFormat';
 
 // Characters XML 1.0 forbids even when escaped: C0 controls other than tab,
 // LF and CR, U+FFFE/U+FFFF, and lone surrogates. One of them makes the whole
@@ -403,8 +404,9 @@ const generateCommonChannelElements = (data: BaseChannelData, medium: string, le
   // Language
   lines.push(`${indent(level)}<language>${escapeXml(data.language)}</language>`);
 
-  // Generator - always use MSP 2.0 since we're generating the feed
-  lines.push(`${indent(level)}<generator>MSP 2.0 - Music Side Project Studio</generator>`);
+  // Generator: always MSP's own, with the feed format number (feedFormat.ts), so a
+  // later MSP can tell which changes this feed predates. Never the parsed value.
+  lines.push(`${indent(level)}<generator>${escapeXml(MSP_GENERATOR)}</generator>`);
 
   // Dates
   lines.push(`${indent(level)}<pubDate>${formatRFC822Date(data.pubDate)}</pubDate>`);

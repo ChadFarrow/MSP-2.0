@@ -25,6 +25,11 @@ const BETA_FEATURES = [
     where: 'tracks and publisher catalog albums',
     what: 'marks where new listeners should start',
   },
+  {
+    name: 'Upload to my Cloudflare R2',
+    where: 'album editor',
+    what: 'uploads your songs and art to your own R2 bucket and publishes the feed next to them',
+  },
 ];
 
 /**

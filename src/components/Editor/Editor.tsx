@@ -36,6 +36,7 @@ import { PubDateInput } from '../PubDateInput';
 import { ConfirmModal } from '../modals/ConfirmModal';
 import { NewFeedGuidModal } from '../modals/NewFeedGuidModal';
 import { TrackGuidBanner, TrackGuidField } from './TrackGuidField';
+import { BucketUploadSection } from '../BucketUpload/BucketUploadSection';
 
 // Roles Reference Modal
 function RolesModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
@@ -463,6 +464,9 @@ export function Editor() {
               </div>
             </div>
           </Section>
+
+          {/* Upload songs and art to the artist's own R2 bucket (beta, album feeds only) */}
+          {showBeta && state.feedType === 'album' && <BucketUploadSection />}
 
           {/* Artwork Section */}
           <Section title={isVideo ? "Video Artwork" : "Album Artwork"} icon={isVideo ? "🎬" : "🎨"}>

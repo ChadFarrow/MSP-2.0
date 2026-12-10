@@ -81,6 +81,7 @@ const chrome = spawn('google-chrome', [
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let ws; let msgId = 0; const pending = new Map(); const listeners = [];
 const requests = []; const apiCalls = []; const consoleErrors = [];
+let failArtistPut = false; // set by failNextArtistWrite() in the artist feed block
 
 async function connect() {
   for (let i = 0; i < 50; i++) {
@@ -148,6 +149,14 @@ async function main() {
   listeners.push(m => {
     if (m.method === 'Network.requestWillBeSent') requests.push({ url: m.params.request.url, method: m.params.request.method, headers: m.params.request.headers, postData: m.params.request.postData || '' });
     if (m.method === 'Network.requestWillBeSentExtraInfo') requests.push({ url: '(extra)', method: '', headers: m.params.headers, postData: '' });
+    if (m.method === 'Fetch.requestPaused' && m.params.request.url.startsWith(S3)) {
+      // Only publisher.xml is paused here (see failNextArtistWrite): fail its PUT once, pass the rest.
+      if (m.params.request.method === 'PUT' && failArtistPut) {
+        failArtistPut = false;
+        send('Fetch.failRequest', { requestId: m.params.requestId, errorReason: 'ConnectionReset' });
+      } else send('Fetch.continueRequest', { requestId: m.params.requestId });
+      return;
+    }
     if (m.method === 'Fetch.requestPaused') {
       apiCalls.push(`${m.params.request.method} ${m.params.request.url}`);
       send('Fetch.fulfillRequest', { requestId: m.params.requestId, responseCode: 503, responseHeaders: [{ name: 'content-type', value: 'application/json' }], body: Buffer.from('{"error":"blocked in test"}').toString('base64') });
@@ -411,6 +420,22 @@ async function main() {
   ok('a key kept for this page only is gone after a reload', await waitFor(`return !!document.getElementById('bucket-provider') && !document.getElementById('bucket-unlock')`, 'connect form after reload'));
 
   // ── Artist feed: publisher.xml lists every album in the bucket, each album points back ──
+  const failNextArtistWrite = async () => {
+    failArtistPut = true;
+    await send('Fetch.enable', { patterns: [{ urlPattern: `${APP}/api/*` }, { urlPattern: `${S3}/${BUCKET}/publisher.xml*` }] });
+  };
+  const connectMemoryOnly = async () => {
+    await evaluate(`
+      __t.setVal(document.getElementById('bucket-s3-url'), '${S3}/${BUCKET}');
+      __t.setVal(document.getElementById('bucket-public-url'), '${S3}/${BUCKET}');
+      document.getElementById('bucket-key-id').value = '${KEY_ID}';
+      document.getElementById('bucket-secret').value = '${SECRET}';
+      const keep = [...__t.section().querySelectorAll('.bucket-check')].find(l => l.textContent.includes('Remember this key')).querySelector('input');
+      if (keep.checked) keep.click();
+      return true;`);
+    await sleep(200);
+    await evaluate(`__t.button('Test and connect').click(); return true;`);
+  };
   const newAlbum = async (title) => {
     await evaluate(`[...document.querySelectorAll('.bottom-toolbar-btn')].find(b => b.textContent.includes('New')).click(); return true;`);
     await waitFor(`return !!__t.button('Start Blank')`, 'new feed choice');
@@ -440,16 +465,7 @@ async function main() {
 
   await newAlbum('Artist Album One');
   await waitFor(`return !!document.getElementById('bucket-s3-url')`, 'connect form for the artist feed');
-  await evaluate(`
-    __t.setVal(document.getElementById('bucket-s3-url'), '${S3}/${BUCKET}');
-    __t.setVal(document.getElementById('bucket-public-url'), '${S3}/${BUCKET}');
-    document.getElementById('bucket-key-id').value = '${KEY_ID}';
-    document.getElementById('bucket-secret').value = '${SECRET}';
-    const keep = [...__t.section().querySelectorAll('.bucket-check')].find(l => l.textContent.includes('Remember this key')).querySelector('input');
-    if (keep.checked) keep.click();
-    return true;`);
-  await sleep(200);
-  await evaluate(`__t.button('Test and connect').click(); return true;`);
+  await connectMemoryOnly();
   await waitFor(`return document.getElementById('bucket-slug')?.value === 'artist-album-one'`, 'artist album one folder', 20000);
   ok('artist feed: the first album uploads its song and cover', /2 uploaded/.test(await uploadSong('01 First Song.mp3')));
   ok('artist feed: the switch is off while the bucket has no publisher.xml', await waitFor(`const box = document.querySelector('#bucket-artist-feed input[type=checkbox]'); return box && !box.checked && __t.text().includes('publisher.xml')`, 'artist switch'));
@@ -460,9 +476,26 @@ async function main() {
   await evaluate(`__t.button('Publish the album and artist feeds').click(); return true;`);
   const noAbout = await waitFor(`const e = __t.section().querySelector('.bucket-step .bucket-error'); return e && e.textContent`, 'artist save gate', 20000);
   ok('artist feed: the Save gate asks for the description before anything is written', /Artist feed/.test(noAbout) && /Description/i.test(noAbout) && (await publicText('artist-album-one.xml')) === null, noAbout);
+  // The first artist write fails (the connection drops): the album feed is out, with a link to a GUID no feed has yet.
+  await failNextArtistWrite();
   await evaluate(`__t.setVal(document.getElementById('bucket-artist-about'), 'A test artist from the sandbox.'); __t.button('Publish the album and artist feeds').click(); return true;`);
+  const failed = await waitFor(`const e = __t.section().querySelector('.bucket-step .bucket-error'); return e && e.textContent`, 'artist write failure', 30000);
+  ok('artist feed: a failed artist write says the album feed is published, and asks for Publish again', /album feed is published, but the artist feed was not written/.test(failed) && /Publish again/.test(failed) && (await publicText('artist-album-one.xml')) !== null && (await publicText('publisher.xml')) === null, failed);
+  // A reload makes a new random GUID for a new artist feed, so the album's link names a GUID that no feed has.
+  // Wait for the editor's draft save (500 ms after the last change): this script changes the album
+  // faster than that, so without the wait the reload brings back the album from before the upload.
+  await waitFor(`const a = JSON.parse(localStorage.getItem('msp2-album-data')); return a.tracks[0]?.enclosureUrl && a.publisher?.feedUrl?.endsWith('/publisher.xml')`, 'draft saved', 5000);
+  await load();
+  await waitFor(`return !!document.getElementById('bucket-s3-url')`, 'connect form after the failed artist write');
+  await connectMemoryOnly();
+  await waitFor(`return document.getElementById('bucket-slug')?.value === 'artist-album-one'`, 'artist album one folder again', 20000);
+  await waitFor(`const box = document.querySelector('#bucket-artist-feed input[type=checkbox]'); return box && !box.disabled`, 'artist switch after the read');
+  await evaluate(`const box = document.querySelector('#bucket-artist-feed input[type=checkbox]'); if (!box.checked) box.click(); return true;`);
+  await waitFor(`return !!document.getElementById('bucket-artist-about')`, 'artist fields again');
+  ok('artist feed: the album\'s own link to publisher.xml is not taken for another publisher after that', await evaluate(`return !document.querySelector('#bucket-artist-feed .bucket-warning') && !!__t.button('Publish the changes and the artist feed') && !__t.button('Publish the changes and the artist feed').disabled`));
+  await evaluate(`__t.setVal(document.getElementById('bucket-artist-about'), 'A test artist from the sandbox.'); __t.button('Publish the changes and the artist feed').click(); return true;`);
   const first = await waitFor(`const m = [...__t.section().querySelectorAll('.bucket-message')].find(m => m.textContent.includes('artist feed is published') || m.classList.contains('bucket-error')); return m && m.textContent`, 'artist publish', 30000);
-  ok('artist feed: one Publish writes the album feed and the artist feed', /The artist feed is published too/.test(first), first);
+  ok('artist feed: Publish again writes the artist feed and repairs the album\'s link', /The artist feed is published too/.test(first), first);
   const pub1 = await publicText('publisher.xml');
   const album1 = await publicText('artist-album-one.xml');
   const guid1 = await evaluate(`return [...document.querySelectorAll('input')].find(i => i.closest('.form-group')?.innerText.includes('Podcast GUID'))?.value`);
@@ -492,6 +525,7 @@ async function main() {
   await waitFor(`return document.getElementById('bucket-slug')?.value === 'label-album'`, 'label album folder', 20000);
   await evaluate(`__t.setVal(document.querySelector('input[placeholder="https://example.com/publisher-feed.xml"]'), 'https://label.example.com/feed.xml'); return true;`);
   ok('artist feed: an album that names another publisher (a label) is refused, and Publish is off', await waitFor(`const warn = __t.section().querySelector('#bucket-artist-feed .bucket-warning'); const btn = __t.button('Publish the album and artist feeds'); return warn && warn.textContent.includes('another publisher') && btn && btn.disabled`, 'label refused', 15000));
+  ok('artist feed: no line says the label album is added', await evaluate(`const t = document.getElementById('bucket-artist-feed').innerText; return !t.includes('is added when you publish') && !t.includes('this album is its first')`));
   ok('artist feed: the artist feed was not changed by the refused album', (await publicText('publisher.xml')) === pub2);
 
   // ── Feed updates: an album from an older MSP hears about the panel (src/data/feedUpdates.ts, version 2) ──

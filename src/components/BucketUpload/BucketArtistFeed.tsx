@@ -30,13 +30,14 @@ export function BucketArtistFeed({
     <fieldset className="bucket-artist" id="bucket-artist-feed">
       <legend className="bucket-step-title">Artist feed</legend>
       <label className="bucket-check">
-        <input type="checkbox" checked={on} onChange={e => onToggle(e.target.checked)} disabled={inBucket?.status === 'other'} />
+        <input type="checkbox" checked={on} onChange={e => onToggle(e.target.checked)} disabled={!inBucket || inBucket.status === 'other'} />
         Also publish my artist feed: one feed that lists every album in this bucket
       </label>
       <p className="bucket-hint">
         Podcast apps show it as your artist page, and each album points back to it. It lives at <code className="bucket-code">{publisherUrl}</code>; MSP adds each
         album you publish here.
       </p>
+      {!inBucket && <p className="bucket-hint" role="status">Checking the bucket for an artist feed…</p>}
       {inBucket?.status === 'other' && (
         <p className="bucket-message bucket-warning">
           publisher.xml in this bucket is not an artist feed MSP can read, so MSP leaves it as it is.
@@ -87,11 +88,14 @@ export function BucketArtistFeed({
             />
             <span id="bucket-artist-image-hint" className="bucket-hint">Left empty: the album art. Or the address of another square image, such as one in this bucket.</span>
           </div>
-          <p className="bucket-hint">
-            {albums.length === 0
-              ? 'The artist feed is new: this album is its first.'
-              : `Albums in it now: ${albums.map(a => a.title || a.feedGuid).join(', ')}.${thisOneIn ? '' : ' This album is added when you publish.'}`}
-          </p>
+          {/* A label album is not added (the alert above says why), so no line may say it is. */}
+          {(albums.length > 0 || !linkToOther) && (
+            <p className="bucket-hint">
+              {albums.length === 0
+                ? 'The artist feed is new: this album is its first.'
+                : `Albums in it now: ${albums.map(a => a.title || a.feedGuid).join(', ')}.${thisOneIn || linkToOther ? '' : ' This album is added when you publish.'}`}
+            </p>
+          )}
         </>
       )}
     </fieldset>

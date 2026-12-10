@@ -138,6 +138,10 @@ export function BucketPublish({ session, slug, onPublished }: { session: BucketS
           setError('publisher.xml in this bucket is not an artist feed MSP can read, so MSP leaves it. Clear "Also publish my artist feed" to publish the album alone.');
           return;
         }
+        if (found.status === 'feed' && !found.etag) {
+          setError('The bucket answers without an ETag header, so MSP can not update the artist feed without a risk of overwriting another change. Paste the upload CORS policy from "Before you connect" again (it lets the browser read the ETag), or clear "Also publish my artist feed" to publish the album alone.');
+          return;
+        }
         const existing = found.status === 'feed' ? found.feed : null;
         const guid = existing?.podcastGuid || newPublisherGuid;
         if (albumLinkTo(album, guid, publisherUrl) === 'other') {
@@ -184,17 +188,22 @@ export function BucketPublish({ session, slug, onPublished }: { session: BucketS
       let artistXml: string | null = null;
       if (artist) {
         setBusy('Publishing the artist feed (publisher.xml)…');
-        const written = await writeFeed(ctx, PUBLISHER_FEED_KEY, artist.xml, artist.feed.podcastGuid, { lastEtag: artist.etag });
-        if (written.status === 'conflict') {
-          setError(
-            written.sameFeed
-              ? 'The album feed is published, but the artist feed changed while MSP wrote it (another browser or tool). Select Publish again: MSP reads it fresh and adds this album.'
-              : 'The album feed is published, but another artist feed is at publisher.xml in this bucket. MSP does not replace it.'
-          );
-        } else {
-          artistXml = artist.xml;
-          setArtistInBucket({ status: 'feed', feed: artist.feed, etag: written.etag });
-          setArtistPublished(artist.feed.podcastGuid);
+        // The album feed is already written: an error here must not say that nothing was published.
+        try {
+          const written = await writeFeed(ctx, PUBLISHER_FEED_KEY, artist.xml, artist.feed.podcastGuid, { lastEtag: artist.etag });
+          if (written.status === 'conflict') {
+            setError(
+              written.sameFeed
+                ? 'The album feed is published, but the artist feed changed while MSP wrote it (another browser or tool). Select Publish again: MSP reads it fresh and adds this album.'
+                : 'The album feed is published, but another artist feed was written to publisher.xml at the same time. Select Publish again: MSP reads that feed and adds this album to it.'
+            );
+          } else {
+            artistXml = artist.xml;
+            setArtistInBucket({ status: 'feed', feed: artist.feed, etag: written.etag });
+            setArtistPublished(artist.feed.podcastGuid);
+          }
+        } catch (e) {
+          setError(`The album feed is published, but the artist feed was not written: ${e instanceof BucketError ? e.message : 'the storage host did not answer.'} Select Publish again.`);
         }
       }
       setLastArtistXml(artistXml);

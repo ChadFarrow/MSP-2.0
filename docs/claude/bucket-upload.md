@@ -53,23 +53,33 @@ bucket root (`PUBLISHER_FEED_KEY`), listing every album MSP published there. One
   and owner come from the first album. No value block: the feed is listed, not played, and an empty
   recipient row would fail the Save gate.
 - **Order of a Publish with the switch on**: read `publisher.xml` (signed GET, past every cache) →
-  refuse a file that is not a publisher feed (`readArtistFeed` → `other`) → refuse an album that
-  names another publisher (`albumLinkTo` → `other`: a GUID that is not this feed's, or a URL-only
-  publisher that is not this feed's address; MSP never overwrites another claim, as in
-  `docs/claude/publisher-catalog.md`) → set the album's `<podcast:publisher>` (`withPublisherLink`,
+  refuse a file that is not a publisher feed (`readArtistFeed` → `other`) → refuse an existing feed
+  read without an ETag (a CORS policy that hides it: every conditional write would end in a
+  conflict) → refuse an album that names another publisher (`albumLinkTo` → `other`: a GUID that is
+  not this feed's, or a URL-only publisher that is not this feed's address; MSP never overwrites
+  another claim, as in `docs/claude/publisher-catalog.md`) → set the album's `<podcast:publisher>` (`withPublisherLink`,
   keeps a stated role) → `upsertAlbum` (adds at the end, or refreshes the row in place, keeping its
   GUID spelling, role and pin) → the publisher Save gate → album feed write → only after that the
   artist feed write, `If-Match` the ETag read a moment before (`If-None-Match: *` for a new one).
   The album's new publisher link is dispatched to the editor only after its feed is written.
 - **A conflict on `publisher.xml`** (another browser or tool wrote it between the read and the write)
   leaves the album feed published and asks for Publish again; the next read adds the album. The
-  artist feed is never replaced blind.
+  artist feed is never replaced blind. A thrown error on that write says the same ("The album feed
+  is published, but…"), never "not published".
+- **A link to this bucket's `publisher.xml` is always this artist feed**, whatever GUID it carries:
+  `albumLinkTo` checks the address first. The first Publish links the album to a new GUID before
+  `publisher.xml` exists; when that write fails, or another tab creates `publisher.xml` first, the
+  GUID is in no feed. Checked by GUID first, that link read as "another publisher" and locked the
+  album out of its own artist feed (found by the review gate; pinned in `bucketPublisher.test.ts`).
+- **The fields** come from the read when the panel opens. Publish writes them over the feed's own,
+  so an edit made on another computer after this panel opened is replaced (If-Match covers only the
+  moment between Publish's own read and its write). One artist per bucket makes this rare.
 - **The GUID**: a new artist feed gets `crypto.randomUUID()`, once per mount; after that the GUID is
   read back from `publisher.xml`, so every album and every computer uses the same one.
 - **Tell podcast apps** sends the album first, then the artist feed with `medium=publisher`, so a
   failure on the second never hides the first result.
 - **The switch** is on by itself when the bucket already has an artist feed (the fields fill from
-  it), off otherwise.
+  it), off otherwise, and disabled while the bucket is read.
 - **Feed updates** (`src/data/feedUpdates.ts`, version 2, beta, album): the "Show me" button opens
   the panel's Section (`section-bucket-upload`). Not `section-publisher-feed`: that id is the album
   editor's own "Publisher Feed (Advanced)" section. The fieldset inside the panel is

@@ -57,12 +57,16 @@ export function resolvedArtistFields(fields: ArtistFeedFields, album: Album): Ar
 export type AlbumLink = 'none' | 'this' | 'other';
 
 export function albumLinkTo(album: Album, publisherGuid: string, publisherUrl: string): AlbumLink {
+  // This bucket's own publisher.xml is this artist feed, whatever GUID the link carries. A first
+  // Publish links the album to a new GUID before publisher.xml is written; when that write fails,
+  // or another tab created publisher.xml first, the GUID is in no feed, and only the address
+  // tells that the link is MSP's own. withPublisherLink then writes the real GUID.
+  const url = album.publisher?.feedUrl?.trim();
+  if (url && url === publisherUrl) return 'this';
   const guid = album.publisher?.feedGuid?.trim();
   if (guid) return sameGuid(guid, publisherGuid) ? 'this' : 'other';
   // A publisher named by its address only (the Publisher Feed URL field, before a lookup fills the GUID) is still a claim.
-  const url = album.publisher?.feedUrl?.trim();
-  if (url) return url === publisherUrl ? 'this' : 'other';
-  return 'none';
+  return url ? 'other' : 'none';
 }
 
 /**

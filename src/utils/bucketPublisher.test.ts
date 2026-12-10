@@ -96,6 +96,16 @@ describe('the album points back to the artist feed', () => {
     expect(withPublisherLink(ours, PUB_GUID, PUB_URL).publisher).toEqual({ feedGuid: PUB_GUID, feedUrl: PUB_URL });
   });
 
+  it('repairs a link to this bucket\'s publisher.xml with a GUID no feed has (a failed or raced first Publish)', () => {
+    // The album was linked to a new GUID, then the publisher.xml write failed, or another tab wrote it first.
+    const stale = { ...album('a-1', 'first'), publisher: { feedGuid: 'stale-guid', feedUrl: PUB_URL, rel: 'artist' } };
+    expect(albumLinkTo(stale, PUB_GUID, PUB_URL)).toBe('this');
+    expect(withPublisherLink(stale, PUB_GUID, PUB_URL).publisher).toEqual({ feedGuid: PUB_GUID, feedUrl: PUB_URL, rel: 'artist' });
+    // Another address with another GUID is still another publisher.
+    const label = { ...album('a-1', 'first'), publisher: { feedGuid: 'stale-guid', feedUrl: 'https://label.example.com/feed.xml' } };
+    expect(albumLinkTo(label, PUB_GUID, PUB_URL)).toBe('other');
+  });
+
   it('writes the link back into the album feed as podcast:publisher with a publisher remoteItem', () => {
     const xml = buildBucketFeedXml(withPublisherLink(album('a-1', 'first'), PUB_GUID, PUB_URL), 'https://music.example.com/first.xml', NOW);
     expect(xml).toMatch(new RegExp(`<podcast:publisher>\\s*<podcast:remoteItem medium="publisher" feedGuid="${PUB_GUID}" feedUrl="${PUB_URL.replace(/[.]/g, '\\.')}"\\s*/>\\s*</podcast:publisher>`));

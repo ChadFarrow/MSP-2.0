@@ -1,4 +1,4 @@
-// "Upload to my Cloudflare R2" (beta): connect the artist's own bucket, upload
+// "Upload to my own storage" (beta): connect the artist's own bucket, upload
 // the album's songs and art (a whole folder or single files), and publish the
 // feed next to them. The design, the security model and the tests are in
 // docs/claude/bucket-upload.md.
@@ -11,16 +11,17 @@ import { BucketConnect, BucketUnlock } from './BucketConnect';
 import { BucketFiles } from './BucketFiles';
 import { BucketPublish } from './BucketPublish';
 import { albumSlug, isValidSlug } from '../../utils/bucketFiles';
-import { feedKey, isR2DevUrl, publicUrlFor } from '../../utils/bucketHost';
+import { feedKey, publicUrlFor, testOnlyReason } from '../../utils/bucketHost';
+import { providerById } from '../../utils/bucketProviders';
+import { isDesktopApp } from '../../utils/desktopApp';
 import { getPlacement, slugFromSelfLink } from '../../utils/bucketFeed';
 import type { BucketPlacement } from '../../utils/bucketFeed';
 import { deleteStoredBucket, getSession, loadStoredBucket, lockSession, subscribeSession } from '../../utils/bucketKeys';
 import type { BucketSession, StoredBucket } from '../../utils/bucketKeys';
 import './BucketUpload.css';
 
-const isDesktopApp = () => typeof window !== 'undefined' && ('__TAURI__' in window || '__TAURI_INTERNALS__' in window);
 
-/** The album's files look like they live in an R2 bucket (a self link, or r2.dev media), so a missing key means a new computer. */
+/** The album's files look like they live in a bucket (a self link, or r2.dev media), so a missing key means a new computer. */
 function looksBucketHosted(album: Album): boolean {
   const raw = album.unknownChannelElements?.['atom:link'];
   const links = raw ? (Array.isArray(raw) ? raw : [raw]) : [];
@@ -36,10 +37,12 @@ function looksBucketHosted(album: Album): boolean {
 }
 
 function ConnectedBar({ session, onForget }: { session: BucketSession; onForget: () => void }) {
+  const provider = providerById(session.target.provider);
+  const testOnly = testOnlyReason(provider, session.target.publicBaseUrl);
   return (
     <div className="bucket-connected">
       <p>
-        Connected to the bucket <strong>{session.target.bucket}</strong>. Public address: <code className="bucket-code">{session.target.publicBaseUrl}</code>
+        Connected to the bucket <strong>{session.target.bucket}</strong> on {provider.name}. Public address: <code className="bucket-code">{session.target.publicBaseUrl}</code>
       </p>
       <div className="bucket-actions">
         <button type="button" className="btn btn-secondary btn-small" onClick={lockSession}>Lock</button>
@@ -50,12 +53,7 @@ function ConnectedBar({ session, onForget }: { session: BucketSession; onForget:
           ? 'The key locks itself after 15 minutes without an upload; your passphrase opens it again.'
           : 'This key is not saved: it goes when you close or reload the page.'}
       </p>
-      {isR2DevUrl(session.target.publicBaseUrl) && (
-        <p className="bucket-message bucket-warning">
-          This r2.dev address is for tests: Cloudflare limits its speed, and podcast apps keep the first address they see. Connect a custom domain to the bucket
-          before a real release.
-        </p>
-      )}
+      {testOnly && <p className="bucket-message bucket-warning">{testOnly}</p>}
     </div>
   );
 }
@@ -132,7 +130,7 @@ export function BucketUploadSection() {
 
   let body;
   if (isDesktopApp()) {
-    body = <p className="bucket-intro">Uploading to R2 works in the web app for now: open musicsideproject.com in a browser.</p>;
+    body = <p className="bucket-intro">Uploading to your own storage works in the web app for now: open musicsideproject.com in a browser.</p>;
   } else if (session) {
     body = (
       <>
@@ -150,7 +148,7 @@ export function BucketUploadSection() {
   }
 
   return (
-    <Section title="Upload to my Cloudflare R2" icon="☁️">
+    <Section title="Upload to my own storage" icon="☁️">
       <div className="beta-field bucket-upload">
         <p className="bucket-beta-line"><BetaTag /> Your own storage: you keep the files, MSP builds the feed.</p>
         {body}

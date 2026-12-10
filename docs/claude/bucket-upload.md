@@ -1,0 +1,137 @@
+# Upload to my own storage (beta): agent reference
+
+Read this before changing `src/utils/{s3Sign,bucketHost,bucketProviders,bucketKeys,bucketUpload,bucketFiles,bucketFeed}.ts`,
+`src/components/BucketUpload/**`, `tools/local-s3.mjs` or the `Content-Security-Policy` in `vercel.json`.
+
+The album editor's beta section "Upload to my own storage" lets an artist connect their own
+S3-compatible bucket (Cloudflare R2 first, as the suggested free choice), drop an album folder,
+and publish the feed next to the files. Everything happens in the browser: MSP's server never sees
+the key, the files or the requests. The design record is
+`docs/superpowers/specs/2026-12-10-r2-bucket-upload.md`; the list of hosts for people is
+`docs/hosting/s3-compatible-hosts.md`.
+
+## Flow
+
+1. **Connect** (`BucketConnect.tsx`): the artist picks a host (`bucketProviders.ts`), pastes the S3
+   address, the public address and a key. `checkConnection()` writes `msp-connection-check.txt`
+   with a signed PUT, probes `If-None-Match` / `If-Match` on the same file, then reads it back from
+   the public address. The key is saved only after that works.
+2. **Album folder** (`SlugStep` in `BucketUploadSection.tsx`): one folder per album, named from the
+   title; the feed is `<slug>.xml` next to it. The folder name is fixed once a feed is published
+   from this browser (placement in localStorage `msp-bucket-placements`) or the album's feed
+   carries a self link under this public address.
+3. **Songs and art** (`BucketFiles.tsx`): a folder pick (`webkitdirectory`), files, or a drop (a
+   dropped folder is walked with `webkitGetAsEntry`). `planFiles()` drops junk (`.DS_Store`,
+   `Thumbs.db`, `._*`, empty files), sorts by `naturalCompare` (2 before 10), maps song *i* to track
+   *i* (new tracks after the last one), and picks the cover by name (`cover`, `folder`, `front`, …)
+   or the first image. The artist can change every row. Before any byte goes out, MSP reads
+   `<slug>.xml` in the bucket: another album's feed there stops the upload.
+4. **Upload**: media names are content-coded, `<stem>.<sha256[0:8]>.<ext>`. A public HEAD with the
+   same size, or a 412, means "already there". Then `uploadActions()` dispatches by **track id**,
+   looked up at dispatch time (rule "Async writes dispatch by stable id"): URL, length, type,
+   duration (title only when empty), album art.
+5. **Publish** (`BucketPublish.tsx`): the Save gate (`getSaveBlockers('publish')`), then
+   `buildBucketFeedXml()` (fresh `lastBuildDate`, `atom:link rel="self"`), then `writeFeed()`:
+   `If-None-Match: *` the first time, `If-Match: <last ETag>` after. A 412 reads the feed there:
+   the same `podcast:guid` asks "Replace it?", another one refuses. After the write MSP reads the
+   feed and every file back from the public address.
+6. **Tell podcast apps**: `/api/pubnotify` with `podcastIndexNotifyQuery()` (always a `medium`, the
+   podping hot spot). Blocked for a hidden feed (`itunesBlock`), a test-only address (r2.dev), an
+   address that is not https, and any `getFeedUrlError()`.
+
+Media first, the feed last, every time: an app reading the feed mid-upload never meets a file the
+bucket lacks.
+
+## Security model (the key is the artist's)
+
+- **Signing** (`s3Sign.ts`): SigV4 with WebCrypto, Authorization header only (no presigned URL in
+  any address bar, log or Referer). The secret becomes a **non-extractable** HMAC key of
+  `"AWS4" + secret`; the raw string is dropped. AWS test vectors pin the signer.
+- **Where requests go**: a known host accepts only its own S3 hosts (`readEndpoint` per preset),
+  so a typo can not aim signed requests elsewhere. "Other S3-compatible storage" takes any https
+  host: the artist names their own. The secret never leaves the page either way, and SigV4 signs
+  the `host`, so a signature made for one host is useless at another. Every signed fetch uses
+  `credentials: 'omit'`, `referrerPolicy: 'no-referrer'`, `redirect: 'error'`, `cache: 'no-store'`.
+- **At rest** (`bucketKeys.ts`): IndexedDB `msp-bucket-keys`, sealed with PBKDF2-SHA256 (600,000
+  rounds, 16-byte salt) + AES-256-GCM; the additional data is `sealContext(target)` (endpoint,
+  bucket, public address, and the addressing and region when they are not the defaults), so a
+  record edited to point somewhere else does not open. Passphrase: 10 characters minimum. Or no
+  storage at all ("Remember" off): memory only.
+- **In memory**: one session object; it locks after 15 minutes without an upload and on reload.
+- **Inputs**: the key ID, the secret and the passphrases are uncontrolled inputs. Their values
+  never enter React state or a `value` attribute (no CSS-selector exfiltration), and the form is
+  reset after use.
+- **Errors**: `BucketError` messages carry only the S3 `<Code>` word, never a body, a header or a
+  URL with a signature.
+- **Never on MSP's server**: no `/api` route receives the key or the files; a new computer needs
+  the key pasted again (the panel says so when the album looks bucket-hosted). NIP-44 key backup is
+  a later step and not built.
+- **CSP** (`vercel.json`, every path but `/api/`): `script-src 'self'` is the guard that matters
+  while a key is unlocked: no inline script, no `javascript:` URL, no injected `<script>` runs.
+  `connect-src 'self' https: wss:` has to stay wide (media size probes, feeds, Blossom, Nostr
+  relays and the artist's own bucket host), so it is not the guard. `contentSecurityPolicy.test.ts`
+  pins the strict parts. The build has no inline script and no `eval`; keep it that way, or the page
+  goes blank in production. The Vercel preview toolbar is blocked by this policy, on purpose.
+- **What it can not stop**: a script that runs in the page while the key is unlocked can use it.
+  That is why the panel asks for a key scoped to one bucket, and why the lock is short.
+
+## Hosts (presets)
+
+`bucketProviders.ts` holds one preset per checked host; the rest of the code is shared. A preset
+says how to read the pasted S3 address (path or virtual-hosted style, region from the host),
+`addressing`, `publicAcl` (Spaces, Scaleway and Vultr make files public one by one, so MSP sends
+`x-amz-acl: public-read`; AWS refuses ACLs on new buckets, so it must stay off there), the public
+address rules, how CORS is set (`json`: paste in a dashboard; `cli`: one `aws s3api
+put-bucket-cors` command), the key steps and a price line with the date it was read.
+
+**Adding a host:** check its own docs first for (1) bucket CORS that allows signed PUT/HEAD/GET from
+any origin and exposes ETag, (2) a public read address with no auth, (3) a key that can be limited
+to one bucket. Add the preset, a case to `bucketProviders.test.ts`, and a row to
+`docs/hosting/s3-compatible-hosts.md` (a test fails while the doc misses a preset's name). A host
+that fails goes in that doc's "Hosts that do not work" list with the reason, not in the code.
+
+**Conditional writes are probed, not assumed.** Only some hosts document `If-None-Match` /
+`If-Match` on PutObject (R2, AWS, Scaleway). `checkConnection()` tries both on its own check file;
+a host that ignores them (writes anyway), refuses them (an error such as 501) or whose CORS blocks
+the header gets `conditionalWrites: false`, and `writeFeed()` then reads the feed first and
+compares guid and ETag. That read-then-write can lose a race the conditional write would catch; the
+panel tells the artist.
+
+**CORS:** one rule, `AllowedOrigins: ["*"]`, GET/HEAD/PUT, the signing headers listed by name
+(`Access-Control-Allow-Headers: *` never covers `Authorization`), ETag exposed. One rule, so the
+answer never depends on how a host orders rules, and a CDN-cached response always says `*`.
+
+## Tests
+
+- Unit: `s3Sign.test.ts` (AWS vectors), `bucketHost.test.ts`, `bucketProviders.test.ts`,
+  `bucketKeys.test.ts`, `bucketUpload.test.ts` (conditional and read-first paths, ACL, virtual
+  addressing, the probes), `bucketFiles.test.ts`, `bucketFeed.test.ts` (the podping `medium`),
+  `xmlGenerator.test.ts` (the self link; output without it is byte-identical),
+  `contentSecurityPolicy.test.ts`.
+- Local S3 server: `tools/local-s3.mjs` (its header has the `docker run` line; versitygw, region
+  `auto`, ports 4000-4099 in the sandbox, `--memory`/`--cpus` limits). It refuses any host but
+  localhost. `setup` makes the bucket, the CORS rule and public read; `check` proves the preflight,
+  both conditional headers (412), an ACL write and a public read.
+- Browser: `tools/e2e-bucket-upload.mjs` (54 checks: connect, wrong key and wrong public address,
+  folder upload and order, fills, publish, conflict and "Replace it", lock/unlock/reload, a folder
+  of another album, Forget, the new-computer note, the "Other" host with region and ACL, and that
+  the key ID reaches only the bucket host and the secret no request at all). Its header has the
+  steps. A development build accepts `http://127.0.0.1` / `localhost` as the S3 and public
+  address for every preset. To write your own: drive it with CDP (`docs/claude/browser-testing.md`), muted Chrome,
+  `DOM.setFileInputFiles` with a folder for the folder input. Answer every `/api` request locally:
+  `pubnotify` and `pisearch` would reach production. Record every request and check that the key ID
+  goes only to the bucket host and the secret goes nowhere.
+- Not testable here: a real R2 bucket (and every other real host), the dashboards, Safari and
+  Firefox folder picks, phones.
+
+## Lessons
+
+- The app's first mount writes the beta flag back to storage, so a test that sets
+  `msp-show-beta` after the page loaded loses it: set it with
+  `Page.addScriptToEvaluateOnNewDocument`.
+- The editor saves the album to localStorage after a delay. A test that changes a field and reloads
+  at once tests the old value: wait until storage holds the new one.
+- versitygw started with `--region auto` refuses a bucket create without a
+  `CreateBucketConfiguration` that names `auto` (`IllegalLocationConstraintException`), and it
+  refuses a signature for another region (`AuthorizationHeaderMalformed`); MSP signs R2 requests
+  with `auto`.

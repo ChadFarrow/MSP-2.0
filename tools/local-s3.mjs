@@ -93,6 +93,8 @@ async function check() {
   console.log(`conditional PUT: first ${first.status} etag=${first.headers.get('etag')}, second (If-None-Match: *) ${second.status} (412 = supported)`);
   const wrongMatch = await s3('PUT', `/${S3_BUCKET}/${key}`, { body: 'three', headers: { 'if-match': '"not-the-etag"', 'content-type': 'text/plain' } });
   console.log(`If-Match with a wrong ETag: ${wrongMatch.status} (412 = supported)`);
+  const acl = await s3('PUT', `/${S3_BUCKET}/acl-${key}`, { body: 'acl', headers: { 'x-amz-acl': 'public-read', 'content-type': 'text/plain' } });
+  console.log(`PUT with x-amz-acl: public-read: ${acl.status}${acl.status >= 300 ? ` ${acl.text.slice(0, 200)}` : ''} (the ACL hosts: Spaces, Scaleway, Vultr)`);
   const pub = await fetch(`${endpoint.origin}/${S3_BUCKET}/${key}`, { headers: { Origin: origin } });
   console.log(`public GET: ${pub.status} "${(await pub.text()).slice(0, 20)}", allow-origin=${pub.headers.get('access-control-allow-origin')}, content-type=${pub.headers.get('content-type')}`);
 }

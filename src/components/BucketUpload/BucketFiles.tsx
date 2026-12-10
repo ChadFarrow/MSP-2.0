@@ -23,7 +23,7 @@ import { touchSession } from '../../utils/bucketKeys';
 import type { BucketSession } from '../../utils/bucketKeys';
 import { secondsToHHMMSS } from '../../utils/audioUtils';
 
-/** R2's limit for one upload (docs, 2026-12-10); MSP does not do multipart uploads. */
+/** The usual S3 limit for one upload (R2 and AWS docs, 2026-12-10); MSP does not do multipart uploads. */
 const MAX_SINGLE_PUT_BYTES = 5 * 1024 ** 3;
 
 interface Probe {

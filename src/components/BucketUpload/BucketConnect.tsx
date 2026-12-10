@@ -1,13 +1,19 @@
 // Connect a bucket (first time, or on a new computer) and unlock a saved key.
 //
+// One form for every S3-compatible host: the artist picks the host, and its
+// preset (bucketProviders.ts) gives the hints, the setup steps, the address
+// rules and the signing details.
+//
 // The Access Key ID, the secret and the passphrase are uncontrolled inputs:
 // their values never enter React state, and React never mirrors them into a
 // `value` attribute that a CSS selector could read. They are read from the
 // form on submit and the form is reset afterwards.
-import { useRef, useState } from 'react';
-import type { FormEvent } from 'react';
-import { BUCKET_CORS_JSON, isValidBucketName, parsePublicBaseUrl, parseS3ApiUrl } from '../../utils/bucketHost';
+import { Fragment, useState } from 'react';
+import type { FormEvent, ReactNode } from 'react';
+import { BUCKET_CORS_JSON, BUCKET_CORS_POLICY, GCS_CORS_JSON, isValidBucketName, parsePublicBaseUrl, parseS3ApiUrl } from '../../utils/bucketHost';
 import type { BucketTarget } from '../../utils/bucketHost';
+import { BUCKET_PROVIDERS, providerById } from '../../utils/bucketProviders';
+import type { BucketProvider, ProviderId } from '../../utils/bucketProviders';
 import { checkConnection } from '../../utils/bucketUpload';
 import { importS3Secret } from '../../utils/s3Sign';
 import {
@@ -24,72 +30,111 @@ import type { StoredBucket } from '../../utils/bucketKeys';
 
 // A development build also accepts the local S3 server the tests use.
 const ALLOW_LOCAL = import.meta.env.DEV;
-const R2_GUIDE = 'https://github.com/ChadFarrow/MSP-2.0/blob/master/docs/hosting/cloudflare-r2.md';
+const HOSTS_GUIDE = 'https://github.com/ChadFarrow/MSP-2.0/blob/master/docs/hosting/s3-compatible-hosts.md';
+const CLI_CORS_JSON = JSON.stringify({ CORSRules: BUCKET_CORS_POLICY }, null, 2);
 
 function field(form: HTMLFormElement, name: string): string {
   const element = form.elements.namedItem(name);
   return element instanceof HTMLInputElement ? element.value : '';
 }
 
-export function CorsHelp() {
+/** Preset text: **word** is bold. Nothing else is markup, so a preset can not inject HTML. */
+function rich(text: string): ReactNode {
+  return text.split('**').map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : <Fragment key={i}>{part}</Fragment>));
+}
+
+function CopyButton({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className="btn btn-secondary btn-small"
+      onClick={() => {
+        navigator.clipboard.writeText(text).then(() => setCopied(true), () => setCopied(false));
+      }}
+    >
+      {copied ? 'Copied' : label}
+    </button>
+  );
+}
+
+export function CorsHelp({ provider, endpoint, bucket, region }: { provider: BucketProvider; endpoint: string | null; bucket: string | null; region: string | null }) {
+  const command =
+    provider.cors === 'gcs'
+      ? `gcloud storage buckets update gs://${bucket ?? '<bucket>'} --cors-file=msp-cors.json`
+      : `aws s3api put-bucket-cors --bucket ${bucket ?? '<bucket>'} --cors-configuration file://msp-cors.json --endpoint-url ${endpoint ?? '<S3 address>'} --region ${region ?? '<region>'}`;
+  const file = provider.cors === 'gcs' ? GCS_CORS_JSON : CLI_CORS_JSON;
   return (
     <details className="bucket-details">
       <summary>Before you connect: set up the bucket</summary>
       <ol className="bucket-steps">
-        <li>
-          In Cloudflare, open <strong>R2</strong>, make a bucket, and turn on its public address: <strong>Settings → Public Development URL</strong> for a test,
-          or <strong>Custom Domains</strong> for a release.
-        </li>
-        <li>
-          In the bucket's <strong>Settings → CORS Policy</strong>, select <strong>Add CORS policy</strong> (or Edit), open the <strong>JSON</strong> tab, and
-          replace what is there with this policy. It lets any site read your files and lets MSP upload with your key; a write without your key is still refused.
-          <pre className="bucket-cors">{BUCKET_CORS_JSON}</pre>
-          <button
-            type="button"
-            className="btn btn-secondary btn-small"
-            onClick={() => {
-              navigator.clipboard.writeText(BUCKET_CORS_JSON).then(() => setCopied(true), () => setCopied(false));
-            }}
-          >
-            {copied ? 'Copied' : 'Copy the policy'}
-          </button>
-        </li>
-        <li>
-          Make a key for this bucket only: <strong>R2 → Overview → API Tokens: Manage → Create Account API token</strong>. Permission{' '}
-          <strong>Object Read &amp; Write</strong>, and under the bucket choice select only this bucket. Copy the <strong>Access Key ID</strong> and the{' '}
-          <strong>Secret Access Key</strong>: Cloudflare shows the secret once.
-        </li>
+        {provider.setupSteps.map((step, i) => (
+          <li key={i}>
+            {rich(step)}
+            {i === provider.setupSteps.length - 1 && provider.cors === 'json' && (
+              <>
+                {' '}It lets any site read your files and lets MSP upload with your key; a write without your key is still refused.
+                <pre className="bucket-cors">{BUCKET_CORS_JSON}</pre>
+                <CopyButton text={BUCKET_CORS_JSON} label="Copy the policy" />
+              </>
+            )}
+            {i === provider.setupSteps.length - 1 && (provider.cors === 'cli' || provider.cors === 'gcs') && (
+              <>
+                {' '}{provider.cors === 'gcs' ? 'With the gcloud CLI' : 'With the AWS CLI'}: save this as <code className="bucket-code">msp-cors.json</code>,
+                <pre className="bucket-cors">{file}</pre>
+                <CopyButton text={file} label="Copy the file" />
+                <span className="bucket-hint">then run, signed in with a key or account that may change the bucket:</span>
+                <pre className="bucket-cors">{command}</pre>
+                <CopyButton text={command} label="Copy the command" />
+              </>
+            )}
+          </li>
+        ))}
+        <li>{rich(provider.keySteps)}</li>
       </ol>
       <p className="bucket-note">
-        The full guide, with every click: <a href={R2_GUIDE} target="_blank" rel="noopener noreferrer">Host your MSP feed on Cloudflare R2</a>.
+        More on {provider.name}: <a href={provider.guide} target="_blank" rel="noopener noreferrer">its guide</a>.
+        {' '}Every host MSP knows, with prices: <a href={HOSTS_GUIDE} target="_blank" rel="noopener noreferrer">storage hosts for MSP</a>.
       </p>
     </details>
   );
 }
 
 export function BucketConnect({ newDeviceHint, onConnected }: { newDeviceHint: boolean; onConnected: (notice: string | null) => void }) {
-  const formRef = useRef<HTMLFormElement>(null);
+  const [providerId, setProviderId] = useState<ProviderId>('r2');
   const [s3Url, setS3Url] = useState('');
   const [bucketName, setBucketName] = useState('');
+  const [regionInput, setRegionInput] = useState('');
   const [publicUrl, setPublicUrl] = useState('');
+  const [customAcl, setCustomAcl] = useState(false);
   const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const parsedEndpoint = s3Url.trim() ? parseS3ApiUrl(s3Url, ALLOW_LOCAL) : null;
-  const needsBucketField = parsedEndpoint?.ok === true && parsedEndpoint.bucket === null;
+  const provider = providerById(providerId);
+  const parsedEndpoint = s3Url.trim() ? parseS3ApiUrl(s3Url, provider, ALLOW_LOCAL) : null;
+  const endpointOk = parsedEndpoint?.ok === true ? parsedEndpoint : null;
+  const needsBucketField = endpointOk !== null && endpointOk.bucket === null;
+  const needsRegionField = endpointOk === null ? provider.defaultRegion === null : endpointOk.region === null && provider.defaultRegion === null;
+  const bucketNow = endpointOk?.bucket ?? (bucketName.trim() || null);
+  const regionNow = endpointOk?.region ?? provider.defaultRegion ?? (regionInput.trim() || null);
+  const suggestedPublic =
+    endpointOk && bucketNow && regionNow && provider.suggestPublicUrl
+      ? provider.suggestPublicUrl({ endpoint: endpointOk.endpoint, bucket: bucketNow, region: regionNow })
+      : null;
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
     setError(null);
 
-    const endpoint = parseS3ApiUrl(s3Url, ALLOW_LOCAL);
+    const endpoint = parseS3ApiUrl(s3Url, provider, ALLOW_LOCAL);
     if (!endpoint.ok) return setError(endpoint.error);
     const bucket = endpoint.bucket ?? bucketName.trim();
-    if (!isValidBucketName(bucket)) return setError('Type the bucket name: 3 to 63 lowercase letters, numbers and hyphens.');
-    const publicBase = parsePublicBaseUrl(publicUrl, ALLOW_LOCAL);
+    if (!isValidBucketName(bucket, provider.addressing)) return setError('Type the bucket name: 3 to 63 lowercase letters, numbers and hyphens.');
+    const region = endpoint.region ?? provider.defaultRegion ?? regionInput.trim();
+    if (!/^[a-z0-9-]{2,32}$/.test(region)) return setError('Type the region of the bucket, such as us-east-1. Your host shows it next to the S3 address.');
+    const publicBase = parsePublicBaseUrl(publicUrl, provider, ALLOW_LOCAL);
     if (!publicBase.ok) return setError(publicBase.error);
 
     const accessKeyId = field(form, 'bucket-key-id').trim();
@@ -101,11 +146,20 @@ export function BucketConnect({ newDeviceHint, onConnected }: { newDeviceHint: b
       if (passphrase !== field(form, 'bucket-passphrase-2')) return setError('The two passphrases are not the same.');
     }
 
-    const target: BucketTarget = { provider: 'r2', endpoint: endpoint.endpoint, bucket, region: 'auto', publicBaseUrl: publicBase.baseUrl };
+    const base: BucketTarget = {
+      provider: provider.id,
+      endpoint: endpoint.endpoint,
+      bucket,
+      region,
+      publicBaseUrl: publicBase.baseUrl,
+      addressing: provider.addressing,
+      publicAcl: provider.id === 'custom' ? customAcl : provider.publicAcl,
+    };
     try {
       setBusy('Testing the key: MSP writes a small test file to the bucket and reads it back…');
-      const check = await checkConnection({ target, credentials: { accessKeyId, secretKey: await importS3Secret(secretAccessKey) } });
+      const check = await checkConnection({ target: base, credentials: { accessKeyId, secretKey: await importS3Secret(secretAccessKey) } });
       if (!check.ok) return setError(check.message);
+      const target: BucketTarget = { ...base, conditionalWrites: check.conditionalWrites };
       if (remember) {
         setBusy('Locking the key with your passphrase…');
         const sealed = await sealSecret({ accessKeyId, secretAccessKey }, passphrase, sealContext(target));
@@ -113,11 +167,13 @@ export function BucketConnect({ newDeviceHint, onConnected }: { newDeviceHint: b
       }
       await startSession(target, { accessKeyId, secretAccessKey }, remember);
       form.reset();
-      onConnected(
-        check.etagVisible
+      const notices = [
+        check.etagVisible ? null : 'The bucket does not show the ETag header, so MSP will ask before each feed update. Add "ETag" to ExposeHeaders in the CORS policy to stop that.',
+        check.conditionalWrites
           ? null
-          : 'The bucket does not show the ETag header, so MSP will ask before each feed update. Add "ETag" to ExposeHeaders in the CORS policy to stop that.'
-      );
+          : 'This host does not support safe replace (If-Match), so MSP reads the feed just before each update instead. Do not update the same feed from two places at once.',
+      ].filter(Boolean);
+      onConnected(notices.length ? notices.join(' ') : null);
     } catch {
       setError('MSP could not save the key in this browser. Check that the browser allows site storage, or clear "Remember this key".');
     } finally {
@@ -126,35 +182,69 @@ export function BucketConnect({ newDeviceHint, onConnected }: { newDeviceHint: b
   };
 
   return (
-    <form ref={formRef} className="bucket-form" onSubmit={submit} autoComplete="off" noValidate>
+    <form className="bucket-form" onSubmit={submit} autoComplete="off" noValidate>
       {newDeviceHint && (
         <p className="bucket-message bucket-warning" role="note">
-          This album's files look like they are in an R2 bucket, but this browser has no key for it. MSP keeps your key only in the browser where you added it,
-          never on its server. Paste the key again below, or make a new one in Cloudflare.
+          This album's files look like they are in a storage bucket, but this browser has no key for it. MSP keeps your key only in the browser where you added
+          it, never on its server. Paste the key again below, or make a new one at your storage host.
         </p>
       )}
       <p className="bucket-intro">
-        Put your songs and art in your own Cloudflare R2 bucket from this page. MSP fills in every address, file size and length, then puts the feed next to them.
+        Put your songs and art in your own storage bucket from this page. MSP fills in every address, file size and length, then puts the feed next to them.
       </p>
-      <CorsHelp />
 
       <div className="form-group">
-        <label className="form-label" htmlFor="bucket-s3-url">S3 API address</label>
+        <label className="form-label" htmlFor="bucket-provider">Where is your bucket?</label>
+        <select
+          id="bucket-provider"
+          className="form-select"
+          value={providerId}
+          onChange={e => {
+            const next = providerById(e.target.value as ProviderId);
+            setProviderId(next.id);
+            setRegionInput(next.regionHint ?? '');
+            setError(null);
+          }}
+        >
+          {BUCKET_PROVIDERS.map(p => (
+            <option key={p.id} value={p.id}>
+              {p.name}{p.suggested ? ' (suggested: free to start)' : ''}
+            </option>
+          ))}
+        </select>
+        <span className="bucket-hint">
+          {provider.cost}
+          {provider.caveat ? ` ${provider.caveat}` : ''}
+          {provider.suggested ? ' No account yet? Start here.' : ''}
+        </span>
+      </div>
+
+      <CorsHelp provider={provider} endpoint={endpointOk?.endpoint ?? null} bucket={bucketNow} region={regionNow} />
+
+      <div className="form-group">
+        <label className="form-label" htmlFor="bucket-s3-url">S3 address</label>
         <input
           id="bucket-s3-url"
           className="form-input"
           inputMode="url"
-          placeholder="https://<account id>.r2.cloudflarestorage.com/<bucket>"
+          placeholder={provider.endpointExample}
           value={s3Url}
           onChange={e => setS3Url(e.target.value)}
           spellCheck={false}
         />
-        <span className="bucket-hint">In Cloudflare: your bucket → Settings → S3 API.</span>
+        <span className="bucket-hint">{provider.endpointWhere}</span>
       </div>
       {needsBucketField && (
         <div className="form-group">
           <label className="form-label" htmlFor="bucket-name">Bucket name</label>
           <input id="bucket-name" className="form-input" value={bucketName} onChange={e => setBucketName(e.target.value)} spellCheck={false} />
+        </div>
+      )}
+      {needsRegionField && (
+        <div className="form-group">
+          <label className="form-label" htmlFor="bucket-region">Region</label>
+          <input id="bucket-region" className="form-input" placeholder="us-east-1" value={regionInput} onChange={e => setRegionInput(e.target.value)} spellCheck={false} />
+          <span className="bucket-hint">The region your host names for the bucket. Some hosts use "auto" or "us-east-1" for every bucket.</span>
         </div>
       )}
       <div className="form-group">
@@ -163,13 +253,25 @@ export function BucketConnect({ newDeviceHint, onConnected }: { newDeviceHint: b
           id="bucket-public-url"
           className="form-input"
           inputMode="url"
-          placeholder="https://pub-….r2.dev or https://music.example.com"
+          placeholder={provider.publicExample}
           value={publicUrl}
           onChange={e => setPublicUrl(e.target.value)}
           spellCheck={false}
         />
-        <span className="bucket-hint">The Public Development URL (r2.dev) for a test, or your custom domain for a release.</span>
+        <span className="bucket-hint">{provider.publicWhere}</span>
+        {suggestedPublic && publicUrl.trim() !== suggestedPublic && (
+          <span className="bucket-hint">
+            For this bucket it is usually <code className="bucket-code">{suggestedPublic}</code>{' '}
+            <button type="button" className="btn btn-secondary btn-small" onClick={() => setPublicUrl(suggestedPublic)}>Use it</button>
+          </span>
+        )}
       </div>
+      {provider.id === 'custom' && (
+        <label className="bucket-check">
+          <input type="checkbox" checked={customAcl} onChange={e => setCustomAcl(e.target.checked)} />
+          My host makes files public one by one: send a public-read ACL with each upload
+        </label>
+      )}
       <div className="form-group">
         <label className="form-label" htmlFor="bucket-key-id">Access Key ID</label>
         <input id="bucket-key-id" name="bucket-key-id" className="form-input" autoComplete="off" spellCheck={false} data-lpignore="true" />
@@ -194,7 +296,7 @@ export function BucketConnect({ newDeviceHint, onConnected }: { newDeviceHint: b
             <input id="bucket-passphrase-2" name="bucket-passphrase-2" type="password" className="form-input" autoComplete="new-password" />
           </div>
           <span className="bucket-hint">
-            You type it once each visit. MSP can not recover it: if you forget it, make a new key in Cloudflare and connect again.
+            You type it once each visit. MSP can not recover it: if you forget it, make a new key at your storage host and connect again.
           </span>
         </div>
       ) : (
@@ -207,8 +309,8 @@ export function BucketConnect({ newDeviceHint, onConnected }: { newDeviceHint: b
         <button type="submit" className="btn btn-primary" disabled={!!busy}>Test and connect</button>
       </div>
       <p className="bucket-note">
-        Your key goes only to your bucket's S3 API address, in requests this browser signs. MSP's server never sees it. A script running in this page while the
-        key is unlocked could use it, so give MSP a key for this one bucket only.
+        Your key goes only to your bucket's S3 address, in requests this browser signs. MSP's server never sees it. A script running in this page while the key
+        is unlocked could use it, so give MSP a key for this one bucket only.
       </p>
     </form>
   );

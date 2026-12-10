@@ -14,7 +14,12 @@
 //   of MSP's last write. A 412 means someone else wrote that address: MSP
 //   reads the feed there and asks before it replaces it, and refuses when it
 //   is a different feed (another podcast:guid).
-import { EMPTY_PAYLOAD_SHA256, encodeS3Path, sha256HexOfString, signS3Request } from './s3Sign';
+// - Not every S3-compatible host honours those headers. The connection check
+//   (checkConnection) tries both once; a host that ignores or refuses them gets
+//   `conditionalWrites: false`, and MSP then reads the feed before it writes
+//   it. That read-then-write can lose a race with another tool writing in the
+//   same second, which the conditional write would have caught.
+import { EMPTY_PAYLOAD_SHA256, encodeS3Path, encodeS3Segment, sha256HexOfString, signS3Request } from './s3Sign';
 import type { S3Credentials } from './s3Sign';
 import { publicUrlFor } from './bucketHost';
 import type { BucketTarget } from './bucketHost';
@@ -60,7 +65,7 @@ async function failure(response: Response): Promise<BucketError> {
   if (status === 403 || code === 'InvalidAccessKeyId' || code === 'SignatureDoesNotMatch' || code === 'AccessDenied') {
     return new BucketError(
       'auth',
-      `The bucket refused the key${code ? ` (${code})` : ''}. Check the Access Key ID and the Secret Access Key, and that the token has "Object Read & Write" for this bucket.`,
+      `The bucket refused the key${code ? ` (${code})` : ''}. Check the Access Key ID and the Secret Access Key, and that the key may read and write objects in this bucket.`,
       status,
       code
     );
@@ -71,10 +76,21 @@ async function failure(response: Response): Promise<BucketError> {
   return new BucketError('server', `The bucket answered ${status}${code ? ` (${code})` : ''}.`, status, code);
 }
 
-function locate(target: BucketTarget, key: string): { url: string; host: string; path: string } {
+/** Where a key lives: "https://host/bucket/key" (path style) or "https://bucket.host/key" (virtual-hosted style). */
+export function locate(target: Pick<BucketTarget, 'endpoint' | 'bucket' | 'addressing'>, key: string): { url: string; host: string; path: string } {
   const endpoint = new URL(target.endpoint);
+  if (target.addressing === 'virtual') {
+    const host = `${target.bucket}.${endpoint.host}`;
+    const path = `/${key.split('/').map(encodeS3Segment).join('/')}`;
+    return { url: `${endpoint.protocol}//${host}${path}`, host, path };
+  }
   const path = encodeS3Path(target.bucket, key);
   return { url: `${endpoint.origin}${path}`, host: endpoint.host, path };
+}
+
+/** False only when the connection check found that the host ignores or refuses If-None-Match / If-Match. */
+function usesConditionalWrites(target: BucketTarget): boolean {
+  return target.conditionalWrites !== false;
 }
 
 /** One signed request to the bucket. Throws BucketError('network') when the browser gets no answer (often CORS). */
@@ -123,14 +139,19 @@ export async function putObject(
   ctx: UploadContext,
   key: string,
   body: Blob | string,
-  options: { contentType: string; cacheControl: string; payloadHash: string; ifNoneMatch?: boolean; ifMatch?: string }
+  options: { contentType: string; cacheControl: string; payloadHash: string; ifNoneMatch?: boolean; ifMatch?: string; probe?: boolean }
 ): Promise<PutResult> {
   const headers: Record<string, string> = {
     'content-type': options.contentType,
     'cache-control': options.cacheControl,
   };
-  if (options.ifMatch) headers['if-match'] = options.ifMatch;
-  else if (options.ifNoneMatch) headers['if-none-match'] = '*';
+  // Hosts that make files public one by one (an ACL per object) get it on every write.
+  if (ctx.target.publicAcl) headers['x-amz-acl'] = 'public-read';
+  // `probe` sends the condition even before the host is known to honour it (checkConnection).
+  if (options.probe || usesConditionalWrites(ctx.target)) {
+    if (options.ifMatch) headers['if-match'] = options.ifMatch;
+    else if (options.ifNoneMatch) headers['if-none-match'] = '*';
+  }
   const response = await s3Fetch(ctx, 'PUT', key, { headers, body, payloadHash: options.payloadHash });
   if (response.status === 412) return { status: 'exists', etag: null };
   if (!response.ok) throw await failure(response);
@@ -247,6 +268,16 @@ export async function writeFeed(
 ): Promise<FeedWriteResult> {
   const sha256 = await sha256HexOfString(xml);
   const ifMatch = options.replaceEtag ?? options.lastEtag ?? undefined;
+  if (!options.unconditional && !usesConditionalWrites(ctx.target)) {
+    // The host ignores the conditions, so check by reading first (see the top of this file).
+    const existing = await getObjectText(ctx, key);
+    if (existing && (!ifMatch || existing.etag !== ifMatch)) {
+      const existingGuid = feedGuidOf(existing.text);
+      return { status: 'conflict', sameFeed: existingGuid === guid, existingGuid, etag: existing.etag, lastModified: existing.lastModified };
+    }
+    const written = await putObject(ctx, key, xml, { contentType: FEED_CONTENT_TYPE, cacheControl: FEED_CACHE_CONTROL, payloadHash: sha256 });
+    return { status: 'written', etag: written.etag, sha256 };
+  }
   const result = await putObject(ctx, key, xml, {
     contentType: FEED_CONTENT_TYPE,
     cacheControl: FEED_CACHE_CONTROL,
@@ -271,8 +302,28 @@ export async function writeFeed(
 }
 
 export type ConnectionCheck =
-  | { ok: true; etagVisible: boolean }
+  | { ok: true; etagVisible: boolean; conditionalWrites: boolean }
   | { ok: false; step: 'write' | 'read'; message: string };
+
+/**
+ * Does the host honour If-None-Match: * and If-Match on PUT? Both are tried on
+ * the check file, which holds `token` already: a second create must answer 412,
+ * and so must a replace with an ETag that cannot match. A host that writes
+ * anyway (it ignored the header), refuses the header (an error such as 501
+ * NotImplemented), or whose CORS rule blocks it, gets false. Either probe that
+ * goes through rewrites the same bytes, so nothing changes in the bucket.
+ */
+async function probeConditionalWrites(ctx: UploadContext, token: string): Promise<boolean> {
+  const options = { contentType: 'text/plain; charset=utf-8', cacheControl: 'no-store', payloadHash: await sha256HexOfString(token), probe: true };
+  try {
+    const create = await putObject(ctx, CONNECTION_CHECK_KEY, token, { ...options, ifNoneMatch: true });
+    if (create.status !== 'exists') return false;
+    const replace = await putObject(ctx, CONNECTION_CHECK_KEY, token, { ...options, ifMatch: '"00000000000000000000000000000000"' });
+    return replace.status === 'exists';
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Prove the whole path once, before the keys are saved: a signed PUT of a tiny
@@ -293,6 +344,7 @@ export async function checkConnection(ctx: UploadContext, publicFetch: typeof fe
   } catch (error) {
     return { ok: false, step: 'write', message: error instanceof BucketError ? error.message : NETWORK_HINT };
   }
+  const conditionalWrites = await probeConditionalWrites(ctx, token);
 
   const url = `${publicUrlFor(ctx.target, CONNECTION_CHECK_KEY)}?msp-check=${crypto.randomUUID()}`;
   let response: Response;
@@ -319,7 +371,7 @@ export async function checkConnection(ctx: UploadContext, publicFetch: typeof fe
   if (text.trim() !== token) {
     return { ok: false, step: 'read', message: 'The key works, but the public address serves a different bucket.' };
   }
-  return { ok: true, etagVisible };
+  return { ok: true, etagVisible, conditionalWrites };
 }
 
 export type FeedCheck = 'same' | 'different' | 'missing' | 'unreachable';

@@ -2,7 +2,8 @@
 // the public address serves it, and tell Podcast Index and the apps.
 import { useState } from 'react';
 import { useFeed } from '../../store/feedStore';
-import { feedKey, isR2DevUrl, publicUrlFor } from '../../utils/bucketHost';
+import { feedKey, publicUrlFor, testOnlyReason } from '../../utils/bucketHost';
+import { providerById } from '../../utils/bucketProviders';
 import { BucketError, checkPublicFeed, checkPublicMedia, headObject, writeFeed } from '../../utils/bucketUpload';
 import type { FeedWriteResult, UploadContext } from '../../utils/bucketUpload';
 import { buildBucketFeedXml, getPlacement, podcastIndexNotifyQuery, savePlacement } from '../../utils/bucketFeed';
@@ -28,7 +29,7 @@ export function BucketPublish({ session, slug, onPublished }: { session: BucketS
   const album = state.album;
   const target = session.target;
   const feedUrl = publicUrlFor(target, feedKey(slug));
-  const devUrl = isR2DevUrl(target.publicBaseUrl);
+  const testOnly = testOnlyReason(providerById(target.provider), target.publicBaseUrl);
 
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -131,8 +132,8 @@ export function BucketPublish({ session, slug, onPublished }: { session: BucketS
   const feedUrlError = getFeedUrlError(feedUrl);
   const piBlocked = album.itunesBlock
     ? 'Listing is set to hidden, so MSP does not send this feed to Podcast Index.'
-    : devUrl
-      ? 'An r2.dev address is for tests: Cloudflare limits its speed, and apps keep the first address they see. Connect a custom domain to the bucket before you send the feed to Podcast Index.'
+    : testOnly
+      ? testOnly
       : !feedUrl.startsWith('https://')
         ? 'Podcast Index needs an https address. This one is for local tests only.'
         : feedUrlError;

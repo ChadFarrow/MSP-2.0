@@ -7,6 +7,7 @@ import {
   FEED_CACHE_CONTROL,
   FEED_CONTENT_TYPE,
   feedGuidOf,
+  locate,
   MEDIA_CACHE_CONTROL,
   putObject,
   uploadMedia,
@@ -19,7 +20,10 @@ const KEY_ID = 'test-key-id-0123456789';
 
 type Call = { url: string; method: string; headers: Record<string, string>; body?: unknown };
 
-async function context(handler: (call: Call) => Response | Promise<Response>): Promise<{ ctx: UploadContext; calls: Call[] }> {
+async function context(
+  handler: (call: Call) => Response | Promise<Response>,
+  targetChanges: Partial<UploadContext['target']> = {}
+): Promise<{ ctx: UploadContext; calls: Call[] }> {
   const calls: Call[] = [];
   const fetchFn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const call: Call = {
@@ -40,6 +44,7 @@ async function context(handler: (call: Call) => Response | Promise<Response>): P
         bucket: 'my-bucket',
         region: 'auto',
         publicBaseUrl: 'https://music.example.com/',
+        ...targetChanges,
       },
       credentials: { accessKeyId: KEY_ID, secretKey: await importS3Secret(SECRET) },
       fetchFn,
@@ -161,7 +166,31 @@ describe('checkConnection', () => {
       expect(call.url).toMatch(/^https:\/\/music\.example\.com\/msp-connection-check\.txt\?msp-check=/);
       return new Response(written, { status: 200 });
     });
-    await expect(checkConnection(ctx)).resolves.toEqual({ ok: true, etagVisible: true });
+    // This mock writes every PUT, so the conditional probes "went through": the host ignores them.
+    await expect(checkConnection(ctx)).resolves.toEqual({ ok: true, etagVisible: true, conditionalWrites: false });
+  });
+
+  it('finds a host that honours If-None-Match and If-Match, and one that refuses them', async () => {
+    let written = '';
+    const honours = await context(async call => {
+      if (call.method !== 'PUT') return new Response(written, { status: 200 });
+      if (call.headers['if-none-match'] && written) return new Response('', { status: 412 });
+      if (call.headers['if-match']) return new Response('', { status: 412 });
+      written = String(call.body);
+      return new Response('', { status: 200, headers: { etag: '"c"' } });
+    });
+    await expect(checkConnection(honours.ctx)).resolves.toEqual({ ok: true, etagVisible: true, conditionalWrites: true });
+    // The probes rewrite the check file; they never touch another key.
+    expect(new Set(honours.calls.filter(c => c.method === 'PUT').map(c => new URL(c.url).pathname))).toEqual(new Set(['/my-bucket/msp-connection-check.txt']));
+
+    let body = '';
+    const refuses = await context(async call => {
+      if (call.method !== 'PUT') return new Response(body, { status: 200 });
+      if (call.headers['if-none-match'] || call.headers['if-match']) return new Response('<Error><Code>NotImplemented</Code></Error>', { status: 501 });
+      body = String(call.body);
+      return new Response('', { status: 200 });
+    });
+    await expect(checkConnection(refuses.ctx)).resolves.toEqual({ ok: true, etagVisible: false, conditionalWrites: false });
   });
 
   it('names the step that failed', async () => {
@@ -184,5 +213,78 @@ describe('feed checks', () => {
     expect(await checkPublicFeed('https://x/f.xml', 'a\nb', fetchFn)).toBe('same');
     const missing = vi.fn(async () => new Response('', { status: 404 })) as unknown as typeof fetch;
     expect(await checkPublicFeed('https://x/f.xml', 'a', missing)).toBe('missing');
+  });
+});
+
+describe('hosts other than R2', () => {
+  const opts = { contentType: 'audio/mpeg', cacheControl: MEDIA_CACHE_CONTROL, payloadHash: 'f'.repeat(64) };
+
+  it('addresses a virtual-hosted bucket as bucket.host and signs that host', async () => {
+    expect(locate({ endpoint: 'https://s3.us-west-2.amazonaws.com', bucket: 'my-bucket', addressing: 'virtual' }, 'my album/a.mp3')).toEqual({
+      url: 'https://my-bucket.s3.us-west-2.amazonaws.com/my%20album/a.mp3',
+      host: 'my-bucket.s3.us-west-2.amazonaws.com',
+      path: '/my%20album/a.mp3',
+    });
+    expect(locate({ endpoint: 'https://s3.us-west-2.amazonaws.com', bucket: 'my-bucket' }, 'a.mp3').url).toBe('https://s3.us-west-2.amazonaws.com/my-bucket/a.mp3');
+    const { ctx, calls } = await context(() => new Response('', { status: 200 }), {
+      provider: 'aws',
+      endpoint: 'https://s3.us-west-2.amazonaws.com',
+      region: 'us-west-2',
+      addressing: 'virtual',
+    });
+    await putObject(ctx, 'a.mp3', 'x', opts);
+    expect(calls[0].url).toBe('https://my-bucket.s3.us-west-2.amazonaws.com/a.mp3');
+    expect(calls[0].headers.authorization).toContain('/us-west-2/s3/aws4_request');
+  });
+
+  it('sends a signed public-read ACL only to a host whose preset needs one', async () => {
+    const acl = await context(() => new Response('', { status: 200 }), { publicAcl: true });
+    await putObject(acl.ctx, 'a.mp3', 'x', opts);
+    expect(acl.calls[0].headers['x-amz-acl']).toBe('public-read');
+    expect(acl.calls[0].headers.authorization).toContain('x-amz-acl');
+    const plain = await context(() => new Response('', { status: 200 }));
+    await putObject(plain.ctx, 'a.mp3', 'x', opts);
+    expect(plain.calls[0].headers).not.toHaveProperty('x-amz-acl');
+  });
+
+  it('sends no condition headers to a host that ignores them', async () => {
+    const { ctx, calls } = await context(() => new Response('', { status: 200 }), { conditionalWrites: false });
+    await putObject(ctx, 'a.mp3', 'x', { ...opts, ifNoneMatch: true });
+    await putObject(ctx, 'a.mp3', 'x', { ...opts, ifMatch: '"e"' });
+    expect(calls.every(c => !('if-none-match' in c.headers) && !('if-match' in c.headers))).toBe(true);
+  });
+
+  describe('writeFeed without conditional writes: it reads first', () => {
+    const xml = '<rss><channel><podcast:guid>guid-1</podcast:guid></channel></rss>';
+    const there = (guid: string, etag: string | null) => (call: Call) =>
+      call.method === 'GET'
+        ? new Response(`<rss><channel><podcast:guid>${guid}</podcast:guid></channel></rss>`, { status: 200, headers: etag ? { etag } : {} })
+        : new Response('', { status: 200, headers: { etag: '"new"' } });
+
+    it('writes a feed that is not there yet', async () => {
+      const { ctx, calls } = await context(call => (call.method === 'GET' ? new Response('', { status: 404 }) : new Response('', { status: 200, headers: { etag: '"v1"' } })), { conditionalWrites: false });
+      await expect(writeFeed(ctx, 'a.xml', xml, 'guid-1', { lastEtag: null })).resolves.toMatchObject({ status: 'written', etag: '"v1"' });
+      expect(calls.map(c => c.method)).toEqual(['GET', 'PUT']);
+    });
+
+    it('replaces its own last write when the ETag there is still that one', async () => {
+      const { ctx, calls } = await context(there('guid-1', '"v1"'), { conditionalWrites: false });
+      await expect(writeFeed(ctx, 'a.xml', xml, 'guid-1', { lastEtag: '"v1"' })).resolves.toMatchObject({ status: 'written' });
+      expect(calls.map(c => c.method)).toEqual(['GET', 'PUT']);
+    });
+
+    it('stops, with no PUT, when another tool wrote the feed or another feed is there', async () => {
+      const changed = await context(there('guid-1', '"v9"'), { conditionalWrites: false });
+      await expect(writeFeed(changed.ctx, 'a.xml', xml, 'guid-1', { lastEtag: '"v1"' })).resolves.toMatchObject({ status: 'conflict', sameFeed: true, etag: '"v9"' });
+      expect(changed.calls.map(c => c.method)).toEqual(['GET']);
+
+      const other = await context(there('guid-OTHER', '"x"'), { conditionalWrites: false });
+      await expect(writeFeed(other.ctx, 'a.xml', xml, 'guid-1', { lastEtag: null })).resolves.toMatchObject({ status: 'conflict', sameFeed: false });
+      expect(other.calls.map(c => c.method)).toEqual(['GET']);
+
+      // No ETag visible (CORS without ExposeHeaders ETag): MSP can not tell, so it asks.
+      const hidden = await context(there('guid-1', null), { conditionalWrites: false });
+      await expect(writeFeed(hidden.ctx, 'a.xml', xml, 'guid-1', { lastEtag: '"v1"' })).resolves.toMatchObject({ status: 'conflict', sameFeed: true });
+    });
   });
 });

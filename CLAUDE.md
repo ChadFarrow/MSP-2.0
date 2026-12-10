@@ -67,6 +67,7 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 - Vercel installs with `npm install` over the `node_modules` restored from the previous deployment's build cache, not a clean `npm ci`. A lockfile change that removes a package linking the same bin as a kept one deletes that bin: `@vercel/node` 5.10+ drops its `typescript5` alias of `typescript`, which unlinks `.bin/tsc`, so the Vercel build fails with `tsc: command not found` while CI stays green. Check a dependency change with `npm ci` on the old lockfile, then `npm install` with the new one.
 - Version is `0.1.{commit count - 255}`, computed in `vite.config.ts` (`getAutoVersion()`, which unshallows Vercel's clone); shown in the hamburger menu.
 - `vercel.json` couplings: `functions.maxDuration` is 60 s for the boost ingest/rebuild and 130 s for `api/hosted/*.ts` and `api/pubnotify.ts`, which must stay above the post-save podping wait (`HOSTED_FEED_SETTLE_MS`); everything else runs on the default, so adding work to a guarded endpoint may need a `maxDuration`. The `/assets/(.*)` immutable cache is safe only because Vite hashes those names — don't extend it to `public/`. The `msp.podtards.com` redirect excludes `/api/` so feeds keep their in-function 301. A daily cron calls `/api/boosts/rebuild`.
+- `vercel.json` also sends the app page's `Content-Security-Policy` (`script-src 'self'`, pinned by `contentSecurityPolicy.test.ts`): an inline script in `index.html`, an `eval`/`new Function` in a dependency, or a new frame would be blocked in production only. Check the built `dist/` after such a change.
 - Never import `src/assets/msp-logo.png` into a component (1.8 MB, rendered at 40 px; use `/msp-logo-192.png`). Don't delete it either: the fork's own `App.tsx` may still use it.
 
 ## Git and PRs
@@ -94,6 +95,8 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
     "src/pages/{ChartsPage,VerifyMagicLink}.tsx",
     "src/utils/{blossom,nsite,storage,valueValidation,addressUtils,urlValidation,regenerateGuids,listing,alternateEnclosure,audioUtils,mediaProbe,linkCheck}.ts",
     "src/utils/publisher*.ts",
+    "src/utils/{s3Sign,bucketHost,bucketProviders,bucketKeys,bucketUpload,bucketFiles,bucketFeed}.ts",
+    "src/components/BucketUpload/**",
     "tools/**"
   ],
   "ui": ["public/manifest.json"],
@@ -175,5 +178,6 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 - `docs/claude/boosts-and-charts.md` — boost ingest, the derived store, the Helipad importer and the private chart.
 - `docs/claude/desktop-fork.md` — the fork's sync, diverged files, port and reconcile recipes, stacked-PR repair.
 - `docs/claude/browser-testing.md` — driving the dev server in Chrome, handles, phone layout checks, review gate screenshots.
+- `docs/claude/bucket-upload.md` — the beta "Upload to my own storage": SigV4 signing in the browser, the key vault, host presets, conditional writes, the CSP, the local S3 test server.
 - `docs/rss-nostr-music-crossref.md` — field mapping between RSS and Nostr music events.
 - `docs/superpowers/specs/`, `docs/superpowers/plans/` — design and plan documents for larger features.

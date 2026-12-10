@@ -55,8 +55,10 @@ function fromBase64(text: string): Uint8Array<ArrayBuffer> {
 }
 
 /** The GCM additional data: the record opens only for the bucket it was sealed for. */
-export function sealContext(target: Pick<BucketTarget, 'endpoint' | 'bucket' | 'publicBaseUrl'>): string {
-  return `msp-bucket-key:v1:${target.endpoint}/${target.bucket}|${target.publicBaseUrl}`;
+export function sealContext(target: Pick<BucketTarget, 'endpoint' | 'bucket' | 'publicBaseUrl' | 'addressing' | 'region'>): string {
+  // Path style and region "auto" keep the first format, so a key sealed before the presets still opens.
+  const extra = `${target.addressing === 'virtual' ? '|virtual' : ''}${target.region && target.region !== 'auto' ? `|${target.region}` : ''}`;
+  return `msp-bucket-key:v1:${target.endpoint}/${target.bucket}|${target.publicBaseUrl}${extra}`;
 }
 
 async function deriveKey(passphrase: string, salt: Uint8Array<ArrayBuffer>, iterations: number): Promise<CryptoKey> {

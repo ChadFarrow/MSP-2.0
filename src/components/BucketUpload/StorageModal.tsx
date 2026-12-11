@@ -2,45 +2,19 @@
 // unlocks a saved key, locks it or forgets it. It opens from the hamburger menu
 // and from the album's "Upload to my own storage" section, so the host
 // connection stays apart from the album form. One bucket per browser.
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { useFeed } from '../../store/feedStore';
-import type { Album } from '../../types/feed';
 import { ModalWrapper } from '../modals/ModalWrapper';
 import { BetaTag } from '../BetaTag';
 import { BucketConnect, BucketUnlock } from './BucketConnect';
 import { testOnlyReason } from '../../utils/bucketHost';
 import { providerById } from '../../utils/bucketProviders';
 import { isDesktopApp } from '../../utils/desktopApp';
-import { deleteStoredBucket, getSession, loadStoredBucket, lockSession, subscribeSession } from '../../utils/bucketKeys';
-import type { BucketSession, StoredBucket } from '../../utils/bucketKeys';
+import { deleteStoredBucket, getSession, lockSession, subscribeSession } from '../../utils/bucketKeys';
+import type { BucketSession } from '../../utils/bucketKeys';
+import { looksBucketHosted, useStoredBucket } from './storageState';
 import './BucketUpload.css';
-
-/** The album's files look like they live in a bucket (a self link, or r2.dev media), so a missing key means a new computer. */
-export function looksBucketHosted(album: Album): boolean {
-  const raw = album.unknownChannelElements?.['atom:link'];
-  const links = raw ? (Array.isArray(raw) ? raw : [raw]) : [];
-  const hasSelf = links.some(l => typeof l === 'object' && l !== null && (l as Record<string, unknown>)['@_rel'] === 'self');
-  const onR2Dev = [album.imageUrl, ...album.tracks.map(t => t.enclosureUrl)].some(url => {
-    try {
-      return !!url && new URL(url).hostname.endsWith('.r2.dev');
-    } catch {
-      return false;
-    }
-  });
-  return hasSelf || onR2Dev;
-}
-
-/** The saved (locked) key of this browser; undefined while it loads. Read again when the session or `refresh` changes. */
-export function useStoredBucket(refresh: unknown = null): [StoredBucket | null | undefined, (record: StoredBucket | null) => void] {
-  const session = useSyncExternalStore(subscribeSession, getSession, getSession);
-  const [stored, setStored] = useState<StoredBucket | null | undefined>(undefined);
-  useEffect(() => {
-    let live = true;
-    loadStoredBucket().then(record => { if (live) setStored(record); }, () => { if (live) setStored(null); });
-    return () => { live = false; };
-  }, [session, refresh]);
-  return [stored, setStored];
-}
 
 function ConnectedBar({ session, onForget }: { session: BucketSession; onForget: () => void }) {
   const provider = providerById(session.target.provider);
@@ -98,7 +72,9 @@ export function StorageModal({ onClose }: { onClose: () => void }) {
     body = <BucketConnect newDeviceHint={looksBucketHosted(state.album)} onConnected={next => (next ? setNotice(next) : onClose())} />;
   }
 
-  return (
+  // A portal: the window opens from inside a collapsible Section, and a fixed overlay
+  // must not depend on the Section's own layout.
+  return createPortal(
     <ModalWrapper
       isOpen
       onClose={onClose}
@@ -115,6 +91,7 @@ export function StorageModal({ onClose }: { onClose: () => void }) {
         <p className="bucket-beta-line"><BetaTag /> Your own storage: you keep the files, MSP builds the feed.</p>
         {body}
       </div>
-    </ModalWrapper>
+    </ModalWrapper>,
+    document.body
   );
 }

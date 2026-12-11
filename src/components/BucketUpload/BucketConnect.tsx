@@ -346,7 +346,7 @@ export function BucketConnect({ newDeviceHint, onConnected }: { newDeviceHint: b
   );
 }
 
-export function BucketUnlock({ stored, onForgotten }: { stored: StoredBucket; onForgotten: () => void }) {
+export function BucketUnlock({ stored, onForgotten, onUnlocked }: { stored: StoredBucket; onForgotten: () => void; onUnlocked?: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -359,6 +359,7 @@ export function BucketUnlock({ stored, onForgotten }: { stored: StoredBucket; on
       const secret = await openSecret(stored.sealed, field(form, 'bucket-unlock'), sealContext(stored.target));
       await startSession(stored.target, secret, true);
       form.reset();
+      onUnlocked?.();
     } catch (e) {
       setError(e instanceof WrongPassphraseError ? e.message : 'MSP could not open the saved key.');
     } finally {

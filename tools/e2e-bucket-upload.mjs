@@ -73,7 +73,12 @@ async function putFromElsewhere(key, body) {
 const results = [];
 const ok = (name, cond, detail = '') => { results.push({ name, pass: !!cond, detail }); console.log(`${cond ? 'PASS' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
 
-const chrome = spawn('google-chrome', [
+// The same lookup as tools/review-screens.mjs: the Mac app, else a Linux binary.
+const CHROME = process.env.CHROME || (process.platform === 'darwin'
+  ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+  : ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync));
+if (!CHROME || !existsSync(CHROME)) { console.error('e2e-bucket-upload: no Chrome found: set CHROME=<path>.'); process.exit(2); }
+const chrome = spawn(CHROME, [
   '--headless=new', '--mute-audio', '--disable-features=MacAppCodeSignClone', `--user-data-dir=${profile}`,
   `--remote-debugging-port=${PORT}`, '--no-first-run', '--no-default-browser-check', '--window-size=1280,900', 'about:blank',
 ], { stdio: 'ignore' });
@@ -128,7 +133,22 @@ window.__t = {
   section() { return [...document.querySelectorAll('.section')].find(s => s.querySelector('h2')?.textContent.includes('Upload to my own storage')); },
   setVal(el, v) { const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v); el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); },
   button(text, root = document) { return [...root.querySelectorAll('button')].find(b => b.textContent.trim() === text); },
-  text() { return this.section()?.innerText || ''; },
+  // The "My storage" window (connect, unlock, lock, forget); null when closed.
+  modal() { return document.querySelector('.storage-modal'); },
+  // Where a connect or unlock message shows: the window when open, else the section.
+  box() { return this.modal() || this.section(); },
+  text() { return (this.section()?.innerText || '') + '\\n' + (this.modal()?.innerText || ''); },
+  // Open the window from the album section, whatever state the key is in.
+  openStorage() {
+    const b = ['Connect my storage', 'Unlock my storage', 'Storage settings'].map(t => this.button(t, this.section())).find(Boolean);
+    if (!b) throw new Error('no storage button in the section');
+    b.click(); return b.textContent.trim();
+  },
+  remember(on) {
+    const box = [...this.box().querySelectorAll('.bucket-check')].find(l => l.textContent.includes('Remember this key')).querySelector('input');
+    if (box.checked !== on) box.click();
+    return true;
+  },
 };`;
 
 async function load() {
@@ -173,24 +193,39 @@ async function main() {
   await sleep(300);
   await evaluate(`const s = document.querySelector('input[placeholder="0"]'); __t.setVal(s, '90'); return true;`);
 
+  // ── The connection lives in the "My storage" window, not in the album form ──
+  ok('the album section shows no connect form, only a "Connect my storage" button', await waitFor(`return !!__t.button('Connect my storage', __t.section()) && !document.getElementById('bucket-s3-url')`, 'connect button'));
+  await evaluate(`document.querySelector('button[aria-label="Menu"]').click(); return true;`);
+  const menuItem = await waitFor(`return [...document.querySelectorAll('.dropdown-item')].find(b => b.textContent.trim() === '☁️ My storage') ? true : false`, 'menu item').catch(() => false);
+  ok('the hamburger menu has "My storage" with beta on', menuItem);
+  await evaluate(`[...document.querySelectorAll('.dropdown-item')].find(b => b.textContent.trim() === '☁️ My storage').click(); return true;`);
+  ok('"My storage" in the menu opens the window with the connect form', await waitFor(`return !!__t.modal() && !!__t.modal().querySelector('#bucket-s3-url')`, 'window from menu'));
+  await evaluate(`__t.button('Close', __t.modal()).click(); return true;`);
+  await waitFor(`return !__t.modal()`, 'window closed');
+  await evaluate(`__t.openStorage(); return true;`);
   await waitFor(`return !!document.getElementById('bucket-s3-url')`, 'connect form');
   ok('connect form is shown, with the new-computer note absent for a blank album', await evaluate(`return !!document.getElementById('bucket-s3-url') && !__t.text().includes('this browser has no key')`));
+  const parts = await evaluate(`return [...__t.modal().querySelectorAll('.bucket-part > legend')].map(l => l.textContent.trim())`);
+  ok('the form has three numbered parts: addresses, key, keep the key', JSON.stringify(parts) === JSON.stringify(["1. Your bucket's addresses", '2. Your key', '3. Keep the key in this browser?']), JSON.stringify(parts));
+  ok('"Remember this key" starts off, with no passphrase field', await evaluate(`return !document.getElementById('bucket-passphrase') && ![...__t.modal().querySelectorAll('.bucket-check input')].some(i => i.checked)`));
   const hostList = await evaluate(`const s = document.getElementById('bucket-provider'); return { value: s.value, first: s.options[0].textContent, last: s.options[s.options.length - 1].textContent, n: s.options.length }`);
   ok('the host list starts with R2 as the suggested free choice and ends with Other', hostList.value === 'r2' && /Cloudflare R2 \(suggested: free to start\)/.test(hostList.first) && hostList.last === 'Other S3-compatible storage', JSON.stringify(hostList));
   ok('the secret field is a password field and is not in React state as an attribute', await evaluate(`const s = document.getElementById('bucket-secret'); return s.type === 'password' && !s.hasAttribute('value');`));
-  await evaluate(`__t.section().scrollIntoView(); return true;`);
   await shot('01-connect');
 
   // ── Wrong key first: the check names the write step ──
   await evaluate(`
     __t.setVal(document.getElementById('bucket-s3-url'), '${S3}/${BUCKET}');
     __t.setVal(document.getElementById('bucket-public-url'), '${S3}/${BUCKET}');
+    __t.remember(true); return true;`);
+  await waitFor(`return !!document.getElementById('bucket-passphrase')`, 'passphrase fields');
+  await evaluate(`
     document.getElementById('bucket-key-id').value = '${KEY_ID}';
     document.getElementById('bucket-secret').value = 'wrong-secret-value';
     document.getElementById('bucket-passphrase').value = '${PASS}';
     document.getElementById('bucket-passphrase-2').value = '${PASS}';
     __t.button('Test and connect').click(); return true;`);
-  const wrongKey = await waitFor(`const e = __t.section().querySelector('.bucket-error'); return e && e.textContent`, 'wrong key error');
+  const wrongKey = await waitFor(`const e = __t.box().querySelector('.bucket-error'); return e && e.textContent`, 'wrong key error');
   ok('a wrong secret is refused at the write step', /refused the key/.test(wrongKey), wrongKey);
   ok('the form keeps the key ID after a failure (uncontrolled input)', await evaluate(`return document.getElementById('bucket-key-id').value === '${KEY_ID}'`));
 
@@ -199,7 +234,7 @@ async function main() {
     __t.setVal(document.getElementById('bucket-public-url'), '${S3}/other-bucket');
     document.getElementById('bucket-secret').value = '${SECRET}';
     __t.button('Test and connect').click(); return true;`);
-  const wrongPublic = await waitFor(`const e = __t.section().querySelector('.bucket-error'); return e && e.textContent.includes('public address') && e.textContent`, 'public error');
+  const wrongPublic = await waitFor(`const e = __t.box().querySelector('.bucket-error'); return e && e.textContent.includes('public address') && e.textContent`, 'public error');
   ok('a public address that does not serve the bucket is refused at the read step', /public address/.test(wrongPublic), wrongPublic);
 
   // ── The right values ──
@@ -209,6 +244,7 @@ async function main() {
     __t.button('Test and connect').click(); return true;`);
   await waitFor(`return __t.text().includes('Connected to the bucket')`, 'connected', 20000);
   ok('connects after the write and read check', true);
+  ok('the window closes by itself after a connection with nothing to report', await waitFor(`return !__t.modal()`, 'window closed after connect').catch(() => false));
   ok('the form fields were cleared', await evaluate(`return !document.getElementById('bucket-secret')`));
 
   const idb = await evaluate(`
@@ -221,6 +257,7 @@ async function main() {
   ok('localStorage holds neither the key ID nor the secret', !ls.includes(SECRET) && !ls.includes(KEY_ID));
 
   ok('the folder name comes from the album title', await evaluate(`return document.getElementById('bucket-slug').value === 'my-test-album'`));
+  await evaluate(`__t.section().scrollIntoView(); return true;`);
   await shot('02-connected');
 
   // ── Folder pick through the webkitdirectory input ──
@@ -322,10 +359,12 @@ async function main() {
   ok('after "Replace it" the bucket holds MSP\'s feed again', xml2.includes('<title>My Test Album</title>') && !xml2.includes('Changed elsewhere'));
 
   // ── Lock, wrong passphrase, unlock ──
-  await evaluate(`__t.button('Lock', __t.section()).click(); return true;`);
+  await evaluate(`__t.openStorage(); return true;`);
+  await waitFor(`return !!__t.modal() && !!__t.button('Lock', __t.modal())`, 'storage settings');
+  await evaluate(`__t.button('Lock', __t.modal()).click(); return true;`);
   await waitFor(`return !!document.getElementById('bucket-unlock')`, 'unlock form');
   await evaluate(`document.getElementById('bucket-unlock').value = 'not my passphrase'; __t.button('Unlock').click(); return true;`);
-  const badPass = await waitFor(`const e = __t.section().querySelector('.bucket-error'); return e && e.textContent`, 'bad pass', 20000);
+  const badPass = await waitFor(`const e = __t.box().querySelector('.bucket-error'); return e && e.textContent`, 'bad pass', 20000);
   ok('a wrong passphrase does not open the key', /does not open/.test(badPass));
   await shot('07-unlock');
   await evaluate(`document.getElementById('bucket-unlock').value = '${PASS}'; __t.button('Unlock').click(); return true;`);
@@ -334,6 +373,8 @@ async function main() {
 
   // ── Reload: the key is locked again, the placement is remembered ──
   await load();
+  await waitFor(`return !!__t.button('Unlock my storage', __t.section())`, 'unlock button after reload');
+  await evaluate(`__t.openStorage(); return true;`);
   await waitFor(`return !!document.getElementById('bucket-unlock')`, 'unlock after reload');
   ok('after a reload the key is locked (memory only)', true);
   await evaluate(`document.getElementById('bucket-unlock').value = '${PASS}'; __t.button('Unlock').click(); return true;`);
@@ -351,6 +392,8 @@ async function main() {
   await waitFor(`return (localStorage.getItem('msp2-album-data') || '').includes('${newGuid}')`, 'new guid saved', 10000);
   await load();
   ok('the new GUID survived the reload', await evaluate(`return [...document.querySelectorAll('input')].some(i => i.value === '${newGuid}')`));
+  await waitFor(`return !!__t.button('Unlock my storage', __t.section())`, 'unlock button after guid change');
+  await evaluate(`__t.openStorage(); return true;`);
   await waitFor(`return !!document.getElementById('bucket-unlock')`, 'unlock after guid change');
   await evaluate(`document.getElementById('bucket-unlock').value = '${PASS}'; __t.button('Unlock').click(); return true;`);
   await waitFor(`return __t.text().includes('Connected to the bucket')`, 'unlocked 3', 20000);
@@ -365,7 +408,9 @@ async function main() {
   await shot('08-taken');
 
   // ── Forget, then the new-computer note on a bucket-hosted album ──
-  await evaluate(`__t.button('Forget this key', __t.section()).click(); return true;`);
+  await evaluate(`__t.openStorage(); return true;`);
+  await waitFor(`return !!__t.modal() && !!__t.button('Forget this key', __t.modal())`, 'storage settings for forget');
+  await evaluate(`__t.button('Forget this key', __t.modal()).click(); return true;`);
   await waitFor(`return !!document.getElementById('bucket-s3-url')`, 'connect after forget');
   ok('after Forget, the connect form is back and the stored key is gone', await evaluate(`
     const db = await new Promise((res) => { const r = indexedDB.open('msp-bucket-keys'); r.onsuccess = () => res(r.result); });
@@ -381,13 +426,13 @@ async function main() {
   // ── Other S3-compatible storage: region field, public-read ACL, key for this page only ──
   await evaluate(`__t.setVal(document.getElementById('bucket-provider'), 'custom'); return true;`);
   await waitFor(`return !!document.getElementById('bucket-region')`, 'region field');
-  ok('Other S3-compatible storage asks for the region and shows the AWS CLI steps', await evaluate(`return /aws s3api put-bucket-cors/.test(__t.section().querySelector('.bucket-details').textContent)`));
+  ok('Other S3-compatible storage asks for the region and shows the AWS CLI steps', await evaluate(`return /aws s3api put-bucket-cors/.test(__t.box().querySelector('.bucket-details').textContent)`));
   await evaluate(`
     __t.setVal(document.getElementById('bucket-s3-url'), '${S3}/${BUCKET}');
     __t.setVal(document.getElementById('bucket-region'), 'auto');
     __t.setVal(document.getElementById('bucket-public-url'), '${S3}/${BUCKET}');
-    [...__t.section().querySelectorAll('.bucket-check')].find(l => l.textContent.includes('public-read ACL')).querySelector('input').click();
-    [...__t.section().querySelectorAll('.bucket-check')].find(l => l.textContent.includes('Remember this key')).querySelector('input').click();
+    [...__t.box().querySelectorAll('.bucket-check')].find(l => l.textContent.includes('public-read ACL')).querySelector('input').click();
+    __t.remember(false);
     return true;`);
   await sleep(200);
   await evaluate(`
@@ -408,7 +453,7 @@ async function main() {
   ok('every upload to an ACL host carries a signed x-amz-acl: public-read', /1 uploaded/.test(aclDone) && aclPuts.length > 0 && aclPuts.every(r => (r.headers['x-amz-acl'] || r.headers['X-Amz-Acl']) === 'public-read' && /x-amz-acl/.test(r.headers.authorization || r.headers.Authorization || '')), `${aclDone} / ${aclPuts.length} PUT`);
   await load();
   await waitFor(`return !!__t.section()`, 'section after reload');
-  ok('a key kept for this page only is gone after a reload', await waitFor(`return !!document.getElementById('bucket-provider') && !document.getElementById('bucket-unlock')`, 'connect form after reload'));
+  ok('a key kept for this page only is gone after a reload', await waitFor(`return !!__t.button('Connect my storage', __t.section())`, 'connect button after reload'));
 
   // ── No key, no secret in any request to MSP's own origin, ever ──
   const toApp = requests.filter(r => r.url.startsWith(APP));

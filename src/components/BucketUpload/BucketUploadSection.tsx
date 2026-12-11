@@ -1,58 +1,37 @@
-// "Upload to my own storage" (beta): connect the artist's own bucket, upload
-// the album's songs and art (a whole folder or single files), and publish the
-// feed next to them. The design, the security model and the tests are in
-// docs/claude/bucket-upload.md.
-import { useEffect, useState, useSyncExternalStore } from 'react';
+// "Upload to my own storage" (beta): the album's own steps: upload the songs
+// and art (a whole folder or single files) and publish the feed next to them.
+// The connection to the storage host (connect, unlock, lock, forget) lives in
+// the "My storage" window (StorageModal.tsx), apart from the album form. The
+// design, the security model and the tests are in docs/claude/bucket-upload.md.
+import { useState, useSyncExternalStore } from 'react';
 import { useFeed } from '../../store/feedStore';
-import type { Album } from '../../types/feed';
 import { Section } from '../Section';
 import { BetaTag } from '../BetaTag';
-import { BucketConnect, BucketUnlock } from './BucketConnect';
 import { BucketFiles } from './BucketFiles';
 import { BucketPublish } from './BucketPublish';
+import { StorageModal } from './StorageModal';
+import { looksBucketHosted, useStoredBucket } from './storageState';
 import { albumSlug, isValidSlug } from '../../utils/bucketFiles';
 import { feedKey, publicUrlFor, testOnlyReason } from '../../utils/bucketHost';
 import { providerById } from '../../utils/bucketProviders';
 import { isDesktopApp } from '../../utils/desktopApp';
 import { getPlacement, slugFromSelfLink } from '../../utils/bucketFeed';
 import type { BucketPlacement } from '../../utils/bucketFeed';
-import { deleteStoredBucket, getSession, loadStoredBucket, lockSession, subscribeSession } from '../../utils/bucketKeys';
-import type { BucketSession, StoredBucket } from '../../utils/bucketKeys';
+import { getSession, subscribeSession } from '../../utils/bucketKeys';
+import type { BucketSession } from '../../utils/bucketKeys';
 import './BucketUpload.css';
 
-
-/** The album's files look like they live in a bucket (a self link, or r2.dev media), so a missing key means a new computer. */
-function looksBucketHosted(album: Album): boolean {
-  const raw = album.unknownChannelElements?.['atom:link'];
-  const links = raw ? (Array.isArray(raw) ? raw : [raw]) : [];
-  const hasSelf = links.some(l => typeof l === 'object' && l !== null && (l as Record<string, unknown>)['@_rel'] === 'self');
-  const onR2Dev = [album.imageUrl, ...album.tracks.map(t => t.enclosureUrl)].some(url => {
-    try {
-      return !!url && new URL(url).hostname.endsWith('.r2.dev');
-    } catch {
-      return false;
-    }
-  });
-  return hasSelf || onR2Dev;
-}
-
-function ConnectedBar({ session, onForget }: { session: BucketSession; onForget: () => void }) {
+/** One line on the connected bucket, with the way to its settings. The settings themselves are in the window. */
+function ConnectedLine({ session, onOpen }: { session: BucketSession; onOpen: () => void }) {
   const provider = providerById(session.target.provider);
   const testOnly = testOnlyReason(provider, session.target.publicBaseUrl);
   return (
     <div className="bucket-connected">
       <p>
-        Connected to the bucket <strong>{session.target.bucket}</strong> on {provider.name}. Public address: <code className="bucket-code">{session.target.publicBaseUrl}</code>
+        Connected to the bucket <strong>{session.target.bucket}</strong> on {provider.name}.{' '}
+        <button type="button" className="btn btn-secondary btn-small" onClick={onOpen}>Storage settings</button>
       </p>
-      <div className="bucket-actions">
-        <button type="button" className="btn btn-secondary btn-small" onClick={lockSession}>Lock</button>
-        <button type="button" className="btn btn-secondary btn-small" onClick={onForget}>Forget this key</button>
-      </div>
-      <p className="bucket-hint">
-        {session.saved
-          ? 'The key locks itself after 15 minutes without an upload; your passphrase opens it again.'
-          : 'This key is not saved: it goes when you close or reload the page.'}
-      </p>
+      {!session.saved && <p className="bucket-hint">This key is not saved: it goes when you close or reload the page.</p>}
       {testOnly && <p className="bucket-message bucket-warning">{testOnly}</p>}
     </div>
   );
@@ -112,21 +91,10 @@ function ConnectedSteps({ session }: { session: BucketSession }) {
 export function BucketUploadSection() {
   const { state } = useFeed();
   const session = useSyncExternalStore(subscribeSession, getSession, getSession);
-  const [stored, setStored] = useState<StoredBucket | null | undefined>(undefined);
-  const [notice, setNotice] = useState<string | null>(null);
-
-  useEffect(() => {
-    let live = true;
-    loadStoredBucket().then(record => { if (live) setStored(record); }, () => { if (live) setStored(null); });
-    return () => { live = false; };
-  }, [session]);
-
-  const forget = async () => {
-    if (!window.confirm('Forget the key in this browser? Your files and feeds in the bucket stay. To upload again, you paste a key again.')) return;
-    lockSession();
-    await deleteStoredBucket().catch(() => {});
-    setStored(null);
-  };
+  const [open, setOpen] = useState(false);
+  // Read again when the window closes: a key may have been saved or forgotten there.
+  const [stored] = useStoredBucket(open);
+  const openWindow = () => setOpen(true);
 
   let body;
   if (isDesktopApp()) {
@@ -134,8 +102,7 @@ export function BucketUploadSection() {
   } else if (session) {
     body = (
       <>
-        <ConnectedBar session={session} onForget={forget} />
-        {notice && <p className="bucket-message bucket-warning">{notice}</p>}
+        <ConnectedLine session={session} onOpen={openWindow} />
         {/* A bucket placement belongs to one podcast:guid, so another album (New, an
             import, a new GUID) starts the steps again: its own folder, files and feed.
             Without the key, the folder, the picked files and the publish state of the
@@ -146,9 +113,32 @@ export function BucketUploadSection() {
   } else if (stored === undefined) {
     body = <p className="bucket-hint">Loading…</p>;
   } else if (stored) {
-    body = <BucketUnlock stored={stored} onForgotten={() => setStored(null)} />;
+    body = (
+      <div className="bucket-connected">
+        <p>Your key for the bucket <strong>{stored.target.bucket}</strong> is saved in this browser, locked.</p>
+        <div className="bucket-actions">
+          <button type="button" className="btn btn-primary" onClick={openWindow}>Unlock my storage</button>
+        </div>
+      </div>
+    );
   } else {
-    body = <BucketConnect newDeviceHint={looksBucketHosted(state.album)} onConnected={setNotice} />;
+    body = (
+      <>
+        {looksBucketHosted(state.album) && (
+          <p className="bucket-message bucket-warning" role="note">
+            This album's files look like they are in a storage bucket, but this browser has no key for it. MSP keeps your key only in the browser where you added
+            it, never on its server. Connect your storage again to upload.
+          </p>
+        )}
+        <p className="bucket-intro">
+          Put this album's songs and art in your own storage bucket. MSP fills in every address, file size and length, then puts the feed next to them. First
+          connect your storage: you do it once, in "My storage" (also in the menu).
+        </p>
+        <div className="bucket-actions">
+          <button type="button" className="btn btn-primary" onClick={openWindow}>Connect my storage</button>
+        </div>
+      </>
+    );
   }
 
   return (
@@ -157,6 +147,7 @@ export function BucketUploadSection() {
         <p className="bucket-beta-line"><BetaTag /> Your own storage: you keep the files, MSP builds the feed.</p>
         {body}
       </div>
+      {open && <StorageModal onClose={() => setOpen(false)} />}
     </Section>
   );
 }

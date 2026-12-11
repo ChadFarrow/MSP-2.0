@@ -3,16 +3,23 @@
 Read this before changing `src/utils/{s3Sign,bucketHost,bucketProviders,bucketKeys,bucketUpload,bucketFiles,bucketFeed}.ts`,
 `src/components/BucketUpload/**`, `tools/local-s3.mjs` or the `Content-Security-Policy` in `vercel.json`.
 
-The album editor's beta section "Upload to my own storage" lets an artist connect their own
-S3-compatible bucket (Cloudflare R2 first, as the suggested free choice), drop an album folder,
-and publish the feed next to the files. Everything happens in the browser: MSP's server never sees
+The beta "Upload to my own storage" lets an artist connect their own S3-compatible bucket
+(Cloudflare R2 first, as the suggested free choice) in the "☁️ My storage" window, then drop an
+album folder in the album editor's section of the same name and publish the feed next to the files. Everything happens in the browser: MSP's server never sees
 the key, the files or the requests. The design record is
 `docs/superpowers/specs/2026-12-10-r2-bucket-upload.md`; the list of hosts for people is
 `docs/hosting/s3-compatible-hosts.md`.
 
 ## Flow
 
-1. **Connect** (`BucketConnect.tsx`): the artist picks a host (`bucketProviders.ts`), pastes the S3
+1. **Connect** (`BucketConnect.tsx`, inside `StorageModal.tsx`): the window opens from the
+   hamburger menu ("☁️ My storage", beta only) and from the album section's "Connect my storage",
+   "Unlock my storage" or "Storage settings" button. The section itself shows only one line about
+   the bucket. The form has three numbered parts in the order the artist meets the values at the
+   host: 1. the bucket's addresses (S3 and public; a preset's `addressesWhere` says where), 2. the
+   key (`keyWhere`), 3. "Keep the key in this browser?" (off by default: memory only, no
+   passphrase). A connection with no notice and an unlock close the window by themselves. The
+   artist picks a host (`bucketProviders.ts`), pastes the S3
    address, the public address and a key. `checkConnection()` writes `msp-connection-check.txt`
    with a signed PUT, probes `If-None-Match` / `If-Match` on the same file, then reads it back from
    the public address. The key is saved only after that works.
@@ -120,7 +127,8 @@ answer never depends on how a host orders rules, and a CDN-cached response alway
   `auto`, ports 4000-4099 in the sandbox, `--memory`/`--cpus` limits). It refuses any host but
   localhost. `setup` makes the bucket, the CORS rule and public read; `check` proves the preflight,
   both conditional headers (412), an ACL write and a public read.
-- Browser: `tools/e2e-bucket-upload.mjs` (54 checks: connect, wrong key and wrong public address,
+- Browser: `tools/e2e-bucket-upload.mjs` (60 checks: the menu item and the window, the three parts,
+  connect, wrong key and wrong public address,
   folder upload and order, fills, publish, conflict and "Replace it", lock/unlock/reload, a folder
   of another album, Forget, the new-computer note, the "Other" host with region and ACL, and that
   the key ID reaches only the bucket host and the secret no request at all). Its header has the
@@ -134,6 +142,11 @@ answer never depends on how a host orders rules, and a CDN-cached response alway
 
 ## Lessons
 
+- The first panel put the host connection (two addresses, two key values, a passphrase twice) in
+  one flat list inside the album form, and the artist who tested it on a real R2 bucket found it
+  confusing (Chad, 2026-12-11). The connection is set once per browser, not per album: it lives in
+  the "My storage" window, in numbered parts that follow the host's own pages. Keep album steps
+  and host settings apart.
 - The app page's CSP left out every `/api` path, and one of them (`proxy-feed`) serves foreign
   bytes from MSP's origin: a key guarded by the page's CSP was reachable from a crafted feed opened
   through the proxy. Pinned by `contentSecurityPolicy.test.ts` (the `/api` block) and

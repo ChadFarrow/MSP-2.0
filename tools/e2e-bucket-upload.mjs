@@ -565,7 +565,9 @@ async function main() {
   // The connect form is in the "My storage" window: open it from the section first.
   const connectMemoryOnly = async () => {
     await evaluate(`__t.openStorage(); return true;`);
-    await waitFor(`return !!__t.modal()?.querySelector('#bucket-s3-url')`, 'connect window');
+    await waitFor(`return __t.hostCards().length > 0`, 'connect window');
+    await evaluate(`__t.pickHost('r2'); return true;`);
+    await waitFor(`return __t.formShown()`, 'connect form');
     await evaluate(`
       __t.setVal(document.getElementById('bucket-s3-url'), '${S3}/${BUCKET}');
       __t.setVal(document.getElementById('bucket-public-url'), '${S3}/${BUCKET}');

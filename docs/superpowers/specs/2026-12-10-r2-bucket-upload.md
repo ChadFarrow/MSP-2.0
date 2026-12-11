@@ -15,7 +15,8 @@ upload the art and music right on MSP, "like they would any other site".
    **Upload to my own storage** (since 2026-12-11 the connection is a window of its own, apart
    from the album form, in three numbered parts: addresses, key, keep the key; Chad found the
    first flat form confusing).
-2. Pick the host (Cloudflare R2 first, marked as the suggested free choice), follow the shown
+2. Pick the host from a list of cards (Cloudflare R2 first, marked as the suggested free choice;
+   each card shows the price and the one limit to know), follow the shown
    setup steps (public address, the CORS policy to paste, a key for this one bucket), paste the S3
    address, the public address and the key. MSP writes a test file with the key and reads it back
    from the public address before it keeps anything.

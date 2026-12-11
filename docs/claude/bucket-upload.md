@@ -15,13 +15,16 @@ the key, the files or the requests. The design record is
 1. **Connect** (`BucketConnect.tsx`, inside `StorageModal.tsx`): the window opens from the
    hamburger menu ("☁️ My storage", beta only) and from the album section's "Connect my storage",
    "Unlock my storage" or "Storage settings" button. The section itself shows only one line about
-   the bucket. The form has three numbered parts in the order the artist meets the values at the
-   host: 1. the bucket's addresses (S3 and public; a preset's `addressesWhere` says where), 2. the
+   the bucket. Step 1 is one card per host (`BUCKET_PROVIDERS` order: name, `cost`, `caveat`;
+   R2 first and marked suggested). Step 2 is the form for the picked host, with "Change host" back
+   to the cards. The form stays mounted (`hidden`) in step 1, so the uncontrolled key fields keep a
+   pasted secret across a host change: Cloudflare shows a secret only once. The form has three
+   numbered parts in the order the artist meets the values at the host: 1. the bucket's addresses (S3 and public; a preset's `addressesWhere` says where), 2. the
    key (`keyWhere`), 3. "Keep the key in this browser?" (off by default: memory only, no
    passphrase). After a connect or an unlock the window stays open and shows the connection
    (bucket, Lock, Forget, Done): opened from the menu, in Video or Publisher mode, nothing else
    would show that it worked. The
-   artist picks a host (`bucketProviders.ts`), pastes the S3
+   artist pastes the S3
    address, the public address and a key. `checkConnection()` writes `msp-connection-check.txt`
    with a signed PUT, probes `If-None-Match` / `If-Match` on the same file, then reads it back from
    the public address. The key is saved only after that works.
@@ -129,7 +132,8 @@ answer never depends on how a host orders rules, and a CDN-cached response alway
   `auto`, ports 4000-4099 in the sandbox, `--memory`/`--cpus` limits). It refuses any host but
   localhost. `setup` makes the bucket, the CORS rule and public read; `check` proves the preflight,
   both conditional headers (412), an ACL write and a public read.
-- Browser: `tools/e2e-bucket-upload.mjs` (60 checks: the menu item and the window, the three parts,
+- Browser: `tools/e2e-bucket-upload.mjs` (70 checks: the menu item and the window, the host cards
+  and "Change host" with a typed key kept, the three parts,
   connect, wrong key and wrong public address,
   folder upload and order, fills, publish, conflict and "Replace it", lock/unlock/reload, a folder
   of another album, Forget, the new-computer note, the "Other" host with region and ACL, and that

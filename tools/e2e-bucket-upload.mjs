@@ -260,10 +260,12 @@ async function main() {
   await evaluate(`__t.pickHost('aws'); return true;`);
   await waitFor(`return __t.formShown()`, 'form for aws');
   ok('another host keeps the pasted Access Key ID and shows that host\'s form', await evaluate(`return document.getElementById('bucket-key-id').value === 'typed-key-id' && /Your host: Amazon S3/.test(__t.modal().querySelector('.bucket-host-picked-title').textContent)`));
+  ok('the kept key gets a note that it was pasted for Cloudflare R2', await evaluate(`const n = [...__t.modal().querySelectorAll('.bucket-warning')].find(m => m.textContent.includes('still hold the key you pasted for Cloudflare R2')); return !!n && n.textContent.includes('the key from Amazon S3')`));
   await evaluate(`__t.button('Change host', __t.modal()).click(); return true;`);
   await waitFor(`return __t.hostCards().length > 0`, 'cards for r2');
   await evaluate(`__t.pickHost('r2'); return true;`);
   await waitFor(`return __t.formShown()`, 'form for r2 again');
+  ok('back at the host of the key, the note is gone', await evaluate(`return ![...__t.modal().querySelectorAll('.bucket-warning')].some(m => m.textContent.includes('still hold the key'))`));
 
   // ── Wrong key first: the check names the write step ──
   await evaluate(`

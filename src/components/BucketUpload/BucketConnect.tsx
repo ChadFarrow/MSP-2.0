@@ -119,6 +119,9 @@ export function BucketConnect({
   const [providerId, setProviderId] = useState<ProviderId>('r2');
   // Step 1 (the host cards) until the artist picks one.
   const [picked, setPicked] = useState(false);
+  // The host shown when a key was pasted; null while both key fields are empty. A key kept
+  // across "Change host" then gets a note: a key works only at the host that made it.
+  const [keyHost, setKeyHost] = useState<ProviderId | null>(null);
   const [s3Url, setS3Url] = useState('');
   const [bucketName, setBucketName] = useState('');
   const [regionInput, setRegionInput] = useState('');
@@ -149,6 +152,11 @@ export function BucketConnect({
     setError(null);
     setPicked(true);
     focusNext.current = 'form';
+  };
+  const onKeyInput = (event: FormEvent<HTMLInputElement>) => {
+    const form = event.currentTarget.form;
+    const typed = !!form && !!(field(form, 'bucket-key-id') || field(form, 'bucket-secret'));
+    setKeyHost(h => (typed ? (h ?? providerId) : null));
   };
   const changeHost = () => {
     setError(null);
@@ -266,7 +274,7 @@ export function BucketConnect({
                       {p.suggested && <span className="bucket-host-badge">Suggested: free to start</span>}
                     </span>
                     <span className="bucket-host-line">{p.cost}</span>
-                    {p.caveat && <span className="bucket-host-line bucket-host-caveat">{p.caveat}</span>}
+                    {p.caveat && <span className="bucket-host-line">{p.caveat}</span>}
                   </span>
                   <span className="bucket-host-arrow" aria-hidden="true">›</span>
                 </button>
@@ -359,13 +367,19 @@ export function BucketConnect({
           <p className="bucket-hint">
             {rich(provider.keyWhere ?? 'The two values your host showed when you made the key. "Before you connect" above says how to make one for this bucket only.')}
           </p>
+          {keyHost && keyHost !== providerId && (
+            <p className="bucket-message bucket-warning" role="note">
+              These fields still hold the key you pasted for {providerById(keyHost).name}. A key works only at the host that made it: paste
+              the key from {provider.name} here.
+            </p>
+          )}
           <div className="form-group">
             <label className="form-label" htmlFor="bucket-key-id">Access Key ID</label>
-            <input id="bucket-key-id" name="bucket-key-id" className="form-input" autoComplete="off" spellCheck={false} data-lpignore="true" />
+            <input id="bucket-key-id" name="bucket-key-id" className="form-input" autoComplete="off" spellCheck={false} data-lpignore="true" onInput={onKeyInput} />
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="bucket-secret">Secret Access Key</label>
-            <input id="bucket-secret" name="bucket-secret" type="password" className="form-input" autoComplete="off" spellCheck={false} data-lpignore="true" />
+            <input id="bucket-secret" name="bucket-secret" type="password" className="form-input" autoComplete="off" spellCheck={false} data-lpignore="true" onInput={onKeyInput} />
           </div>
         </fieldset>
 

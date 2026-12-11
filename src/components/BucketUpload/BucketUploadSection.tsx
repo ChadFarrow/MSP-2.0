@@ -92,8 +92,7 @@ export function BucketUploadSection() {
   const { state } = useFeed();
   const session = useSyncExternalStore(subscribeSession, getSession, getSession);
   const [open, setOpen] = useState(false);
-  // Read again when the window closes: a key may have been saved or forgotten there.
-  const [stored] = useStoredBucket(open);
+  const stored = useStoredBucket();
   const openWindow = () => setOpen(true);
 
   let body;
@@ -103,11 +102,7 @@ export function BucketUploadSection() {
     body = (
       <>
         <ConnectedLine session={session} onOpen={openWindow} />
-        {/* A bucket placement belongs to one podcast:guid, so another album (New, an
-            import, a new GUID) starts the steps again: its own folder, files and feed.
-            Without the key, the folder, the picked files and the publish state of the
-            last album stayed on screen. */}
-        <ConnectedSteps session={session} key={state.album.podcastGuid} />
+        <ConnectedSteps session={session} />
       </>
     );
   } else if (stored === undefined) {

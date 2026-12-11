@@ -86,6 +86,8 @@ const chrome = spawn(CHROME, [
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let ws; let msgId = 0; const pending = new Map(); const listeners = [];
 const requests = []; const apiCalls = []; const consoleErrors = [];
+// confirm() answers: true by default; a check sets false to see that a refusal keeps the window.
+const dialogs = []; let dialogAccept = true;
 
 async function connect() {
   for (let i = 0; i < 50; i++) {
@@ -174,7 +176,7 @@ async function main() {
     }
     if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') consoleErrors.push(m.params.args.map(a => a.value ?? a.description).join(' '));
     if (m.method === 'Runtime.exceptionThrown') consoleErrors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
-    if (m.method === 'Page.javascriptDialogOpening') send('Page.handleJavaScriptDialog', { accept: true });
+    if (m.method === 'Page.javascriptDialogOpening') { dialogs.push(m.params.message); send('Page.handleJavaScriptDialog', { accept: dialogAccept }); }
   });
 
   // ── Fresh profile: skip the welcome modal, turn beta on, before any app script runs ──
@@ -212,6 +214,19 @@ async function main() {
   ok('the host list starts with R2 as the suggested free choice and ends with Other', hostList.value === 'r2' && /Cloudflare R2 \(suggested: free to start\)/.test(hostList.first) && hostList.last === 'Other S3-compatible storage', JSON.stringify(hostList));
   ok('the secret field is a password field and is not in React state as an attribute', await evaluate(`const s = document.getElementById('bucket-secret'); return s.type === 'password' && !s.hasAttribute('value');`));
   await shot('01-connect');
+
+  // ── A close never drops typed values without a question (Cloudflare shows a secret once) ──
+  await evaluate(`document.getElementById('bucket-key-id').value = 'typed-key-id'; document.getElementById('bucket-key-id').dispatchEvent(new Event('input', { bubbles: true })); return true;`);
+  dialogAccept = false;
+  let asked = dialogs.length;
+  await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true;`);
+  await sleep(300);
+  ok('Escape with typed values asks first, and "Cancel" keeps the window and the values', dialogs.length === asked + 1 && await evaluate(`return !!__t.modal() && document.getElementById('bucket-key-id').value === 'typed-key-id'`), dialogs.slice(asked).join(' | '));
+  asked = dialogs.length;
+  await evaluate(`document.querySelector('.modal-overlay').click(); return true;`);
+  await sleep(300);
+  ok('a click outside the window with typed values asks first, and "Cancel" keeps them', dialogs.length === asked + 1 && await evaluate(`return !!__t.modal() && document.getElementById('bucket-key-id').value === 'typed-key-id'`));
+  dialogAccept = true;
 
   // ── Wrong key first: the check names the write step ──
   await evaluate(`
@@ -407,9 +422,16 @@ async function main() {
   ok('an upload into a folder whose feed belongs to another album stops before any file is sent', /Another feed is already at my-test-album\.xml/.test(taken), taken);
   await shot('08-taken');
 
-  // ── Forget, then the new-computer note on a bucket-hosted album ──
-  await evaluate(`__t.openStorage(); return true;`);
-  await waitFor(`return !!__t.modal() && !!__t.button('Forget this key', __t.modal())`, 'storage settings for forget');
+  // ── Forget from the menu's window while the key is locked, then the new-computer note ──
+  // The section has its own window; a forget in the menu's window changes no session, and the
+  // section must still read the key again.
+  await evaluate(`document.querySelector('button[aria-label="Menu"]').click(); return true;`);
+  await waitFor(`return !![...document.querySelectorAll('.dropdown-item')].find(b => b.textContent.trim() === '☁️ My storage')`, 'menu item again');
+  await evaluate(`[...document.querySelectorAll('.dropdown-item')].find(b => b.textContent.trim() === '☁️ My storage').click(); return true;`);
+  await waitFor(`return !!__t.modal() && !!__t.button('Lock', __t.modal())`, 'menu window, connected');
+  await evaluate(`__t.button('Lock', __t.modal()).click(); return true;`);
+  await waitFor(`return !!document.getElementById('bucket-unlock')`, 'locked in the menu window');
+  ok('while the menu window locks the key, the section says it is locked', await waitFor(`return !!__t.button('Unlock my storage', __t.section())`, 'section locked').catch(() => false));
   await evaluate(`__t.button('Forget this key', __t.modal()).click(); return true;`);
   await waitFor(`return !!document.getElementById('bucket-s3-url')`, 'connect after forget');
   ok('after Forget, the connect form is back and the stored key is gone', await evaluate(`
@@ -422,6 +444,10 @@ async function main() {
   const note = await waitFor(`return __t.text().includes('this browser has no key for it')`, 'new computer note').catch(() => false);
   ok('an album with r2.dev files and no key shows the new-computer note', !!note);
   await shot('09-new-computer');
+  await evaluate(`__t.button('Close', __t.modal()).click(); return true;`);
+  ok('after a forget of a locked key in the menu window, the section offers "Connect my storage"', await waitFor(`return !__t.modal() && !!__t.button('Connect my storage', __t.section())`, 'section after forget').catch(() => false));
+  await evaluate(`__t.openStorage(); return true;`);
+  await waitFor(`return !!document.getElementById('bucket-provider')`, 'connect form for Other');
 
   // ── Other S3-compatible storage: region field, public-read ACL, key for this page only ──
   await evaluate(`__t.setVal(document.getElementById('bucket-provider'), 'custom'); return true;`);

@@ -103,7 +103,16 @@ export function CorsHelp({ provider, endpoint, bucket, region }: { provider: Buc
   );
 }
 
-export function BucketConnect({ newDeviceHint, onConnected }: { newDeviceHint: boolean; onConnected: (notice: string | null) => void }) {
+export function BucketConnect({
+  newDeviceHint,
+  onConnected,
+  onTyped,
+}: {
+  newDeviceHint: boolean;
+  onConnected: (notice: string | null) => void;
+  /** Called on any input in the form (the key fields are uncontrolled, so the parent can not see them). */
+  onTyped?: () => void;
+}) {
   const [providerId, setProviderId] = useState<ProviderId>('r2');
   const [s3Url, setS3Url] = useState('');
   const [bucketName, setBucketName] = useState('');
@@ -192,7 +201,7 @@ export function BucketConnect({ newDeviceHint, onConnected }: { newDeviceHint: b
   };
 
   return (
-    <form className="bucket-form" onSubmit={submit} autoComplete="off" noValidate>
+    <form className="bucket-form" onSubmit={submit} onInput={onTyped} autoComplete="off" noValidate>
       {newDeviceHint && (
         <p className="bucket-message bucket-warning" role="note">
           This album's files look like they are in a storage bucket, but this browser has no key for it. MSP keeps your key only in the browser where you added

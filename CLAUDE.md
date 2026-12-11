@@ -178,6 +178,6 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 - `docs/claude/boosts-and-charts.md` — boost ingest, the derived store, the Helipad importer and the private chart.
 - `docs/claude/desktop-fork.md` — the fork's sync, diverged files, port and reconcile recipes, stacked-PR repair.
 - `docs/claude/browser-testing.md` — driving the dev server in Chrome, handles, phone layout checks, review gate screenshots.
-- `docs/claude/bucket-upload.md` — the beta "Upload to my own storage": SigV4 signing in the browser, the key vault, host presets, conditional writes, the CSP, the local S3 test server.
+- `docs/claude/bucket-upload.md` — the beta "Upload to my own storage" and its "☁️ My storage" connect window: SigV4 signing in the browser, the key vault, host presets, conditional writes, the CSP, the local S3 test server.
 - `docs/rss-nostr-music-crossref.md` — field mapping between RSS and Nostr music events.
 - `docs/superpowers/specs/`, `docs/superpowers/plans/` — design and plan documents for larger features.

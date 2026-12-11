@@ -151,9 +151,10 @@ answer never depends on how a host orders rules, and a CDN-cached response alway
   bytes from MSP's origin: a key guarded by the page's CSP was reachable from a crafted feed opened
   through the proxy. Pinned by `contentSecurityPolicy.test.ts` (the `/api` block) and
   `proxy-feed.test.ts`.
-- The panel stays mounted when the album changes (New, an import, a new GUID): without
-  `key={podcastGuid}` on `ConnectedSteps`, the last album's folder, files and publish state stayed
-  on screen. A bucket placement belongs to one GUID, so the GUID is the right key here.
+- `App.tsx` keys the whole `Editor` on the album's `podcastGuid`, so New, an import and a new GUID
+  remount every section, this panel included: its folder, picked files and publish state start
+  again by themselves. A builder misread this and added a second key on `ConnectedSteps` (removed);
+  a test that holds a DOM handle across New holds a detached node, so look the section up again.
 - A host that answers a conditional PUT with 412 and the read after it with 404 made `writeFeed`
   recurse on billed requests: it now tries once more, then stops.
 

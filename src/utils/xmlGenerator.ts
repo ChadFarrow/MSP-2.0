@@ -650,15 +650,45 @@ const generateTrackXml = (track: Track, album: Album, level: number): string => 
   return lines.join('\n');
 };
 
+/** Drop rel="self" entries from a channel passthrough copy; other atom:link rels stay. */
+const withoutSelfLink = (elements: Record<string, unknown>): Record<string, unknown> => {
+  const raw = elements['atom:link'];
+  if (!raw) return elements;
+  const kept = (Array.isArray(raw) ? raw : [raw]).filter(
+    link => !(typeof link === 'object' && link !== null && (link as Record<string, unknown>)['@_rel'] === 'self')
+  );
+  const copy = { ...elements };
+  if (kept.length === 0) delete copy['atom:link'];
+  else copy['atom:link'] = kept.length === 1 ? kept[0] : kept;
+  return copy;
+};
+
+export interface RssFeedOptions {
+  /**
+   * The address the feed is published at, written as <atom:link rel="self">.
+   * Only a path that knows the final address passes it (the bucket upload);
+   * without it the output is unchanged. With it, a self link that came in
+   * with an import is left out of the passthrough for this one generation, so
+   * the feed never carries two (the model stays passthrough-only).
+   */
+  selfUrl?: string;
+}
+
 // Main function to generate complete RSS feed
-export const generateRssFeed = (album: Album): string => {
+export const generateRssFeed = (sourceAlbum: Album, options: RssFeedOptions = {}): string => {
   const lines: string[] = [];
+  const { selfUrl } = options;
+  const album: Album = selfUrl && sourceAlbum.unknownChannelElements
+    ? { ...sourceAlbum, unknownChannelElements: withoutSelfLink(sourceAlbum.unknownChannelElements) }
+    : sourceAlbum;
 
   // XML declaration
   lines.push('<?xml version="1.0" encoding="UTF-8"?>');
 
   // Collect additional namespaces needed for unknown elements
   const additionalNamespaces = collectAlbumNamespaces(album);
+  // Declared before the declarations are built, or the self link would use an undeclared prefix.
+  if (selfUrl) additionalNamespaces.add('atom');
   const additionalNsDecl = generateNamespaceDeclarations(additionalNamespaces);
 
   // RSS root with namespaces
@@ -668,6 +698,10 @@ export const generateRssFeed = (album: Album): string => {
 
   // Channel
   lines.push(`${indent(1)}<channel>`);
+
+  if (selfUrl) {
+    lines.push(`${indent(2)}<atom:link href="${escapeXml(selfUrl)}" rel="self" type="application/rss+xml" />`);
+  }
 
   // Common channel elements
   lines.push(...generateCommonChannelElements(album, album.medium, 2));

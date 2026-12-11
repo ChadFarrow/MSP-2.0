@@ -447,6 +447,60 @@ describe('RSS validity: image link and atom self-link', () => {
   });
 });
 
+describe('album self link (selfUrl option, bucket upload)', () => {
+  const albumWith = (unknownChannelElements?: Record<string, unknown>) => {
+    const album = createEmptyAlbum();
+    album.title = 'Self Link';
+    album.author = 'Artist';
+    album.podcastGuid = '11111111-2222-3333-4444-555555555555';
+    if (unknownChannelElements) album.unknownChannelElements = unknownChannelElements;
+    return album;
+  };
+
+  it('leaves the output byte-identical without the option', () => {
+    const album = albumWith();
+    expect(generateRssFeed(album, {})).toBe(generateRssFeed(album));
+    expect(generateRssFeed(album)).not.toContain('atom');
+  });
+
+  it('writes one self link with the atom namespace declared', () => {
+    const xml = generateRssFeed(albumWith(), { selfUrl: 'https://music.example.com/my-album.xml' });
+    expect(xml).toContain('xmlns:atom="http://www.w3.org/2005/Atom"');
+    expect(xml).toContain('<atom:link href="https://music.example.com/my-album.xml" rel="self" type="application/rss+xml" />');
+    expect(xml.match(/rel="self"/g)).toHaveLength(1);
+  });
+
+  it('replaces an imported self link and keeps other rels', () => {
+    const album = albumWith({
+      'atom:link': [
+        { '@_href': 'https://old.example.com/feed.xml', '@_rel': 'self', '@_type': 'application/rss+xml' },
+        { '@_href': 'https://example.com/hub', '@_rel': 'hub' },
+      ],
+    });
+    const xml = generateRssFeed(album, { selfUrl: 'https://music.example.com/my-album.xml' });
+    expect(xml.match(/rel="self"/g)).toHaveLength(1);
+    expect(xml).not.toContain('old.example.com');
+    expect(xml).toContain('rel="hub"');
+    // The model is untouched: the passthrough still holds the old link for other save paths.
+    expect(JSON.stringify(album.unknownChannelElements)).toContain('old.example.com');
+  });
+
+  it('stays at one self link after parse and generate again', () => {
+    const first = generateRssFeed(albumWith(), { selfUrl: 'https://music.example.com/my-album.xml' });
+    const reparsed = parseRssFeed(first);
+    const again = generateRssFeed(reparsed, { selfUrl: 'https://music.example.com/my-album.xml' });
+    expect(again.match(/rel="self"/g)).toHaveLength(1);
+    expect(again.match(/xmlns:atom=/g)).toHaveLength(1);
+    // A plain save of the re-imported feed keeps its self link as passthrough.
+    expect(generateRssFeed(reparsed).match(/rel="self"/g)).toHaveLength(1);
+  });
+
+  it('escapes the URL', () => {
+    const xml = generateRssFeed(albumWith(), { selfUrl: 'https://music.example.com/a&b.xml' });
+    expect(xml).toContain('href="https://music.example.com/a&amp;b.xml"');
+  });
+});
+
 describe('XML escaping at every interpolation site', () => {
   // Each of these fields reaches the generator from a third-party feed via
   // Import-from-URL or the publisher Download Feed, and MSP then *hosts* the

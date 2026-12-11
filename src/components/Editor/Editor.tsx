@@ -28,6 +28,7 @@ import { FundingFields } from '../FundingFields';
 import { ArtworkFields } from '../ArtworkFields';
 import { PodcastImagesList } from '../PodcastImagesList';
 import { AlternateEnclosuresList } from '../AlternateEnclosuresList';
+import { BucketUploadSection } from '../BucketUpload/BucketUploadSection';
 import { AdditionalPublishers } from './AdditionalPublishers';
 import { RolePicker } from '../RolePicker';
 import { showsAlternateVersions } from '../../utils/alternateEnclosure';
@@ -463,6 +464,9 @@ export function Editor() {
               </div>
             </div>
           </Section>
+
+          {/* Upload songs and art to the artist's own R2 bucket (beta, album feeds only) */}
+          {showBeta && state.feedType === 'album' && <BucketUploadSection />}
 
           {/* Artwork Section */}
           <Section title={isVideo ? "Video Artwork" : "Album Artwork"} icon={isVideo ? "🎬" : "🎨"}>

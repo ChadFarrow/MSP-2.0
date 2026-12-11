@@ -1,0 +1,447 @@
+/* "Upload to my Cloudflare R2" (BucketUploadSection.tsx). A file of its own,
+   not App.css: the Desktop App forks App.css, and a new file syncs as-is. */
+
+.bucket-upload {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.bucket-beta-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+.bucket-intro {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.bucket-form,
+.bucket-step,
+.bucket-pi {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.bucket-step + .bucket-step {
+  padding-top: 16px;
+  border-top: 1px solid var(--border-color);
+}
+
+.bucket-step-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* Connect step 1: one card per storage host ("My storage" window). */
+.bucket-hosts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.bucket-host-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.bucket-host-list > li + li {
+  border-top: 1px solid var(--border-color);
+}
+
+.bucket-host-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 16px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bucket-host-card:hover {
+  background: var(--bg-tertiary);
+}
+
+.bucket-host-card:focus-visible {
+  outline: 2px solid var(--accent-secondary);
+  outline-offset: -2px;
+}
+
+.bucket-host-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.bucket-host-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-weight: 600;
+}
+
+.bucket-host-badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  /* The BetaTag colours: white on --accent-primary is ~4.2:1, on #7c3aed 5.7:1. */
+  background: #7c3aed;
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.bucket-host-line {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.bucket-host-arrow {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+/* Connect step 2: the form for the picked host. */
+.bucket-connect-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.bucket-connect-fields[hidden] {
+  display: none;
+}
+
+.bucket-host-picked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.bucket-host-picked > .bucket-hint {
+  flex-basis: 100%;
+}
+
+.bucket-host-picked-title {
+  margin: 0;
+  color: var(--text-primary);
+}
+
+.bucket-host-picked-title:focus-visible {
+  outline: 2px solid var(--accent-secondary);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* The connect form's three numbered parts ("My storage" window). */
+.bucket-part {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 16px 16px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+
+.bucket-part > .bucket-part-title {
+  padding: 0 6px;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.bucket-hint {
+  display: block;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.bucket-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.bucket-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.bucket-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.bucket-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  cursor: pointer;
+}
+
+.bucket-check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+
+.bucket-pass-row,
+.bucket-unlock-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.bucket-pass-row .form-group,
+.bucket-unlock-row .form-group {
+  flex: 1 1 15rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.bucket-pass-row .bucket-hint {
+  flex-basis: 100%;
+}
+
+.bucket-message {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.bucket-message p {
+  margin: 0 0 8px;
+}
+
+.bucket-message p:last-child {
+  margin-bottom: 0;
+}
+
+.bucket-error {
+  border-color: var(--error);
+  background: var(--error-bg);
+  color: var(--text-primary);
+}
+
+.bucket-warning {
+  border-color: var(--warning);
+  background: var(--warning-bg);
+  color: var(--text-primary);
+}
+
+.bucket-success {
+  border-color: var(--success);
+  background: color-mix(in srgb, var(--success) 10%, transparent);
+  color: var(--text-primary);
+}
+
+.bucket-details summary {
+  min-height: 24px;
+  cursor: pointer;
+  color: var(--accent-secondary);
+  font-weight: 500;
+}
+
+.bucket-steps {
+  margin: 8px 0;
+  padding-left: 1.25rem;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+.bucket-steps li + li {
+  margin-top: 8px;
+}
+
+.bucket-cors {
+  max-height: 16rem;
+  margin: 8px 0;
+  padding: 10px;
+  overflow: auto;
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  font-size: 0.75rem;
+  white-space: pre;
+}
+
+.bucket-connected {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bucket-connected p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.bucket-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px;
+  border: 2px dashed var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--accent-bg-light);
+}
+
+.bucket-drop p {
+  margin: 0;
+}
+
+.bucket-drop-active {
+  border-color: var(--accent-primary);
+  background: var(--accent-bg-subtle);
+}
+
+.bucket-table-wrap {
+  overflow-x: auto;
+}
+
+.bucket-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.bucket-table th,
+.bucket-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-color);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.bucket-table th {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.bucket-file-name {
+  overflow-wrap: anywhere;
+  min-width: 10rem;
+}
+
+.bucket-select {
+  min-width: 11rem;
+  width: 100%;
+}
+
+.bucket-row-unused td {
+  color: var(--text-muted);
+}
+
+/* index.css makes every link look like plain text; links in this panel lead to setup steps, so they must show. */
+.bucket-upload a {
+  color: var(--accent-secondary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.bucket-upload a:focus-visible {
+  outline: 2px solid var(--accent-secondary);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Phones: each file becomes a small card, so the select keeps a usable width. */
+@media (max-width: 600px) {
+  .bucket-part {
+    padding: 8px 12px 12px;
+  }
+
+  .bucket-host-card {
+    padding: 10px 12px;
+  }
+
+  .bucket-table thead {
+    display: none;
+  }
+
+  .bucket-table,
+  .bucket-table tbody,
+  .bucket-table tr,
+  .bucket-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .bucket-table tr {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .bucket-table td {
+    padding: 2px 0;
+    border: none;
+  }
+
+  /* Size and length side by side, each with the column name the hidden header gave. */
+  .bucket-table td.bucket-meta {
+    display: inline-block;
+    width: auto;
+    margin-right: 1rem;
+    color: var(--text-secondary);
+  }
+
+  .bucket-table td.bucket-meta[data-label]::before {
+    content: attr(data-label) ': ';
+    color: var(--text-muted);
+  }
+
+  .bucket-file-name {
+    min-width: 0;
+    font-weight: 500;
+  }
+
+  .bucket-select {
+    min-width: 0;
+  }
+}

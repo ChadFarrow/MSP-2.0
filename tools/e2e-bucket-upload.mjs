@@ -519,6 +519,8 @@ async function main() {
       return true;`);
     await sleep(200);
     await evaluate(`__t.button('Test and connect').click(); return true;`);
+    await waitFor(`return !!__t.modal() && !!__t.button('Done', __t.modal())`, 'connected in the window', 20000);
+    await closeWindow();
   };
   const newAlbum = async (title) => {
     await evaluate(`[...document.querySelectorAll('.bottom-toolbar-btn')].find(b => b.textContent.includes('New')).click(); return true;`);

@@ -66,6 +66,10 @@ export interface BucketProvider {
   setupSteps: string[];
   /** How to make a key for this one bucket. */
   keySteps: string;
+  /** Connect form, part 1: one line on where both addresses are. Plain text; **word** is bold. */
+  addressesWhere?: string;
+  /** Connect form, part 2: one line on where the two key values are. Plain text; **word** is bold. */
+  keyWhere?: string;
   /** The host's own page for the details. */
   guide: string;
   /** A limit the artist should know before choosing it. */
@@ -115,6 +119,8 @@ export const R2_PROVIDER: BucketProvider = {
   checked: '2026-12-10',
   endpointExample: 'https://<account id>.r2.cloudflarestorage.com/<bucket>',
   endpointWhere: 'In Cloudflare: your bucket → Settings → S3 API.',
+  addressesWhere: 'Both are on your bucket\'s **Settings** page in Cloudflare: **S3 API** and **Public Development URL** (or your custom domain).',
+  keyWhere: 'The two values Cloudflare showed when you made the token (**R2 → Overview → API Tokens: Manage**). It shows the secret only once: if you lost it, make a new token.',
   readEndpoint: url => {
     if (!/^[0-9a-f]{32}(?:\.(?:eu|fedramp|us))?\.r2\.cloudflarestorage\.com$/.test(url.hostname)) return null;
     const bucket = bucketFromPath(url);

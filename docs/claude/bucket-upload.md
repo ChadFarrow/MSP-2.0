@@ -75,6 +75,10 @@ bucket root (`PUBLISHER_FEED_KEY`), listing every album MSP published there. One
   leaves the album feed published and asks for Publish again; the next read adds the album. The
   artist feed is never replaced blind. A thrown error on that write says the same ("The album feed
   is published, but…"), never "not published".
+- **No album folder may be named `publisher`** (`RESERVED_SLUGS` in `bucketFiles.ts`): an album feed is
+  `<slug>.xml` at the bucket root, so an album titled "Publisher" would take `publisher.xml` before
+  the artist feed. `albumSlug()` makes `publisher-album`, and the field refuses the name; pinned in
+  `bucketFiles.test.ts` against `PUBLISHER_FEED_KEY`.
 - **A link to this bucket's `publisher.xml` is always this artist feed**, whatever GUID it carries:
   `albumLinkTo` checks the address first. The first Publish links the album to a new GUID before
   `publisher.xml` exists; when that write fails, or another tab creates `publisher.xml` first, the

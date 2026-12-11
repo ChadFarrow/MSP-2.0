@@ -154,6 +154,12 @@ window.__t = {
   },
 };`;
 
+// The "My storage" window stays open after a connect or an unlock: press Done, as a person does.
+async function closeWindow() {
+  await evaluate(`__t.button('Done', __t.modal()).click(); return true;`);
+  await waitFor(`return !__t.modal()`, 'window closed with Done');
+}
+
 async function load() {
   await evaluate(`window.__old = true; return true;`).catch(() => {});
   await send('Page.navigate', { url: APP });
@@ -268,7 +274,8 @@ async function main() {
     __t.button('Test and connect').click(); return true;`);
   await waitFor(`return __t.text().includes('Connected to the bucket')`, 'connected', 20000);
   ok('connects after the write and read check', true);
-  ok('the window closes by itself after a connection with nothing to report', await waitFor(`return !__t.modal()`, 'window closed after connect').catch(() => false));
+  ok('after a connection the window stays open and shows the bucket, Lock, Forget and Done', await evaluate(`const m = __t.modal(); return !!m && m.textContent.includes('Connected to the bucket') && !!__t.button('Lock', m) && !!__t.button('Forget this key', m) && !!__t.button('Done', m)`));
+  await closeWindow();
   ok('the form fields were cleared', await evaluate(`return !document.getElementById('bucket-secret')`));
 
   const idb = await evaluate(`
@@ -393,7 +400,8 @@ async function main() {
   await shot('07-unlock');
   await evaluate(`document.getElementById('bucket-unlock').value = '${PASS}'; __t.button('Unlock').click(); return true;`);
   await waitFor(`return __t.text().includes('Connected to the bucket')`, 'unlocked', 20000);
-  ok('the right passphrase opens the key', true);
+  ok('the right passphrase opens the key, and the window shows the connection with Done', await evaluate(`return !!__t.modal() && __t.modal().textContent.includes('Connected to the bucket') && !!__t.button('Done', __t.modal())`));
+  await closeWindow();
 
   // ── Reload: the key is locked again, the placement is remembered ──
   await load();
@@ -403,6 +411,7 @@ async function main() {
   ok('after a reload the key is locked (memory only)', true);
   await evaluate(`document.getElementById('bucket-unlock').value = '${PASS}'; __t.button('Unlock').click(); return true;`);
   await waitFor(`return __t.text().includes('Connected to the bucket')`, 'unlocked 2', 20000);
+  await closeWindow();
   ok('after a reload the feed address and the folder stay fixed', await evaluate(`return document.getElementById('bucket-slug').value === 'my-test-album' && document.getElementById('bucket-slug').readOnly && !!__t.button('Publish the changes')`));
 
   // ── Another album with the same title: the folder is taken ──
@@ -421,6 +430,7 @@ async function main() {
   await waitFor(`return !!document.getElementById('bucket-unlock')`, 'unlock after guid change');
   await evaluate(`document.getElementById('bucket-unlock').value = '${PASS}'; __t.button('Unlock').click(); return true;`);
   await waitFor(`return __t.text().includes('Connected to the bucket')`, 'unlocked 3', 20000);
+  await closeWindow();
   const slugState = await evaluate(`return { v: document.getElementById('bucket-slug').value, ro: document.getElementById('bucket-slug').readOnly }`);
   ok('with a new GUID and no record, the folder is editable again', slugState.v === 'my-test-album' && !slugState.ro, JSON.stringify(slugState));
   const n3 = await send('DOM.querySelector', { nodeId: (await send('DOM.getDocument', { depth: -1 })).root.nodeId, selector: 'input[type=file]:not([webkitdirectory])' });
@@ -475,6 +485,7 @@ async function main() {
     document.getElementById('bucket-secret').value = '${SECRET}';
     __t.button('Test and connect').click(); return true;`);
   await waitFor(`return __t.text().includes('Connected to the bucket')`, 'custom connected', 20000);
+  await closeWindow();
   ok('connects as Other S3-compatible storage, with the key kept for this page only', /on Other S3-compatible storage/.test(await evaluate(`return __t.text()`)) && /not saved/.test(await evaluate(`return __t.text()`)));
   await evaluate(`__t.setVal(document.getElementById('bucket-slug'), 'acl-album'); return true;`);
   const n4 = await send('DOM.querySelector', { nodeId: (await send('DOM.getDocument', { depth: -1 })).root.nodeId, selector: 'input[type=file]:not([webkitdirectory])' });

@@ -43,6 +43,25 @@
   color: var(--text-primary);
 }
 
+/* The connect form's three numbered parts ("My storage" window). */
+.bucket-part {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 16px 16px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+
+.bucket-part > .bucket-part-title {
+  padding: 0 6px;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
 .bucket-hint {
   display: block;
   margin: 0;
@@ -269,7 +288,8 @@
 }
 
 @media (max-width: 600px) {
-  .bucket-artist {
+  .bucket-artist,
+  .bucket-part {
     padding: 8px 12px 12px;
   }
 

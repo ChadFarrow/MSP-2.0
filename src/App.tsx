@@ -22,6 +22,7 @@ import { PreviewModal } from './components/modals/PreviewModal';
 import { PodpingModal } from './components/modals/PodpingModal';
 import { InfoModal } from './components/modals/InfoModal';
 import { NostrConnectModal } from './components/modals/NostrConnectModal';
+import { StorageModal } from './components/BucketUpload/StorageModal';
 import { NewFeedChoiceModal } from './components/modals/NewFeedChoiceModal';
 import { WelcomeModal } from './components/modals/WelcomeModal';
 import { TUTORIAL_VIDEO_URL } from './data/tutorial';
@@ -75,6 +76,7 @@ function AppContent() {
   const [showPodpingModal, setShowPodpingModal] = useState(false);
   const [showInfoModal, setShowInfoModal] = useState(false);
   const [showNostrConnectModal, setShowNostrConnectModal] = useState(false);
+  const [showStorageModal, setShowStorageModal] = useState(false);
   const [showNewFeedChoiceModal, setShowNewFeedChoiceModal] = useState(false);
   const [pendingNewFeedType, setPendingNewFeedType] = useState<FeedType>('album');
   const [isTemplateMode, setIsTemplateMode] = useState(false);
@@ -409,6 +411,15 @@ function AppContent() {
                   >
                     🧪 {showBeta ? 'Hide' : 'Show'} Beta Features
                   </button>
+                  {showBeta && (
+                    <button
+                      className="dropdown-item"
+                      title="Connect your own storage bucket for uploads (beta)"
+                      onClick={() => { setShowStorageModal(true); setShowDropdown(false); }}
+                    >
+                      ☁️ My storage
+                    </button>
+                  )}
                   <div className="dropdown-divider" />
                   {nostrState.isLoggedIn ? (
                     <button
@@ -565,6 +576,7 @@ function AppContent() {
         <InfoModal onClose={() => setShowInfoModal(false)} />
       )}
 
+      {showStorageModal && <StorageModal onClose={() => setShowStorageModal(false)} />}
       {showNostrConnectModal && (
         <NostrConnectModal onClose={() => setShowNostrConnectModal(false)} />
       )}

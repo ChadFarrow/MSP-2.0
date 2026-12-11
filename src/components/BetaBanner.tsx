@@ -9,7 +9,7 @@ import './BetaBanner.css';
 const BETA_FEATURES: { name: string; where: string; what: string; webOnly?: boolean }[] = [
   {
     name: 'Upload to my own storage',
-    where: 'album editor, after Album Info',
+    where: 'connect in ☁️ My storage (menu); upload in the album editor, after Album Info',
     what: 'uploads your songs and art to your own Cloudflare R2 or other S3-compatible bucket and publishes the feed next to them, with an artist feed that lists every album there',
     webOnly: true,
   },

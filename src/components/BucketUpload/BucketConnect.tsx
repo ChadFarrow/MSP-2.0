@@ -119,8 +119,9 @@ export function BucketConnect({
   const [providerId, setProviderId] = useState<ProviderId>('r2');
   // Step 1 (the host cards) until the artist picks one.
   const [picked, setPicked] = useState(false);
-  // The host shown when a key was pasted; null while both key fields are empty. A key kept
-  // across "Change host" then gets a note: a key works only at the host that made it.
+  // The host on screen at the last edit of a key field; null while both key fields are empty.
+  // A key kept across "Change host" then gets a note: a key works only at the host that made
+  // it. Any edit at the new host (a paste of its key) ties the key to that host.
   const [keyHost, setKeyHost] = useState<ProviderId | null>(null);
   const [s3Url, setS3Url] = useState('');
   const [bucketName, setBucketName] = useState('');
@@ -156,7 +157,7 @@ export function BucketConnect({
   const onKeyInput = (event: FormEvent<HTMLInputElement>) => {
     const form = event.currentTarget.form;
     const typed = !!form && !!(field(form, 'bucket-key-id') || field(form, 'bucket-secret'));
-    setKeyHost(h => (typed ? (h ?? providerId) : null));
+    setKeyHost(typed ? providerId : null);
   };
   const changeHost = () => {
     setError(null);

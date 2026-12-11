@@ -266,6 +266,23 @@ async function main() {
   await evaluate(`__t.pickHost('r2'); return true;`);
   await waitFor(`return __t.formShown()`, 'form for r2 again');
   ok('back at the host of the key, the note is gone', await evaluate(`return ![...__t.modal().querySelectorAll('.bucket-warning')].some(m => m.textContent.includes('still hold the key'))`));
+  // A paste of the new host's key ties the key to that host: no note there, a note back at R2.
+  const noteText = `([...__t.modal().querySelectorAll('.bucket-warning')].find(m => m.textContent.includes('still hold the key'))?.textContent || '')`;
+  const keyNote = `return ${noteText}`;
+  const setKeyId = v => evaluate(`const k = document.getElementById('bucket-key-id'); k.value = '${v}'; k.dispatchEvent(new Event('input', { bubbles: true })); return true;`);
+  await evaluate(`__t.button('Change host', __t.modal()).click(); return true;`);
+  await waitFor(`return __t.hostCards().length > 0`, 'cards for aws again');
+  await evaluate(`__t.pickHost('aws'); return true;`);
+  await waitFor(`return __t.formShown()`, 'form for aws again');
+  await setKeyId('typed-key-id-aws');
+  ok('a paste of a new key at the new host removes the note', await waitFor(`return ${noteText} === ''`, 'note gone after paste').catch(() => false));
+  await evaluate(`__t.button('Change host', __t.modal()).click(); return true;`);
+  await waitFor(`return __t.hostCards().length > 0`, 'cards for r2 after the paste');
+  await evaluate(`__t.pickHost('r2'); return true;`);
+  await waitFor(`return __t.formShown()`, 'form for r2 after the paste');
+  ok('back at R2, the note names Amazon S3, the host of the last paste', /pasted for Amazon S3/.test(await evaluate(keyNote)));
+  await setKeyId('typed-key-id');
+  ok('an edit of the key at R2 removes the note again', await evaluate(keyNote) === '');
 
   // ── Wrong key first: the check names the write step ──
   await evaluate(`

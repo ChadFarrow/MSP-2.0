@@ -73,15 +73,20 @@ export function StorageModal({ onClose }: { onClose: () => void }) {
   } else if (stored === undefined) {
     body = <p className="bucket-hint">Loading…</p>;
   } else if (stored) {
-    // An unlocked key needs nothing more here: back to the album.
+    // After the unlock the session branch above shows the connection, with Done.
     body = <BucketUnlock stored={stored} onForgotten={storedBucketChanged} />;
   } else {
-    // A connection with nothing to read closes the window; one with a notice keeps it open to show it.
+    // After a connect the session branch above shows the connection (and a notice, if any), with Done:
+    // from the menu, maybe in Video or Publisher mode, nothing else shows that it worked.
     body = (
       <BucketConnect
         newDeviceHint={looksBucketHosted(state.album)}
         onTyped={() => { typed.current = true; }}
-        onConnected={setNotice}
+        onConnected={next => {
+          // The form and its values are gone now: a later Close (after a Lock) has nothing to lose.
+          typed.current = false;
+          setNotice(next);
+        }}
       />
     );
   }

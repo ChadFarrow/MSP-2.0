@@ -181,8 +181,8 @@ answer never depends on how a host orders rules, and a CDN-cached response alway
   `auto`, ports 4000-4099 in the sandbox, `--memory`/`--cpus` limits). It refuses any host but
   localhost. `setup` makes the bucket, the CORS rule and public read; `check` proves the preflight,
   both conditional headers (412), an ACL write and a public read.
-- Browser: `tools/e2e-bucket-upload.mjs` (70 checks: the menu item and the window, the host cards
-  and "Change host" with a typed key kept, the three parts,
+- Browser: `tools/e2e-bucket-upload.mjs` (72 checks: the menu item and the window, the host cards
+  and "Change host" with a typed key kept and its note, the three parts,
   connect, wrong key and wrong public address,
   folder upload and order, fills, publish, conflict and "Replace it", lock/unlock/reload, a folder
   of another album, Forget, the new-computer note, the "Other" host with region and ACL, and that

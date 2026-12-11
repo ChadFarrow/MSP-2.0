@@ -122,10 +122,6 @@
   overflow-wrap: anywhere;
 }
 
-.bucket-host-caveat {
-  color: var(--text-muted);
-}
-
 .bucket-host-arrow {
   flex: none;
   color: var(--text-muted);

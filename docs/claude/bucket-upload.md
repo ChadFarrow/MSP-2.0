@@ -18,7 +18,9 @@ the key, the files or the requests. The design record is
    the bucket. The form has three numbered parts in the order the artist meets the values at the
    host: 1. the bucket's addresses (S3 and public; a preset's `addressesWhere` says where), 2. the
    key (`keyWhere`), 3. "Keep the key in this browser?" (off by default: memory only, no
-   passphrase). A connection with no notice and an unlock close the window by themselves. The
+   passphrase). After a connect or an unlock the window stays open and shows the connection
+   (bucket, Lock, Forget, Done): opened from the menu, in Video or Publisher mode, nothing else
+   would show that it worked. The
    artist picks a host (`bucketProviders.ts`), pastes the S3
    address, the public address and a key. `checkConnection()` writes `msp-connection-check.txt`
    with a signed PUT, probes `If-None-Match` / `If-Match` on the same file, then reads it back from

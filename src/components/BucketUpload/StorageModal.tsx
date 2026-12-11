@@ -31,7 +31,7 @@ function ConnectedBar({ session, onForget }: { session: BucketSession; onForget:
       <p className="bucket-hint">
         {session.saved
           ? 'The key locks itself after 15 minutes without an upload; your passphrase opens it again.'
-          : 'This key is not saved: it goes when you close or reload the page.'}
+          : 'This key is not saved: it goes when you close or reload the page, or after 15 minutes without an upload.'}
       </p>
       {testOnly && <p className="bucket-message bucket-warning">{testOnly}</p>}
     </div>
@@ -74,14 +74,14 @@ export function StorageModal({ onClose }: { onClose: () => void }) {
     body = <p className="bucket-hint">Loading…</p>;
   } else if (stored) {
     // An unlocked key needs nothing more here: back to the album.
-    body = <BucketUnlock stored={stored} onForgotten={storedBucketChanged} onUnlocked={onClose} />;
+    body = <BucketUnlock stored={stored} onForgotten={storedBucketChanged} />;
   } else {
     // A connection with nothing to read closes the window; one with a notice keeps it open to show it.
     body = (
       <BucketConnect
         newDeviceHint={looksBucketHosted(state.album)}
         onTyped={() => { typed.current = true; }}
-        onConnected={next => (next ? setNotice(next) : onClose())}
+        onConnected={setNotice}
       />
     );
   }

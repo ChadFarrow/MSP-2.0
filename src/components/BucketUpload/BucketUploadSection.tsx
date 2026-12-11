@@ -31,7 +31,7 @@ function ConnectedLine({ session, onOpen }: { session: BucketSession; onOpen: ()
         Connected to the bucket <strong>{session.target.bucket}</strong> on {provider.name}.{' '}
         <button type="button" className="btn btn-secondary btn-small" onClick={onOpen}>Storage settings</button>
       </p>
-      {!session.saved && <p className="bucket-hint">This key is not saved: it goes when you close or reload the page.</p>}
+      {!session.saved && <p className="bucket-hint">This key is not saved: it goes when you close or reload the page, or after 15 minutes without an upload.</p>}
       {testOnly && <p className="bucket-message bucket-warning">{testOnly}</p>}
     </div>
   );

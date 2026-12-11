@@ -338,7 +338,7 @@ export function BucketConnect({
             </span>
           </div>
         ) : (
-          <span className="bucket-hint">MSP keeps the key only until you close or reload this page. Then you paste it again.</span>
+          <span className="bucket-hint">MSP keeps the key only until you close or reload this page, or for 15 minutes without an upload. Then you paste it again.</span>
         )}
       </fieldset>
 
@@ -355,7 +355,7 @@ export function BucketConnect({
   );
 }
 
-export function BucketUnlock({ stored, onForgotten, onUnlocked }: { stored: StoredBucket; onForgotten: () => void; onUnlocked?: () => void }) {
+export function BucketUnlock({ stored, onForgotten }: { stored: StoredBucket; onForgotten: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -368,7 +368,6 @@ export function BucketUnlock({ stored, onForgotten, onUnlocked }: { stored: Stor
       const secret = await openSecret(stored.sealed, field(form, 'bucket-unlock'), sealContext(stored.target));
       await startSession(stored.target, secret, true);
       form.reset();
-      onUnlocked?.();
     } catch (e) {
       setError(e instanceof WrongPassphraseError ? e.message : 'MSP could not open the saved key.');
     } finally {

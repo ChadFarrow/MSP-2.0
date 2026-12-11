@@ -8,6 +8,7 @@ An artist must control every album in their publisher feed: only an album's edit
 
 - MSP-hosted album: allowed; MSP writes the link back on Publish.
 - Self-hosted album: allowed; the row reminds the artist to upload the Download Catalog copy. MSP blocks nothing.
+- An album published to the artist's own bucket (beta "Upload to my own storage"): one Publish writes the album feed and the artist feed `publisher.xml` in that bucket, both sides of the link at once, and refuses an album that names another publisher. See `docs/claude/bucket-upload.md` ("Artist feed").
 - Wavlake or Fountain (`PLATFORM_HOSTS`, hostname or subdomain): refused in Search Directory results, because the platform writes the feed and can never carry a reliable link back. One already in the catalog stays, with a row warning and one Feed check item (`publisher-item-platform`; one, because `RemoteItem` has no stable id to follow through a reorder). Saving is never blocked. Moving instructions always say keep the GUID; a template (new GUID) makes a different album to apps.
 
 ## Link back

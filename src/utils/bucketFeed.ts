@@ -98,8 +98,8 @@ export function slugFromSelfLink(album: Album, publicBaseUrl: string): string | 
  * feed's medium: without it the podping goes out as pp_podcast_update, which
  * MSP's music consumer ignores (a hot spot that came back twice).
  */
-export function podcastIndexNotifyQuery(feedUrl: string, album: Pick<Album, 'podcastGuid' | 'medium'>): string {
-  const params = new URLSearchParams({ url: feedUrl, guid: album.podcastGuid, medium: album.medium || 'music' });
+export function podcastIndexNotifyQuery(feedUrl: string, feed: { podcastGuid: string; medium?: string }): string {
+  const params = new URLSearchParams({ url: feedUrl, guid: feed.podcastGuid, medium: feed.medium || 'music' });
   return params.toString();
 }
 

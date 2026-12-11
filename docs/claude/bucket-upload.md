@@ -1,6 +1,6 @@
 # Upload to my own storage (beta): agent reference
 
-Read this before changing `src/utils/{s3Sign,bucketHost,bucketProviders,bucketKeys,bucketUpload,bucketFiles,bucketFeed}.ts`,
+Read this before changing `src/utils/{s3Sign,bucketHost,bucketProviders,bucketKeys,bucketUpload,bucketFiles,bucketFeed,bucketPublisher}.ts`,
 `src/components/BucketUpload/**`, `tools/local-s3.mjs` or the `Content-Security-Policy` in `vercel.json`.
 
 The beta "Upload to my own storage" lets an artist connect their own S3-compatible bucket
@@ -54,6 +54,53 @@ the key, the files or the requests. The design record is
 Media first, the feed last, every time: an app reading the feed mid-upload never meets a file the
 bucket lacks.
 
+## Artist feed (`publisher.xml`, `bucketPublisher.ts`)
+
+The Publish step can also write the artist's publisher feed, at the fixed key `publisher.xml` in the
+bucket root (`PUBLISHER_FEED_KEY`), listing every album MSP published there. One Publish writes both.
+
+- **What comes from where** (header of `bucketPublisher.ts`): title and author are the artist name
+  (default: the album's Artist/Band), the image is the artist image (default: the album art), the
+  description is typed (the album has none, and the publisher Save gate needs one). Language, link
+  and owner come from the first album. No value block: the feed is listed, not played, and an empty
+  recipient row would fail the Save gate.
+- **Order of a Publish with the switch on**: read `publisher.xml` (signed GET, past every cache) →
+  refuse a file that is not a publisher feed (`readArtistFeed` → `other`) → refuse an existing feed
+  read without an ETag (a CORS policy that hides it: every conditional write would end in a
+  conflict) → refuse an album that names another publisher (`albumLinkTo` → `other`: a GUID that is
+  not this feed's, or a URL-only publisher that is not this feed's address; MSP never overwrites
+  another claim, as in `docs/claude/publisher-catalog.md`) → set the album's `<podcast:publisher>` (`withPublisherLink`,
+  keeps a stated role) → `upsertAlbum` (adds at the end, or refreshes the row in place, keeping its
+  GUID spelling, role and pin) → the publisher Save gate → album feed write → only after that the
+  artist feed write, `If-Match` the ETag read a moment before (`If-None-Match: *` for a new one).
+  The album's new publisher link is dispatched to the editor only after its feed is written.
+- **A conflict on `publisher.xml`** (another browser or tool wrote it between the read and the write)
+  leaves the album feed published and asks for Publish again; the next read adds the album. The
+  artist feed is never replaced blind. A thrown error on that write says the same ("The album feed
+  is published, but…"), never "not published".
+- **No album folder may be named `publisher`** (`RESERVED_SLUGS` in `bucketFiles.ts`): an album feed is
+  `<slug>.xml` at the bucket root, so an album titled "Publisher" would take `publisher.xml` before
+  the artist feed. `albumSlug()` makes `publisher-album`, and the field refuses the name; pinned in
+  `bucketFiles.test.ts` against `PUBLISHER_FEED_KEY`.
+- **A link to this bucket's `publisher.xml` is always this artist feed**, whatever GUID it carries:
+  `albumLinkTo` checks the address first. The first Publish links the album to a new GUID before
+  `publisher.xml` exists; when that write fails, or another tab creates `publisher.xml` first, the
+  GUID is in no feed. Checked by GUID first, that link read as "another publisher" and locked the
+  album out of its own artist feed (found by the review gate; pinned in `bucketPublisher.test.ts`).
+- **The fields** come from the read when the panel opens. Publish writes them over the feed's own,
+  so an edit made on another computer after this panel opened is replaced (If-Match covers only the
+  moment between Publish's own read and its write). One artist per bucket makes this rare.
+- **The GUID**: a new artist feed gets `crypto.randomUUID()`, once per mount; after that the GUID is
+  read back from `publisher.xml`, so every album and every computer uses the same one.
+- **Tell podcast apps** sends the album first, then the artist feed with `medium=publisher`, so a
+  failure on the second never hides the first result.
+- **The switch** is on by itself when the bucket already has an artist feed (the fields fill from
+  it), off otherwise, and disabled while the bucket is read.
+- **Feed updates** (`src/data/feedUpdates.ts`, version 2, beta, album): the "Show me" button opens
+  the panel's Section (`section-bucket-upload`). Not `section-publisher-feed`: that id is the album
+  editor's own "Publisher Feed (Advanced)" section. The fieldset inside the panel is
+  `bucket-artist-feed`; it exists only once the panel is connected, so it can not be the target.
+
 ## Security model (the key is the artist's)
 
 - **Signing** (`s3Sign.ts`): SigV4 with WebCrypto, Authorization header only (no presigned URL in
@@ -90,8 +137,9 @@ bucket lacks.
   from MSP's origin: opened as a document, an `<?xml-stylesheet?>` or an XHTML script element in it
   would run beside the app's storage (the sealed key, hosted edit tokens, the email session).
 - **Web only**: the desktop app shows a note instead of the panel (`isDesktopApp()`), its own
-  `Editor.tsx` never mounts it, and `BetaBanner` hides the item there. `BucketPublish.tsx` keeps a
-  plain `fetch('/api/pubnotify…')` for that reason: do not port the panel to the fork as it is.
+  `Editor.tsx` never mounts it, and `BetaBanner` hides the item there. `BucketPublish.tsx` calls
+  `/api/pubnotify` through `apiFetch()` (`src/utils/api.ts`), so a later port needs no change there;
+  the key vault and the CSP still need a look before the panel goes to the fork.
 - **What it can not stop**: a script that runs in the page while the key is unlocked can use it.
   That is why the panel asks for a key scoped to one bucket, and why the lock is short.
 
@@ -127,7 +175,8 @@ answer never depends on how a host orders rules, and a CDN-cached response alway
   `bucketKeys.test.ts`, `bucketUpload.test.ts` (conditional and read-first paths, ACL, virtual
   addressing, the probes), `bucketFiles.test.ts`, `bucketFeed.test.ts` (the podping `medium`),
   `xmlGenerator.test.ts` (the self link; output without it is byte-identical),
-  `contentSecurityPolicy.test.ts`.
+  `contentSecurityPolicy.test.ts`, `bucketPublisher.test.ts` (the artist feed: new, add, refresh in
+  place, the Save gate, the link back, another publisher refused, the `publisher.xml` reader).
 - Local S3 server: `tools/local-s3.mjs` (its header has the `docker run` line; versitygw, region
   `auto`, ports 4000-4099 in the sandbox, `--memory`/`--cpus` limits). It refuses any host but
   localhost. `setup` makes the bucket, the CORS rule and public read; `check` proves the preflight,

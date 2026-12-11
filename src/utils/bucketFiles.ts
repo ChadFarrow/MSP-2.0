@@ -64,14 +64,22 @@ function stemOf(name: string): string {
   return dot > 0 ? name.slice(0, dot) : name;
 }
 
+/**
+ * Folder names an album may not take: its feed would be `<slug>.xml` at the bucket root, and
+ * `publisher.xml` there is the artist feed (PUBLISHER_FEED_KEY in bucketPublisher.ts; a test
+ * pins the two together). An album titled "Publisher" would otherwise take that file first.
+ */
+export const RESERVED_SLUGS: ReadonlySet<string> = new Set(['publisher']);
+
 /** The album's folder name in the bucket, from its title. */
 export function albumSlug(title: string): string {
-  return safeStem(title) || 'album';
+  const slug = safeStem(title) || 'album';
+  return RESERVED_SLUGS.has(slug) ? `${slug}-album` : slug;
 }
 
-/** True for a folder name MSP would write itself: what safeStem() makes. */
+/** True for a folder name MSP would write itself: what safeStem() makes, and not a reserved name. */
 export function isValidSlug(slug: string): boolean {
-  return /^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/.test(slug);
+  return /^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/.test(slug) && !RESERVED_SLUGS.has(slug);
 }
 
 /** "Café Song (Final).MP3" + its SHA-256 → "cafe-song-final.4be2a91c.mp3". */

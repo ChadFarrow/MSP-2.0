@@ -392,7 +392,24 @@
 }
 
 /* Phones: each file becomes a small card, so the select keeps a usable width. */
+/* The artist feed switch and its fields, a box inside step 3. */
+.bucket-artist {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 16px 16px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+
+.bucket-artist > legend {
+  padding: 0 6px;
+}
+
 @media (max-width: 600px) {
+  .bucket-artist,
   .bucket-part {
     padding: 8px 12px 12px;
   }

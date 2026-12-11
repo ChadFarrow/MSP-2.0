@@ -11,7 +11,10 @@ reference is `docs/claude/bucket-upload.md`; the host list for people is
 Chad's words of the flow: make the Cloudflare R2 account, get a key, connect it to MSP, and then
 upload the art and music right on MSP, "like they would any other site".
 
-1. Beta Features on; album editor → **Upload to my own storage**.
+1. Beta Features on; **☁️ My storage** in the menu, or **Connect my storage** in the album editor's
+   **Upload to my own storage** (since 2026-12-11 the connection is a window of its own, apart
+   from the album form, in three numbered parts: addresses, key, keep the key; Chad found the
+   first flat form confusing).
 2. Pick the host (Cloudflare R2 first, marked as the suggested free choice), follow the shown
    setup steps (public address, the CORS policy to paste, a key for this one bucket), paste the S3
    address, the public address and the key. MSP writes a test file with the key and reads it back

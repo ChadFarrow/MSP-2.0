@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { feedKey } from './bucketHost';
+import { PUBLISHER_FEED_KEY } from './bucketPublisher';
 import {
   albumSlug,
   contentCodedName,
@@ -46,6 +48,14 @@ describe('safeStem and names', () => {
     expect(isValidSlug('My Album')).toBe(false);
     expect(isValidSlug('-x')).toBe(false);
     expect(isValidSlug('../x')).toBe(false);
+  });
+
+  it('keeps the artist feed file name away from every album folder', () => {
+    // An album feed is "<slug>.xml" at the bucket root, next to the artist feed.
+    expect(feedKey(albumSlug('Publisher'))).not.toBe(PUBLISHER_FEED_KEY);
+    expect(albumSlug('Publisher')).toBe('publisher-album');
+    expect(isValidSlug(PUBLISHER_FEED_KEY.replace(/\.xml$/, ''))).toBe(false);
+    expect(isValidSlug('publisher-album')).toBe(true);
   });
 });
 

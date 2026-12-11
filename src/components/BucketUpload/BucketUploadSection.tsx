@@ -11,7 +11,7 @@ import { BucketFiles } from './BucketFiles';
 import { BucketPublish } from './BucketPublish';
 import { StorageModal } from './StorageModal';
 import { looksBucketHosted, useStoredBucket } from './storageState';
-import { albumSlug, isValidSlug } from '../../utils/bucketFiles';
+import { RESERVED_SLUGS, albumSlug, isValidSlug } from '../../utils/bucketFiles';
 import { feedKey, publicUrlFor, testOnlyReason } from '../../utils/bucketHost';
 import { providerById } from '../../utils/bucketProviders';
 import { isDesktopApp } from '../../utils/desktopApp';
@@ -54,7 +54,9 @@ function SlugStep({ slug, setSlug, locked, publicBase }: { slug: string; setSlug
           aria-describedby="bucket-slug-hint"
         />
         <span id="bucket-slug-hint" className="bucket-hint">
-          {locked
+          {RESERVED_SLUGS.has(slug)
+            ? `"${slug}" is kept for your artist feed (${slug}.xml): pick another folder name.`
+            : locked
             ? 'This feed is published here, so the folder and the feed address stay as they are.'
             : <>Lowercase letters, numbers and hyphens. The feed goes next to the folder: <code className="bucket-code">{publicBase}{valid ? slug : '…'}.xml</code></>}
         </span>

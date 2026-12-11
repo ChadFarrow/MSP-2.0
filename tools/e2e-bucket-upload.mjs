@@ -636,6 +636,8 @@ async function main() {
   ok('artist feed: an album that names another publisher (a label) is refused, and Publish is off', await waitFor(`const warn = __t.section().querySelector('#bucket-artist-feed .bucket-warning'); const btn = __t.button('Publish the album and artist feeds'); return warn && warn.textContent.includes('another publisher') && btn && btn.disabled`, 'label refused', 15000));
   ok('artist feed: no line says the label album is added', await evaluate(`const t = document.getElementById('bucket-artist-feed').innerText; return !t.includes('is added when you publish') && !t.includes('this album is its first')`));
   ok('artist feed: the artist feed was not changed by the refused album', (await publicText('publisher.xml')) === pub2);
+  await evaluate(`__t.setVal(document.getElementById('bucket-slug'), 'publisher'); return true;`);
+  ok('artist feed: the folder name "publisher" is refused (it would take publisher.xml), and no upload or publish step shows', await waitFor(`return document.getElementById('bucket-slug-hint')?.textContent.includes('kept for your artist feed') && !document.getElementById('bucket-artist-feed') && !__t.section().querySelector('input[type=file]')`, 'publisher folder refused', 10000).catch(() => false));
 
   // ── Feed updates: an album from an older MSP hears about the panel (src/data/feedUpdates.ts, version 2) ──
   const oldDraft = async (publisher) => {

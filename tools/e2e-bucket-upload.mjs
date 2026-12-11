@@ -492,6 +492,29 @@ async function main() {
   await waitFor(`return !!__t.section()`, 'section after reload');
   ok('a key kept for this page only is gone after a reload', await waitFor(`return !!__t.button('Connect my storage', __t.section())`, 'connect button after reload'));
 
+  // ── Connect, Lock and Close in one window: the typed values are gone, so Close asks nothing ──
+  await evaluate(`__t.openStorage(); return true;`);
+  await waitFor(`return !!__t.modal()?.querySelector('#bucket-s3-url')`, 'connect window for the lock check');
+  await evaluate(`
+    __t.setVal(document.getElementById('bucket-s3-url'), '${S3}/${BUCKET}');
+    __t.setVal(document.getElementById('bucket-public-url'), '${S3}/${BUCKET}');
+    document.getElementById('bucket-key-id').value = '${KEY_ID}';
+    document.getElementById('bucket-key-id').dispatchEvent(new Event('input', { bubbles: true }));
+    document.getElementById('bucket-secret').value = '${SECRET}';
+    __t.remember(false);
+    return true;`);
+  await sleep(200);
+  await evaluate(`__t.button('Test and connect').click(); return true;`);
+  await waitFor(`return !!__t.modal() && !!__t.button('Lock', __t.modal())`, 'connected for the lock check', 20000);
+  {
+    const asked = dialogs.length;
+    await evaluate(`__t.button('Lock', __t.modal()).click(); return true;`);
+    await waitFor(`return !!__t.modal()?.querySelector('#bucket-s3-url')`, 'connect form after Lock');
+    await evaluate(`__t.button('Close', __t.modal()).click(); return true;`);
+    await waitFor(`return !__t.modal()`, 'window closed after Lock');
+    ok('after a connect and a Lock in the same window, Close asks nothing', dialogs.length === asked, dialogs.slice(asked).join(' | '));
+  }
+
   // ── No key, no secret in any request to MSP's own origin, ever ──
   const toApp = requests.filter(r => r.url.startsWith(APP));
   const leakToApp = toApp.filter(r => JSON.stringify(r).includes(KEY_ID) || JSON.stringify(r).includes(SECRET));

@@ -147,6 +147,15 @@ window.__t = {
     if (!b) throw new Error('no storage button in the section');
     b.click(); return b.textContent.trim();
   },
+  // Connect step 1: the host cards. pickHost clicks one, as a person does.
+  hostCards() { return [...(this.modal()?.querySelectorAll('.bucket-host-card') || [])]; },
+  pickHost(id) {
+    const c = this.hostCards().find(b => b.dataset.provider === id);
+    if (!c) throw new Error('no host card ' + id);
+    c.click(); return true;
+  },
+  // The connect form is on screen (step 2), not only in the page.
+  formShown() { const f = this.modal()?.querySelector('.bucket-connect-fields'); return !!f && !f.hidden; },
   remember(on) {
     const box = [...this.box().querySelectorAll('.bucket-check')].find(l => l.textContent.includes('Remember this key')).querySelector('input');
     if (box.checked !== on) box.click();
@@ -216,17 +225,27 @@ async function main() {
   const menuItem = await waitFor(`return [...document.querySelectorAll('.dropdown-item')].find(b => b.textContent.trim() === '☁️ My storage') ? true : false`, 'menu item').catch(() => false);
   ok('the hamburger menu has "My storage" with beta on', menuItem);
   await evaluate(`[...document.querySelectorAll('.dropdown-item')].find(b => b.textContent.trim() === '☁️ My storage').click(); return true;`);
-  ok('"My storage" in the menu opens the window with the connect form', await waitFor(`return !!__t.modal() && !!__t.modal().querySelector('#bucket-s3-url')`, 'window from menu'));
+  ok('"My storage" in the menu opens the window with the host cards first, and no form yet', await waitFor(`return __t.hostCards().length > 0 && !__t.formShown()`, 'window from menu'));
   await evaluate(`__t.button('Close', __t.modal()).click(); return true;`);
   await waitFor(`return !__t.modal()`, 'window closed');
   await evaluate(`__t.openStorage(); return true;`);
-  await waitFor(`return !!document.getElementById('bucket-s3-url')`, 'connect form');
-  ok('connect form is shown, with the new-computer note absent for a blank album', await evaluate(`return !!document.getElementById('bucket-s3-url') && !__t.text().includes('this browser has no key')`));
+  await waitFor(`return __t.hostCards().length > 0`, 'host cards');
+  const cards = await evaluate(`return __t.hostCards().map(c => ({ id: c.dataset.provider, name: c.querySelector('.bucket-host-name').textContent, type: c.type }))`);
+  ok('step 1 lists every host as a card: R2 first and marked "Suggested: free to start", Other last',
+    cards.length === 11 && cards[0].id === 'r2' && /Cloudflare R2Suggested: free to start/.test(cards[0].name) && cards[cards.length - 1].name === 'Other S3-compatible storage' && cards.filter(c => /Suggested/.test(c.name)).length === 1,
+    JSON.stringify(cards.map(c => c.name)));
+  ok('each card is a type="button" (a card never submits the form)', cards.every(c => c.type === 'button'));
+  ok('a card shows the price and the limit to know (Vultr: a key reaches every bucket)', await evaluate(`const v = __t.hostCards().find(c => c.dataset.provider === 'vultr').textContent; return v.includes('$18 a month') && v.includes('every bucket of the subscription')`));
+  await shot('00-hosts');
+  await evaluate(`__t.pickHost('r2'); return true;`);
+  await waitFor(`return __t.formShown()`, 'connect form');
+  ok('a pick shows the form for that host, with its name, "Change host" and the focus on the host line', await evaluate(`
+    const t = __t.modal().querySelector('.bucket-host-picked-title');
+    return __t.hostCards().length === 0 && /Your host: Cloudflare R2/.test(t.textContent) && document.activeElement === t && !!__t.button('Change host', __t.modal())`));
+  ok('connect form is shown, with the new-computer note absent for a blank album', await evaluate(`return __t.formShown() && !__t.text().includes('this browser has no key')`));
   const parts = await evaluate(`return [...__t.modal().querySelectorAll('.bucket-part > legend')].map(l => l.textContent.trim())`);
   ok('the form has three numbered parts: addresses, key, keep the key', JSON.stringify(parts) === JSON.stringify(["1. Your bucket's addresses", '2. Your key', '3. Keep the key in this browser?']), JSON.stringify(parts));
   ok('"Remember this key" starts off, with no passphrase field', await evaluate(`return !document.getElementById('bucket-passphrase') && ![...__t.modal().querySelectorAll('.bucket-check input')].some(i => i.checked)`));
-  const hostList = await evaluate(`const s = document.getElementById('bucket-provider'); return { value: s.value, first: s.options[0].textContent, last: s.options[s.options.length - 1].textContent, n: s.options.length }`);
-  ok('the host list starts with R2 as the suggested free choice and ends with Other', hostList.value === 'r2' && /Cloudflare R2 \(suggested: free to start\)/.test(hostList.first) && hostList.last === 'Other S3-compatible storage', JSON.stringify(hostList));
   ok('the secret field is a password field and is not in React state as an attribute', await evaluate(`const s = document.getElementById('bucket-secret'); return s.type === 'password' && !s.hasAttribute('value');`));
   await shot('01-connect');
 
@@ -242,6 +261,18 @@ async function main() {
   await sleep(300);
   ok('a click outside the window with typed values asks first, and "Cancel" keeps them', dialogs.length === asked + 1 && await evaluate(`return !!__t.modal() && document.getElementById('bucket-key-id').value === 'typed-key-id'`));
   dialogAccept = true;
+
+  // ── "Change host" goes back to the cards and keeps what was typed (a secret shows once) ──
+  await evaluate(`__t.button('Change host', __t.modal()).click(); return true;`);
+  await waitFor(`return __t.hostCards().length > 0 && !__t.formShown()`, 'cards again');
+  ok('"Change host" shows the cards again, with the focus on the host that was picked', await evaluate(`return document.activeElement?.dataset?.provider === 'r2'`));
+  await evaluate(`__t.pickHost('aws'); return true;`);
+  await waitFor(`return __t.formShown()`, 'form for aws');
+  ok('another host keeps the pasted Access Key ID and shows that host\'s form', await evaluate(`return document.getElementById('bucket-key-id').value === 'typed-key-id' && /Your host: Amazon S3/.test(__t.modal().querySelector('.bucket-host-picked-title').textContent)`));
+  await evaluate(`__t.button('Change host', __t.modal()).click(); return true;`);
+  await waitFor(`return __t.hostCards().length > 0`, 'cards for r2');
+  await evaluate(`__t.pickHost('r2'); return true;`);
+  await waitFor(`return __t.formShown()`, 'form for r2 again');
 
   // ── Wrong key first: the check names the write step ──
   await evaluate(`
@@ -452,8 +483,8 @@ async function main() {
   await waitFor(`return !!document.getElementById('bucket-unlock')`, 'locked in the menu window');
   ok('while the menu window locks the key, the section says it is locked', await waitFor(`return !!__t.button('Unlock my storage', __t.section())`, 'section locked').catch(() => false));
   await evaluate(`__t.button('Forget this key', __t.modal()).click(); return true;`);
-  await waitFor(`return !!document.getElementById('bucket-s3-url')`, 'connect after forget');
-  ok('after Forget, the connect form is back and the stored key is gone', await evaluate(`
+  await waitFor(`return __t.hostCards().length > 0`, 'connect after forget');
+  ok('after Forget, the host cards are back and the stored key is gone', await evaluate(`
     const db = await new Promise((res) => { const r = indexedDB.open('msp-bucket-keys'); r.onsuccess = () => res(r.result); });
     const rec = await new Promise(res => { const r = db.transaction('keys').objectStore('keys').get('default'); r.onsuccess = () => res(r.result); });
     db.close(); return rec === undefined;`));
@@ -466,10 +497,10 @@ async function main() {
   await evaluate(`__t.button('Close', __t.modal()).click(); return true;`);
   ok('after a forget of a locked key in the menu window, the section offers "Connect my storage"', await waitFor(`return !__t.modal() && !!__t.button('Connect my storage', __t.section())`, 'section after forget').catch(() => false));
   await evaluate(`__t.openStorage(); return true;`);
-  await waitFor(`return !!document.getElementById('bucket-provider')`, 'connect form for Other');
+  await waitFor(`return __t.hostCards().length > 0`, 'host cards for Other');
 
   // ── Other S3-compatible storage: region field, public-read ACL, key for this page only ──
-  await evaluate(`__t.setVal(document.getElementById('bucket-provider'), 'custom'); return true;`);
+  await evaluate(`__t.pickHost('custom'); return true;`);
   await waitFor(`return !!document.getElementById('bucket-region')`, 'region field');
   ok('Other S3-compatible storage asks for the region and shows the AWS CLI steps', await evaluate(`return /aws s3api put-bucket-cors/.test(__t.box().querySelector('.bucket-details').textContent)`));
   await evaluate(`
@@ -503,7 +534,9 @@ async function main() {
 
   // ── Connect, Lock and Close in one window: the typed values are gone, so Close asks nothing ──
   await evaluate(`__t.openStorage(); return true;`);
-  await waitFor(`return !!__t.modal()?.querySelector('#bucket-s3-url')`, 'connect window for the lock check');
+  await waitFor(`return __t.hostCards().length > 0`, 'connect window for the lock check');
+  await evaluate(`__t.pickHost('r2'); return true;`);
+  await waitFor(`return __t.formShown()`, 'form for the lock check');
   await evaluate(`
     __t.setVal(document.getElementById('bucket-s3-url'), '${S3}/${BUCKET}');
     __t.setVal(document.getElementById('bucket-public-url'), '${S3}/${BUCKET}');
@@ -518,7 +551,7 @@ async function main() {
   {
     const asked = dialogs.length;
     await evaluate(`__t.button('Lock', __t.modal()).click(); return true;`);
-    await waitFor(`return !!__t.modal()?.querySelector('#bucket-s3-url')`, 'connect form after Lock');
+    await waitFor(`return __t.hostCards().length > 0`, 'host cards after Lock');
     await evaluate(`__t.button('Close', __t.modal()).click(); return true;`);
     await waitFor(`return !__t.modal()`, 'window closed after Lock');
     ok('after a connect and a Lock in the same window, Close asks nothing', dialogs.length === asked, dialogs.slice(asked).join(' | '));

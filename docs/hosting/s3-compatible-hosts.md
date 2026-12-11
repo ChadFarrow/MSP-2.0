@@ -30,8 +30,8 @@ the songs and the art, fills in every address, size and length, and puts the fee
    token**, permission **Object Read & Write**, and under the bucket choice select only this
    bucket. Copy the **Access Key ID** and the **Secret Access Key** (Cloudflare shows it once).
 4. In MSP, open the hamburger menu and turn on **Beta Features**, then select **☁️ My storage**
-   (or **Connect my storage** in the album editor's **Upload to my own storage**). Pick
-   **Cloudflare R2** and fill the three parts: 1. the bucket's two addresses, both on its
+   (or **Connect my storage** in the album editor's **Upload to my own storage**). Select the
+   **Cloudflare R2** card and fill the three parts: 1. the bucket's two addresses, both on its
    **Settings** page (**S3 API** and the public address), 2. the key, 3. whether this browser keeps
    the key. Select **Test and connect**: MSP tests the key by writing a small file and reading it
    back.

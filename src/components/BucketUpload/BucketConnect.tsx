@@ -1,17 +1,20 @@
 // Connect a bucket (first time, or on a new computer) and unlock a saved key.
 // Both live in the "My storage" window (StorageModal.tsx), not in the album form.
 //
-// One form for every S3-compatible host: the artist picks the host, and its
-// preset (bucketProviders.ts) gives the hints, the setup steps, the address
-// rules and the signing details. The form has three numbered parts, in the
-// order the artist meets the values at the host: the bucket's two addresses,
-// the key, and whether to keep the key in this browser.
+// One form for every S3-compatible host, in two steps. Step 1 is a list of
+// host cards (name, price, the one limit to know). Step 2 is the form for the
+// picked host: its preset (bucketProviders.ts) gives the hints, the setup
+// steps, the address rules and the signing details. The form has three
+// numbered parts, in the order the artist meets the values at the host: the
+// bucket's two addresses, the key, and whether to keep the key in this browser.
+// "Change host" goes back to the cards and only hides the form, so a pasted
+// key stays (Cloudflare shows a secret only once).
 //
 // The Access Key ID, the secret and the passphrase are uncontrolled inputs:
 // their values never enter React state, and React never mirrors them into a
 // `value` attribute that a CSS selector could read. They are read from the
 // form on submit and the form is reset afterwards.
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { BUCKET_CORS_JSON, BUCKET_CORS_POLICY, GCS_CORS_JSON, isValidBucketName, parsePublicBaseUrl, parseS3ApiUrl } from '../../utils/bucketHost';
 import type { BucketTarget } from '../../utils/bucketHost';
@@ -114,6 +117,8 @@ export function BucketConnect({
   onTyped?: () => void;
 }) {
   const [providerId, setProviderId] = useState<ProviderId>('r2');
+  // Step 1 (the host cards) until the artist picks one.
+  const [picked, setPicked] = useState(false);
   const [s3Url, setS3Url] = useState('');
   const [bucketName, setBucketName] = useState('');
   const [regionInput, setRegionInput] = useState('');
@@ -125,6 +130,32 @@ export function BucketConnect({
   const [error, setError] = useState<string | null>(null);
 
   const provider = providerById(providerId);
+  const pickedTitle = useRef<HTMLParagraphElement>(null);
+  const cards = useRef(new Map<ProviderId, HTMLButtonElement>());
+  // Where the focus goes after a step change; null on the first render.
+  const focusNext = useRef<'form' | 'cards' | null>(null);
+  useEffect(() => {
+    const to = focusNext.current;
+    focusNext.current = null;
+    if (to === 'form') pickedTitle.current?.focus();
+    if (to === 'cards') cards.current.get(providerId)?.focus();
+  }, [picked, providerId]);
+
+  const pickHost = (next: BucketProvider) => {
+    if (next.id !== providerId) {
+      setProviderId(next.id);
+      setRegionInput(next.regionHint ?? '');
+    }
+    setError(null);
+    setPicked(true);
+    focusNext.current = 'form';
+  };
+  const changeHost = () => {
+    setError(null);
+    setPicked(false);
+    focusNext.current = 'cards';
+  };
+
   const parsedEndpoint = s3Url.trim() ? parseS3ApiUrl(s3Url, provider, ALLOW_LOCAL) : null;
   const endpointOk = parsedEndpoint?.ok === true ? parsedEndpoint : null;
   const needsBucketField = endpointOk !== null && endpointOk.bucket === null;
@@ -212,140 +243,162 @@ export function BucketConnect({
         Connect your own storage bucket here once. Then each album's songs, art and feed upload from the album editor, in "Upload to my own storage".
       </p>
 
-      <div className="form-group">
-        <label className="form-label" htmlFor="bucket-provider">Where is your bucket?</label>
-        <select
-          id="bucket-provider"
-          className="form-select"
-          value={providerId}
-          onChange={e => {
-            const next = providerById(e.target.value as ProviderId);
-            setProviderId(next.id);
-            setRegionInput(next.regionHint ?? '');
-            setError(null);
-          }}
-        >
-          {BUCKET_PROVIDERS.map(p => (
-            <option key={p.id} value={p.id}>
-              {p.name}{p.suggested ? ' (suggested: free to start)' : ''}
-            </option>
-          ))}
-        </select>
-        <span className="bucket-hint">
-          {provider.cost}
-          {provider.caveat ? ` ${provider.caveat}` : ''}
-          {provider.suggested && (
-            <>
-              {' '}No account yet? <a href={provider.guide} target="_blank" rel="noopener noreferrer">Start here</a>.
-            </>
-          )}
-        </span>
-      </div>
-
-      <CorsHelp provider={provider} endpoint={endpointOk?.endpoint ?? null} bucket={bucketNow} region={regionNow} />
-
-      <fieldset className="bucket-part">
-        <legend className="bucket-part-title">1. Your bucket's addresses</legend>
-        <p className="bucket-hint">
-          {rich(provider.addressesWhere ?? 'Your host shows both for the bucket. The line under each field says where.')}
-        </p>
-        <div className="form-group">
-          <label className="form-label" htmlFor="bucket-s3-url">S3 address (where MSP uploads)</label>
-          <input
-            id="bucket-s3-url"
-            className="form-input"
-            inputMode="url"
-            placeholder={provider.endpointExample}
-            value={s3Url}
-            onChange={e => setS3Url(e.target.value)}
-            spellCheck={false}
-          />
-          <span className="bucket-hint">{provider.endpointWhere}</span>
+      {!picked && (
+        <div className="bucket-hosts">
+          <p className="bucket-part-title" id="bucket-host-title">Where is your bucket?</p>
+          <p className="bucket-hint">Pick your storage host. MSP then shows the fields for that host.</p>
+          <ul className="bucket-host-list" aria-labelledby="bucket-host-title">
+            {BUCKET_PROVIDERS.map(p => (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  className="bucket-host-card"
+                  data-provider={p.id}
+                  ref={el => {
+                    if (el) cards.current.set(p.id, el);
+                    else cards.current.delete(p.id);
+                  }}
+                  onClick={() => pickHost(p)}
+                >
+                  <span className="bucket-host-text">
+                    <span className="bucket-host-name">
+                      {p.name}
+                      {p.suggested && <span className="bucket-host-badge">Suggested: free to start</span>}
+                    </span>
+                    <span className="bucket-host-line">{p.cost}</span>
+                    {p.caveat && <span className="bucket-host-line bucket-host-caveat">{p.caveat}</span>}
+                  </span>
+                  <span className="bucket-host-arrow" aria-hidden="true">›</span>
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
-        {needsBucketField && (
-          <div className="form-group">
-            <label className="form-label" htmlFor="bucket-name">Bucket name</label>
-            <input id="bucket-name" className="form-input" value={bucketName} onChange={e => setBucketName(e.target.value)} spellCheck={false} />
-          </div>
-        )}
-        {needsRegionField && (
-          <div className="form-group">
-            <label className="form-label" htmlFor="bucket-region">Region</label>
-            <input id="bucket-region" className="form-input" placeholder="us-east-1" value={regionInput} onChange={e => setRegionInput(e.target.value)} spellCheck={false} />
-            <span className="bucket-hint">The region your host names for the bucket. Some hosts use "auto" or "us-east-1" for every bucket.</span>
-          </div>
-        )}
-        <div className="form-group">
-          <label className="form-label" htmlFor="bucket-public-url">Public address (where listeners get the files)</label>
-          <input
-            id="bucket-public-url"
-            className="form-input"
-            inputMode="url"
-            placeholder={provider.publicExample}
-            value={publicUrl}
-            onChange={e => setPublicUrl(e.target.value)}
-            spellCheck={false}
-          />
-          <span className="bucket-hint">{provider.publicWhere}</span>
-          {suggestedPublic && publicUrl.trim() !== suggestedPublic && (
-            <span className="bucket-hint">
-              For this bucket it is usually <code className="bucket-code">{suggestedPublic}</code>{' '}
-              <button type="button" className="btn btn-secondary btn-small" onClick={() => setPublicUrl(suggestedPublic)}>Use it</button>
-            </span>
-          )}
+      )}
+
+      {/* Hidden, not unmounted, in step 1: the uncontrolled key fields keep what was pasted. */}
+      <div className="bucket-connect-fields" hidden={!picked}>
+        <div className="bucket-host-picked">
+          <p className="bucket-host-picked-title" ref={pickedTitle} tabIndex={-1}>
+            Your host: <strong>{provider.name}</strong>
+          </p>
+          <button type="button" className="btn btn-secondary btn-small" onClick={changeHost}>Change host</button>
+          <span className="bucket-hint">
+            {provider.cost}
+            {provider.caveat ? ` ${provider.caveat}` : ''}
+            {provider.suggested && (
+              <>
+                {' '}No account yet? <a href={provider.guide} target="_blank" rel="noopener noreferrer">Start here</a>.
+              </>
+            )}
+          </span>
         </div>
-        {provider.id === 'custom' && (
+
+        <CorsHelp provider={provider} endpoint={endpointOk?.endpoint ?? null} bucket={bucketNow} region={regionNow} />
+
+        <fieldset className="bucket-part">
+          <legend className="bucket-part-title">1. Your bucket's addresses</legend>
+          <p className="bucket-hint">
+            {rich(provider.addressesWhere ?? 'Your host shows both for the bucket. The line under each field says where.')}
+          </p>
+          <div className="form-group">
+            <label className="form-label" htmlFor="bucket-s3-url">S3 address (where MSP uploads)</label>
+            <input
+              id="bucket-s3-url"
+              className="form-input"
+              inputMode="url"
+              placeholder={provider.endpointExample}
+              value={s3Url}
+              onChange={e => setS3Url(e.target.value)}
+              spellCheck={false}
+            />
+            <span className="bucket-hint">{provider.endpointWhere}</span>
+          </div>
+          {needsBucketField && (
+            <div className="form-group">
+              <label className="form-label" htmlFor="bucket-name">Bucket name</label>
+              <input id="bucket-name" className="form-input" value={bucketName} onChange={e => setBucketName(e.target.value)} spellCheck={false} />
+            </div>
+          )}
+          {needsRegionField && (
+            <div className="form-group">
+              <label className="form-label" htmlFor="bucket-region">Region</label>
+              <input id="bucket-region" className="form-input" placeholder="us-east-1" value={regionInput} onChange={e => setRegionInput(e.target.value)} spellCheck={false} />
+              <span className="bucket-hint">The region your host names for the bucket. Some hosts use "auto" or "us-east-1" for every bucket.</span>
+            </div>
+          )}
+          <div className="form-group">
+            <label className="form-label" htmlFor="bucket-public-url">Public address (where listeners get the files)</label>
+            <input
+              id="bucket-public-url"
+              className="form-input"
+              inputMode="url"
+              placeholder={provider.publicExample}
+              value={publicUrl}
+              onChange={e => setPublicUrl(e.target.value)}
+              spellCheck={false}
+            />
+            <span className="bucket-hint">{provider.publicWhere}</span>
+            {suggestedPublic && publicUrl.trim() !== suggestedPublic && (
+              <span className="bucket-hint">
+                For this bucket it is usually <code className="bucket-code">{suggestedPublic}</code>{' '}
+                <button type="button" className="btn btn-secondary btn-small" onClick={() => setPublicUrl(suggestedPublic)}>Use it</button>
+              </span>
+            )}
+          </div>
+          {provider.id === 'custom' && (
+            <label className="bucket-check">
+              <input type="checkbox" checked={customAcl} onChange={e => setCustomAcl(e.target.checked)} />
+              My host makes files public one by one: send a public-read ACL with each upload
+            </label>
+          )}
+        </fieldset>
+
+        <fieldset className="bucket-part">
+          <legend className="bucket-part-title">2. Your key</legend>
+          <p className="bucket-hint">
+            {rich(provider.keyWhere ?? 'The two values your host showed when you made the key. "Before you connect" above says how to make one for this bucket only.')}
+          </p>
+          <div className="form-group">
+            <label className="form-label" htmlFor="bucket-key-id">Access Key ID</label>
+            <input id="bucket-key-id" name="bucket-key-id" className="form-input" autoComplete="off" spellCheck={false} data-lpignore="true" />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="bucket-secret">Secret Access Key</label>
+            <input id="bucket-secret" name="bucket-secret" type="password" className="form-input" autoComplete="off" spellCheck={false} data-lpignore="true" />
+          </div>
+        </fieldset>
+
+        <fieldset className="bucket-part">
+          <legend className="bucket-part-title">3. Keep the key in this browser?</legend>
           <label className="bucket-check">
-            <input type="checkbox" checked={customAcl} onChange={e => setCustomAcl(e.target.checked)} />
-            My host makes files public one by one: send a public-read ACL with each upload
+            <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />
+            Remember this key in this browser, locked with a passphrase
           </label>
-        )}
-      </fieldset>
-
-      <fieldset className="bucket-part">
-        <legend className="bucket-part-title">2. Your key</legend>
-        <p className="bucket-hint">
-          {rich(provider.keyWhere ?? 'The two values your host showed when you made the key. "Before you connect" above says how to make one for this bucket only.')}
-        </p>
-        <div className="form-group">
-          <label className="form-label" htmlFor="bucket-key-id">Access Key ID</label>
-          <input id="bucket-key-id" name="bucket-key-id" className="form-input" autoComplete="off" spellCheck={false} data-lpignore="true" />
-        </div>
-        <div className="form-group">
-          <label className="form-label" htmlFor="bucket-secret">Secret Access Key</label>
-          <input id="bucket-secret" name="bucket-secret" type="password" className="form-input" autoComplete="off" spellCheck={false} data-lpignore="true" />
-        </div>
-      </fieldset>
-
-      <fieldset className="bucket-part">
-        <legend className="bucket-part-title">3. Keep the key in this browser?</legend>
-        <label className="bucket-check">
-          <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />
-          Remember this key in this browser, locked with a passphrase
-        </label>
-        {remember ? (
-          <div className="bucket-pass-row">
-            <div className="form-group">
-              <label className="form-label" htmlFor="bucket-passphrase">Passphrase</label>
-              <input id="bucket-passphrase" name="bucket-passphrase" type="password" className="form-input" autoComplete="new-password" />
+          {remember ? (
+            <div className="bucket-pass-row">
+              <div className="form-group">
+                <label className="form-label" htmlFor="bucket-passphrase">Passphrase</label>
+                <input id="bucket-passphrase" name="bucket-passphrase" type="password" className="form-input" autoComplete="new-password" />
+              </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="bucket-passphrase-2">Passphrase again</label>
+                <input id="bucket-passphrase-2" name="bucket-passphrase-2" type="password" className="form-input" autoComplete="new-password" />
+              </div>
+              <span className="bucket-hint">
+                You type it once each visit. MSP can not recover it: if you forget it, make a new key at your storage host and connect again.
+              </span>
             </div>
-            <div className="form-group">
-              <label className="form-label" htmlFor="bucket-passphrase-2">Passphrase again</label>
-              <input id="bucket-passphrase-2" name="bucket-passphrase-2" type="password" className="form-input" autoComplete="new-password" />
-            </div>
-            <span className="bucket-hint">
-              You type it once each visit. MSP can not recover it: if you forget it, make a new key at your storage host and connect again.
-            </span>
-          </div>
-        ) : (
-          <span className="bucket-hint">MSP keeps the key only until you close or reload this page, or for 15 minutes without an upload. Then you paste it again.</span>
-        )}
-      </fieldset>
+          ) : (
+            <span className="bucket-hint">MSP keeps the key only until you close or reload this page, or for 15 minutes without an upload. Then you paste it again.</span>
+          )}
+        </fieldset>
 
-      {error && <p className="bucket-message bucket-error" role="alert">{error}</p>}
-      {busy && <p className="bucket-message" role="status">{busy}</p>}
-      <div className="bucket-actions">
-        <button type="submit" className="btn btn-primary" disabled={!!busy}>Test and connect</button>
+        {error && <p className="bucket-message bucket-error" role="alert">{error}</p>}
+        {busy && <p className="bucket-message" role="status">{busy}</p>}
+        <div className="bucket-actions">
+          <button type="submit" className="btn btn-primary" disabled={!!busy}>Test and connect</button>
+        </div>
       </div>
       <p className="bucket-note">
         Your key goes only to your bucket's S3 address, in requests this browser signs. MSP's server never sees it. A script running in this page while the key

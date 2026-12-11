@@ -43,6 +43,130 @@
   color: var(--text-primary);
 }
 
+/* Connect step 1: one card per storage host ("My storage" window). */
+.bucket-hosts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.bucket-host-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.bucket-host-list > li + li {
+  border-top: 1px solid var(--border-color);
+}
+
+.bucket-host-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 16px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bucket-host-card:hover {
+  background: var(--bg-tertiary);
+}
+
+.bucket-host-card:focus-visible {
+  outline: 2px solid var(--accent-secondary);
+  outline-offset: -2px;
+}
+
+.bucket-host-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.bucket-host-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-weight: 600;
+}
+
+.bucket-host-badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  /* The BetaTag colours: white on --accent-primary is ~4.2:1, on #7c3aed 5.7:1. */
+  background: #7c3aed;
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.bucket-host-line {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.bucket-host-caveat {
+  color: var(--text-muted);
+}
+
+.bucket-host-arrow {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+/* Connect step 2: the form for the picked host. */
+.bucket-connect-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.bucket-connect-fields[hidden] {
+  display: none;
+}
+
+.bucket-host-picked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.bucket-host-picked > .bucket-hint {
+  flex-basis: 100%;
+}
+
+.bucket-host-picked-title {
+  margin: 0;
+  color: var(--text-primary);
+}
+
+.bucket-host-picked-title:focus-visible {
+  outline: 2px solid var(--accent-secondary);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
 /* The connect form's three numbered parts ("My storage" window). */
 .bucket-part {
   display: flex;
@@ -292,6 +416,10 @@
   .bucket-artist,
   .bucket-part {
     padding: 8px 12px 12px;
+  }
+
+  .bucket-host-card {
+    padding: 10px 12px;
   }
 
   .bucket-table thead {

@@ -54,13 +54,17 @@ function SlugStep({ slug, setSlug, locked, publicBase }: { slug: string; setSlug
           aria-describedby="bucket-slug-hint"
         />
         <span id="bucket-slug-hint" className="bucket-hint">
-          {RESERVED_SLUGS.has(slug)
-            ? `"${slug}" is kept for your artist feed (${slug}.xml): pick another folder name.`
-            : locked
+          {locked
             ? 'This feed is published here, so the folder and the feed address stay as they are.'
             : <>Lowercase letters, numbers and hyphens. The feed goes next to the folder: <code className="bucket-code">{publicBase}{valid ? slug : '…'}.xml</code></>}
         </span>
-        {!valid && <span className="bucket-message bucket-error" role="alert">Use 1 to 60 lowercase letters, numbers and hyphens, with no hyphen at either end.</span>}
+        {!valid && (
+          <span className="bucket-message bucket-error" role="alert">
+            {RESERVED_SLUGS.has(slug)
+              ? `"${slug}" is kept for your artist feed (${slug}.xml). Pick another folder name.`
+              : 'Use 1 to 60 lowercase letters, numbers and hyphens, with no hyphen at either end.'}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -72,7 +76,10 @@ function ConnectedSteps({ session }: { session: BucketSession }) {
   const target = session.target;
   const [placement, setPlacement] = useState<BucketPlacement | null>(() => (album.podcastGuid ? getPlacement(album.podcastGuid) : null));
   const placedHere = placement && placement.endpoint === target.endpoint && placement.bucket === target.bucket ? placement : null;
-  const fixedSlug = placedHere?.slug ?? slugFromSelfLink(album, target.publicBaseUrl);
+  const knownSlug = placedHere?.slug ?? slugFromSelfLink(album, target.publicBaseUrl);
+  // A reserved name (an album feed at publisher.xml, from before the rule) can not be published
+  // here, so it does not lock the field: the artist picks another folder.
+  const fixedSlug = knownSlug && !RESERVED_SLUGS.has(knownSlug) ? knownSlug : null;
   const [typedSlug, setTypedSlug] = useState<string | null>(null);
   const slug = fixedSlug ?? typedSlug ?? albumSlug(album.title);
   const valid = isValidSlug(slug);

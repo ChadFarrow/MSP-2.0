@@ -70,6 +70,10 @@ export function arePersonsEqual(a: Person[], b: Person[]): boolean {
 
   for (let i = 0; i < a.length; i++) {
     if (a[i].name !== b[i].name) return false;
+    // A track credit that differs from the album credit only by its person feed
+    // (#800) is an override: without this, the save dropped the item's link.
+    if ((a[i].feedGuid || '') !== (b[i].feedGuid || '')) return false;
+    if ((a[i].feedUrl || '') !== (b[i].feedUrl || '')) return false;
     if (!areRolesEqual(a[i].roles, b[i].roles)) return false;
   }
   return true;

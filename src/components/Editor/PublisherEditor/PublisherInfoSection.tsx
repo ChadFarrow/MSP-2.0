@@ -6,6 +6,8 @@ import { InfoIcon } from '../../InfoIcon';
 import { ListingSelect } from '../../ListingSelect';
 import { Section } from '../../Section';
 import { Toggle } from '../../Toggle';
+import { BetaTag } from '../../BetaTag';
+import { useExperimental } from '../../../store/experimentalStore';
 
 interface PublisherInfoSectionProps {
   publisherFeed: PublisherFeed;
@@ -13,11 +15,29 @@ interface PublisherInfoSectionProps {
 }
 
 export function PublisherInfoSection({ publisherFeed, dispatch }: PublisherInfoSectionProps) {
+  const { showBeta } = useExperimental();
+  const isPersonFeed = publisherFeed.medium === 'person';
   return (
-    <Section title="Publisher Info" icon="&#127970;">
+    <Section title={isPersonFeed ? 'Person Feed Info' : 'Publisher Info'} icon="&#127970;">
       <div className="form-grid">
+        {/* Beta: a person feed (podcast-namespace discussion #800, not adopted) has
+            the publisher shape, so this editor builds it. Shown when the feed
+            already is one, so the toggle never hides what MSP writes. */}
+        {(showBeta || isPersonFeed) && (
+          <div className="form-group beta-field">
+            <label className="form-label">Feed kind <BetaTag /><InfoIcon text={FIELD_INFO.feedKind} /></label>
+            <select
+              className="form-select"
+              value={isPersonFeed ? 'person' : 'publisher'}
+              onChange={e => dispatch({ type: 'UPDATE_PUBLISHER_FEED', payload: { medium: e.target.value === 'person' ? 'person' : 'publisher' } })}
+            >
+              <option value="publisher">Publisher (artist, band, label)</option>
+              <option value="person">Person (one credited human)</option>
+            </select>
+          </div>
+        )}
         <div className="form-group">
-          <label className="form-label">Artist Name <span className="required">*</span><InfoIcon text={FIELD_INFO.publisherName} /></label>
+          <label className="form-label">{isPersonFeed ? 'Person Name' : 'Artist Name'} <span className="required">*</span><InfoIcon text={FIELD_INFO.publisherName} /></label>
           <input
             type="text"
             className="form-input"
@@ -27,7 +47,7 @@ export function PublisherInfoSection({ publisherFeed, dispatch }: PublisherInfoS
           />
         </div>
         <div className="form-group">
-          <label className="form-label">Catalog Title <span className="required">*</span><InfoIcon text={FIELD_INFO.catalogTitle} /></label>
+          <label className="form-label">{isPersonFeed ? 'Feed Title' : 'Catalog Title'} <span className="required">*</span><InfoIcon text={FIELD_INFO.catalogTitle} /></label>
           <input
             type="text"
             className="form-input"

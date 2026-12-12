@@ -21,6 +21,11 @@ const BETA_FEATURES = [
     what: 'extra files for a track, such as a lossless copy or its music video',
   },
   {
+    name: 'Person feeds',
+    where: 'credits, publisher people and the publisher Feed kind',
+    what: 'links a credit to the person\'s own feed, and builds a person feed (proposal #800, test feeds only)',
+  },
+  {
     name: 'Recommended first listen',
     where: 'tracks and publisher catalog albums',
     what: 'marks where new listeners should start',

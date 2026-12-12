@@ -177,3 +177,4 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 - `docs/claude/browser-testing.md` — driving the dev server in Chrome, handles, phone layout checks, review gate screenshots.
 - `docs/rss-nostr-music-crossref.md` — field mapping between RSS and Nostr music events.
 - `docs/superpowers/specs/`, `docs/superpowers/plans/` — design and plan documents for larger features.
+- `docs/superpowers/specs/2026-12-12-person-feeds-design.md` — person feeds and `feedGuid`/`feedUrl` on credits (namespace #800, not adopted); read before touching `Person`, `PersonFeedFields` or the publisher Feed kind.

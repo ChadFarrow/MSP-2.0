@@ -45,6 +45,8 @@ const PUBLISHER_FIELD_INFO = {
   remoteItemFeedGuid: 'The podcast:guid of the feed you want to include in your publisher catalog. This is the unique identifier that links to the feed.',
   remoteItemFeedUrl: 'The URL of the RSS feed (optional but recommended). This helps apps find the feed if they cannot resolve the GUID.',
   remoteItemTitle: 'A display title for this feed (optional). If not provided, apps will fetch the title from the feed itself.',
+  remoteItemItemGuid: 'Person feed only (proposal, podcast-namespace #800): the <guid> of one track or episode that credits you. Leave it empty when the whole release credits you, for example your own band\'s album or a show you host.',
+  remoteItemPersonRole: 'Person feed only (draft, beyond #800): your role on that release, as the release credits it, such as guitarist. Apps can then confirm the role from both sides. Optional.',
   remoteItemMedium: 'What the catalog feed is, as its own <podcast:medium> says: music for an album, musicL for a playlist, video for a music video. Search and Refresh fill it from Podcast Index. "Not stated" writes no medium, and apps read the feed itself.',
   remoteItemPinned: 'Recommend this release as the first listen for someone new to your music. Written as <podcast:pinned feedGuid>: the proposed Podcasting 2.0 tag only pins an episode of the same feed, so naming a catalog feed is MSP\'s own extension, and no app reads it yet. The catalog order is not changed.',
   publisherRole: 'Sets one role on every catalog feed at once, for example Artist or Label. You can also set the roles of each feed below, for example Artist and Producer for one album. MSP writes them as rel on each catalog feed, and on the publisher reference of each album when you publish. "Not stated" writes nothing. rel is proposed in podcast-namespace PR #793. Beta feature.',
@@ -58,6 +60,7 @@ interface CatalogFeedsSectionProps {
 }
 
 export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: CatalogFeedsSectionProps) {
+  const isPersonFeed = publisherFeed.medium === 'person';
   const { state: nostrState } = useNostr();
   const { showBeta } = useExperimental();
   // Read three times by the catalog-wide role control, so computed once.
@@ -587,7 +590,9 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
         )}
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '8px' }}>
+      {/* A person feed is confirmed by the album's podcast:person feedGuid, which this
+          check does not read (#800); see docs/superpowers/specs/2026-12-12-person-feeds-design.md. */}
+      {!isPersonFeed && <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '8px' }}>
         <button
           className="btn btn-secondary"
           onClick={() => void linkBack.checkAll()}
@@ -596,7 +601,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
         >
           {linkBack.checkingAll ? 'Checking…' : 'Check links back'}
         </button>
-      </div>
+      </div>}
 
       <div className="repeatable-list catalog-feed-list">
         {publisherFeed.remoteItems.map((item, index) => {
@@ -753,6 +758,52 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
                       ))}
                     </select>
                   </div>
+                  {/* Person feed (#800): one track instead of the whole release, and the
+                      person's role there. The role on this side goes beyond #800, which
+                      keeps roles on the show side; see the design note. */}
+                  {(isPersonFeed || item.itemGuid || item.role) && (
+                    <>
+                      <div className="form-group beta-field">
+                        <label className="form-label">Track GUID <BetaTag /><InfoIcon text={PUBLISHER_FIELD_INFO.remoteItemItemGuid} /></label>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="Empty: the whole release"
+                          value={item.itemGuid || ''}
+                          onChange={e => dispatch({
+                            type: 'UPDATE_REMOTE_ITEM',
+                            payload: { index, item: { ...item, itemGuid: e.target.value.trim() || undefined } }
+                          })}
+                        />
+                      </div>
+                      <div className="form-group beta-field">
+                        <label className="form-label">Credited role <BetaTag /><InfoIcon text={PUBLISHER_FIELD_INFO.remoteItemPersonRole} /></label>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="e.g. guitarist"
+                          value={item.role || ''}
+                          onChange={e => dispatch({
+                            type: 'UPDATE_REMOTE_ITEM',
+                            payload: { index, item: { ...item, role: e.target.value || undefined } }
+                          })}
+                        />
+                      </div>
+                      <div className="form-group beta-field">
+                        <label className="form-label">Role group <BetaTag /></label>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="e.g. music"
+                          value={item.group || ''}
+                          onChange={e => dispatch({
+                            type: 'UPDATE_REMOTE_ITEM',
+                            payload: { index, item: { ...item, group: e.target.value || undefined } }
+                          })}
+                        />
+                      </div>
+                    </>
+                  )}
                   {/* The roles of this one link (podcast-namespace PR #793). Beta, and
                       shown when the feed already states one, as the toggle below. */}
                   {(showBeta || item.rel) && (

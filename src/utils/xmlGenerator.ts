@@ -222,6 +222,9 @@ const generatePersonXml = (person: Person, level: number): string => {
     if (person.href) attrs.push(`href="${escapeXml(person.href)}"`);
     if (person.img) attrs.push(`img="${escapeXml(person.img)}"`);
     if (person.npub) attrs.push(`npub="${escapeXml(person.npub)}"`);
+    // The person feed of this credit (podcast-namespace #800, not adopted).
+    if (person.feedGuid?.trim()) attrs.push(`feedGuid="${escapeXml(person.feedGuid.trim())}"`);
+    if (person.feedUrl?.trim()) attrs.push(`feedUrl="${escapeXml(person.feedUrl.trim())}"`);
     attrs.push(`group="${escapeXml(role.group)}"`);
     attrs.push(`role="${escapeXml(role.role)}"`);
     return `${indent(level)}<podcast:person ${attrs.join(' ')}>${escapeXml(person.name)}</podcast:person>`;
@@ -300,6 +303,9 @@ const generateRemoteItemXml = (item: RemoteItem, level: number): string => {
   if (item.image) attrs.push(`feedImg="${escapeXml(item.image)}"`);
   // The publisher's role (utils/publisherRole.ts). Written only when stated.
   if (item.rel?.trim()) attrs.push(`rel="${escapeXml(item.rel.trim())}"`);
+  // A person feed's role on this feed or item (RemoteItem.role). Written only when stated.
+  if (item.role?.trim()) attrs.push(`role="${escapeXml(item.role.trim())}"`);
+  if (item.group?.trim()) attrs.push(`group="${escapeXml(item.group.trim())}"`);
 
   return `${indent(level)}<podcast:remoteItem ${attrs.join(' ')} />`;
 };
@@ -741,8 +747,9 @@ export const generatePublisherRssFeed = (publisher: PublisherFeed): string => {
     );
   }
 
-  // Common channel elements (medium is always "publisher" for publisher feeds)
-  lines.push(...generateCommonChannelElements(publisher, 'publisher', 2));
+  // Common channel elements. The medium is "publisher", or "person" for a person
+  // feed (#800); any other stored value is written as "publisher".
+  lines.push(...generateCommonChannelElements(publisher, publisher.medium === 'person' ? 'person' : 'publisher', 2));
 
   // Remote items - the feeds this publisher owns
   // A row with no feedGuid is skipped: the spec requires feedGuid, and a

@@ -23,6 +23,10 @@ export const FIELD_INFO = {
   imageDescription: "Optional description of the artwork or album.",
   publisherLogoUrl: "Direct link to your publisher/label logo. Best results: square (1:1 ratio), 3000×3000 px recommended (1400×1400 minimum), JPG or PNG. Ensure the image's CORS policy allows all origins and headers.",
 
+  // Location (podcast:location)
+  location: "Published as Podcasting 2.0 <podcast:location> tags. Apps can show the place, list music from a city or country, or find music made near the listener. Type a city or region and press Find to link it to OpenStreetMap (coordinates, map ID and country). Use a city, not a home address: the feed is public.",
+  locationRel: "\"Made in\" is where the music was recorded or produced, or where the artist is from (rel=\"creator\"). \"About\" is a place the music is about (rel=\"subject\"). You can add one of each.",
+
   // Additional Images (podcast:image)
   podcastImages: "Optional extra artwork beyond your main cover, published as Podcasting 2.0 <podcast:image> tags. Lets apps show different art in different places — e.g. a wide background on Now Playing screens, a banner, or a social share card. Your cover art above is still the default; these are alternatives apps can choose from.",
   podcastImagePurpose: "Tells apps how to use this image (see each option's description in the dropdown). Auto-suggested from the image's shape — change it, or pick Custom to enter your own token(s).",

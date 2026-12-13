@@ -53,4 +53,16 @@ export const FEED_UPDATES: FeedUpdate[] = [
     title: 'Feed format number',
     what: 'MSP writes its feed format number in the <generator> tag, so it can tell you what is new the next time you open the feed.',
   },
+  {
+    version: 2,
+    date: '2026-12-13',
+    kind: 'action',
+    feedTypes: ['album', 'video', 'publisher'],
+    title: 'Location',
+    what: 'You can add where the music was made or where you are from, so listeners can find music from near them.',
+    target: 'field-location',
+    actionLabel: 'Add a location',
+    applies: feed => !(feed.locations?.length),
+    beta: true,
+  },
 ];

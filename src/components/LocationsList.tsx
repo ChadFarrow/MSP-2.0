@@ -124,7 +124,7 @@ export function LocationsList({ locations, onChange, language, canAdd }: Locatio
   const clearPlace = (index: number) => update(index, { geo: undefined, osm: undefined, country: undefined });
 
   return (
-    <div className={`form-group full-width${canAdd ? ' beta-field' : ''}`}>
+    <div id="field-location" className={`form-group full-width${canAdd ? ' beta-field' : ''}`}>
       <label className="form-label">
         Location<InfoIcon text={FIELD_INFO.location} />{canAdd && <BetaTag />}
       </label>

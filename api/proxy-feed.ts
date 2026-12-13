@@ -242,6 +242,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // with its own script tags, is stored XSS on musicsideproject.com.
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    // Opened as a document (a link to the proxy URL), these third-party bytes run
+    // in MSP's origin, outside the app page's CSP: an <?xml-stylesheet?> or an XHTML
+    // script element would reach the same localStorage and IndexedDB as the app
+    // (hosted edit tokens, the email session, a sealed bucket key). This blocks
+    // every script and subresource, as api/hosted/[feedId].ts does for hosted feeds.
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     res.setHeader('Cache-Control', 'public, max-age=60');
     return res.status(200).send(text);
   } catch (error) {

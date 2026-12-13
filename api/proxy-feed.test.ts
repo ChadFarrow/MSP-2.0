@@ -370,6 +370,18 @@ describe('/api/proxy-feed', () => {
       expect(headerValue(res, 'X-Content-Type-Options')).toBe('nosniff');
     });
 
+    it('serves the feed bytes under a CSP that runs no script and loads nothing', async () => {
+      // Opened as a document, a feed with an <?xml-stylesheet?> or an XHTML script
+      // element would otherwise run in MSP's origin, beside the app's stored secrets.
+      serve({ [SELF_HOSTED]: () => textResponse(RSS) });
+      const { default: handler } = await import('./proxy-feed');
+      const { req, res } = createMockReqRes('GET', { url: SELF_HOSTED });
+      await handler(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(headerValue(res, 'Content-Security-Policy')).toBe("default-src 'none'; sandbox");
+    });
+
     it('does not hand out a wildcard CORS origin', async () => {
       serve({ [SELF_HOSTED]: () => textResponse(RSS) });
       const { default: handler } = await import('./proxy-feed');

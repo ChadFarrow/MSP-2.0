@@ -1,10 +1,18 @@
 import { useExperimental } from '../store/experimentalStore';
+import { isDesktopApp } from '../utils/desktopApp';
 import './BetaBanner.css';
 
 // Every feature behind showBeta, in editor order. Gate a new feature on showBeta
 // and it belongs here too, or the banner tells the user less than is switched on.
 // The names match the field labels, which carry a <BetaTag /> in the editor.
-const BETA_FEATURES = [
+// webOnly: the desktop app does not have it (its editor is a deep fork), so its banner leaves it out.
+const BETA_FEATURES: { name: string; where: string; what: string; webOnly?: boolean }[] = [
+  {
+    name: 'Upload to my own storage',
+    where: 'connect in ☁️ My storage (menu); upload in the album editor, after Album Info',
+    what: 'uploads your songs and art to your own Cloudflare R2 or other S3-compatible bucket and publishes the feed next to them',
+    webOnly: true,
+  },
   {
     name: 'This publisher is',
     where: 'album publishers and publisher catalog feeds',
@@ -44,7 +52,7 @@ export function BetaBanner() {
           <span className="beta-banner-hint">Look for the 🧪 BETA tag in the editor:</span>
         </p>
         <ul className="beta-banner-list">
-          {BETA_FEATURES.map(feature => (
+          {BETA_FEATURES.filter(feature => !(feature.webOnly && isDesktopApp())).map(feature => (
             <li key={feature.name}>
               <strong>{feature.name}</strong>
               {/* Hidden on phones: the banner sits outside the scrolling editor,

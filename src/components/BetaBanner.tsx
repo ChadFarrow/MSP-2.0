@@ -21,6 +21,11 @@ const BETA_FEATURES = [
     what: 'extra files for a track, such as a lossless copy or its music video',
   },
   {
+    name: 'Location',
+    where: 'album, video and publisher info',
+    what: 'where the music was made or the artist is from, linked to OpenStreetMap',
+  },
+  {
     name: 'Recommended first listen',
     where: 'tracks and publisher catalog albums',
     what: 'marks where new listeners should start',

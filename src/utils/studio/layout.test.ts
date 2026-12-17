@@ -59,10 +59,10 @@ describe('layout paths', () => {
 });
 
 describe('detectLayout', () => {
-  it('finds a folder for each artist', () => {
+  it('finds the artist, then release layout', () => {
     expect(detectLayout(['a/one/one.xml', 'b/two/two.xml']).layout).toBe('artist');
   });
-  it('finds a folder for each release', () => {
+  it('finds the release-only layout', () => {
     expect(detectLayout(['one/one.xml']).layout).toBe('release');
   });
   it('finds feeds in the top folder, a mix, and nothing', () => {

@@ -1,4 +1,4 @@
-// The browser's network for "Check the Addresses" (utils/studio/addressCheck.ts).
+// The browser's network for "Test the Links" (utils/studio/addressCheck.ts).
 import type { AddressNetwork } from '../../utils/studio/addressCheck';
 import { probeImage, probeMedia } from '../../utils/mediaProbe';
 

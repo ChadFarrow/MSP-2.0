@@ -9,7 +9,7 @@
 //   cache time is minutes, not a year.
 // - A folder change needs GET, PUT and DELETE on objects, so the bucket's CORS
 //   rule also allows DELETE (STUDIO_CORS_POLICY).
-// - The key lives in memory only, for one session: Studio's "Enter the Key".
+// - The key lives in memory only, for one session: as in Studio, the artist gives it again each session (MSP: "Unlock with Key").
 import { EMPTY_PAYLOAD_SHA256, encodeS3Path, encodeS3Segment, sha256HexOfString, signS3Request } from '../s3Sign';
 import type { S3Credentials } from '../s3Sign';
 import type { S3Place } from './fileHosts';

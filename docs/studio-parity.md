@@ -32,7 +32,7 @@ Almost everything is in new files, so a merge of `master` rarely conflicts:
   layout detection), `addTracks.ts` (which dropped file is which track), `hostFees.ts`
   (the fee row), `fileHosts.ts` (hosts and placements in localStorage), `feedOutput.ts`
   (the written feed, the pointer file, the address rewrite), `moves.ts` (a folder or
-  address change as a plan), `addressCheck.ts` (Check the Addresses), `s3Store.ts`
+  address change as a plan), `addressCheck.ts` (Test the Links), `s3Store.ts`
   (S3 writes, reads, copies, removes; the CORS rule), `zip.ts` (a store-only zip
   writer, no dependency).
 - `src/components/Studio/` — `FileHostsModal.tsx` (the File hosts window: list, add,
@@ -53,13 +53,13 @@ Almost everything is in new files, so a merge of `master` rarely conflicts:
 ## How to try it
 
 1. Turn on ☰ → Show Beta Features. Then ☰ → 🗂️ File Hosts → Add a File Host.
-2. "Upload it yourself": a public address such as `https://example.com/music/`.
-   "S3 or R2 storage": the S3 API address, the public address, then Enter the Key
+2. "Manual upload": a public address such as `https://example.com/music/`.
+   "S3 or R2 storage": the S3 API address, the public address, then Unlock with Key
    (kept in this tab only). Put the CORS rule the form shows on the bucket first.
 3. Open or import an album. The File Host section (above Tracks) shows the feed
    address. Add Tracks… (or Copy N Files Here for a release copied from another host),
    then Write to the bucket, or Make the .zip and upload its folders.
-4. Check the Addresses. Then Podping as usual.
+4. Test the Links. Then Podping as usual.
 5. ☰ → File Hosts → Settings: change the folder or the public address. Review, then
    Make the Change.
 
@@ -81,20 +81,25 @@ Almost everything is in new files, so a merge of `master` rarely conflicts:
 
 | Studio rc.41 | MSP on this branch | Status |
 |---|---|---|
-| New host starts with "A folder for each artist"; feed at `sara-jade/my-album/my-album.xml` | Add a File Host: layout "A folder for each artist" (default) or "A folder for each release" | built, browser-tested |
+| A new host starts with a folder per artist, then per release; feed at `sara-jade/my-album/my-album.xml` | Add a File Host: layout "By artist, then release" (default) or "By release only" | built, browser-tested |
 | Short names on Add tracks: `01-first-song.mp3`, `cover.jpg` | File Host section: Add Tracks… (pick or drop); songs in name order, new tracks for extra songs, the cover by name, junk skipped | built, browser-tested |
 | A file on the host already keeps its name; a feed on a host keeps its address | `planAddedFiles` keeps a placed name; folders are fixed once a release is placed | built, unit-tested |
 | A replaced file stays in the folder of the file it replaces | `replacedFilePath` | built, unit-tested |
 | File hosts page: each host with its files and its folder layout; finds the layout of the files on the host | File Hosts window: each host, its releases and files, its layout, and "The files on the host agree" or the layout it found (from the feeds MSP placed) | built, browser-tested |
-| Upload it yourself: a folder you upload by hand (Bandzoogle, Squarespace); a .zip; Check the Upload / Check the Addresses | Host kind "Upload it yourself", Make the .zip, Check the Addresses (feed guid and date, file size, or "loads") | built, browser-tested |
+| A host type for a folder the artist uploads by hand (Bandzoogle, Squarespace); a .zip; a check of the upload and of each public address | Host kind "Manual upload", Make the .zip, Test the Links (feed guid and date, file size, or "loads") | built, browser-tested |
 | S3 / R2 file host | Host kind "S3 or R2 storage", presets from #214, key in memory, connection check (write, public read, remove) | built, browser-tested on a local S3 server |
 | Change the folder: copy the files, then remove the old copies | Settings → folder → Review → Make the Change; S3: copy, new feed, pointer at the old feed address, remove old songs and art; hand host: a .zip and a list of moves | built, browser-tested (S3) |
 | Change the public address: write each feed again, a pointer file per earlier address | Settings → public address → Review → Make the Change; a .zip with `new-address/` feeds and `old-address/` pointer files | built, browser-tested (hand host) |
-| A copy from a host that takes a fee: Review names the fee, offers "Leave out the fee" | Host fee notice at the top of the editor: "Wavlake fee, 5–10 %", Leave Out the Fee / Keep the Fee | built, browser-tested |
+| A copy from a host that takes a fee: Review names the fee and offers to leave it out | Host fee notice at the top of the editor: "Wavlake fee, 5–10 %", Remove the Fee / Keep the Fee | built, browser-tested |
 | Copy from another host downloads the audio and cover (Sara Jade guide) | Copy N Files Here: reads the songs and art at their old addresses, when that host sends CORS headers; else it says to download them and use Add Tracks | built, browser-tested (CORS host) |
-| Changed outside Studio: compares the dates, tells which file is newer; Keep My Copy / Use the Hosted File | Before a write, MSP reads the hosted feed; when it is not the file MSP wrote last: "Changed outside MSP", which is newer, Keep My Copy / Use the Hosted File | built, browser-tested |
+| A mark when the hosted feed was changed outside the app: compares the dates, tells which file is newer; the artist keeps their copy or takes the hosted one | Before a write, MSP reads the hosted feed; when it is not the file MSP wrote last: "Edited elsewhere", which version is newer, Write MSP's Version / Load the Host's Version | built, browser-tested |
 
 ## MSP's own calls where Studio's notes are silent
+
+- **Every label and message is MSP's own wording.** The left column of the table above
+  describes Studio's behaviour; it does not quote Studio's labels. Studio's release notes
+  use other button names for the same actions. When you update to a new MSI release,
+  name the new behaviour in your own words too (MSI is AGPL-3.0, MSP is MIT).
 
 - **The pointer file** is the whole feed at its new address, plus
   `<itunes:new-feed-url>` and the old address as its `atom:link rel="self"`. It keeps
@@ -111,16 +116,16 @@ Almost everything is in new files, so a merge of `master` rarely conflicts:
   `boostbot@fountain.fm`, the two Epoch Radio rows, and any row with `fee="true"`. The
   Wavlake row "<artist> via Wavlake" at 100 % to Wavlake's node is the artist's own
   payment route, not a fee, and is never touched. The fee stays until the artist presses
-  "Leave Out the Fee". A block whose only row is the fee keeps it.
+  "Remove the Fee". A block whose only row is the fee keeps it.
 - **The layout found on the host** comes from the feeds MSP placed there, not from a
   bucket listing: the #214 signer signs no query string, so there is no ListObjects.
 - **S3 media writes always replace** (a short name can be replaced) and are cached
   5 minutes; feeds 60 seconds. #214's content-coded names were immutable for a year.
 - **The bucket CORS rule adds DELETE** to #214's rule, for the folder change.
-- **The key is never stored**, not even sealed: Studio's "Enter the Key" each session.
+- **The key is never stored**, not even sealed: as in Studio, the artist gives it again each session (Unlock with Key).
 - **Podping is not automatic** after a write: the artist uses the Podping button, as
   for every other MSP save path. No new podping trigger was added.
-- **"Changed outside" compares the exact text** with the copy MSP wrote last from this
+- **"Edited elsewhere" compares the exact text** with the copy MSP wrote last from this
   browser; the dates only say which one is newer. On another computer, the first write
   to a placed address always asks.
 

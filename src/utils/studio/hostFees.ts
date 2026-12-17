@@ -1,7 +1,7 @@
 // The fee row of the host a release was copied from (docs/studio-parity.md).
 //
-// Studio (rc.41): "When the source host takes a fee, Review names the fee and
-// offers Leave out the fee." MSP does the same after an import: it names each
+// Studio (rc.41) names the fee of the source host on a copy and lets the artist
+// leave it out. MSP does the same after an import: it names each
 // fee row it knows, and the artist chooses. Nothing changes without a press.
 //
 // What counts as a host's fee row comes from real feeds (the move tour's

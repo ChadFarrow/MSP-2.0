@@ -73,7 +73,7 @@ export function HostFeeNotice() {
         {trackCount > 0 ? ' MSP removes it from the album and from each track that has its own value block.' : ''}
       </p>
       <div className="studio-actions">
-        <button type="button" className="btn btn-primary btn-small" onClick={leaveOut}>Leave Out the Fee</button>
+        <button type="button" className="btn btn-primary btn-small" onClick={leaveOut}>Remove the Fee</button>
         <button type="button" className="btn btn-secondary btn-small" onClick={keep}>Keep the Fee</button>
       </div>
     </section>

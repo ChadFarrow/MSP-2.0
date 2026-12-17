@@ -5,7 +5,7 @@
 // its new place, write the pointer at the old feed address (folder change),
 // then remove the old songs and art.
 // What MSP can not write itself goes into one .zip for the artist: the new
-// feeds of an "Upload it yourself" host, and every pointer file for an old
+// feeds of an "Manual upload" host, and every pointer file for an old
 // public address.
 import type { FileHost, Placement, StudioState } from '../../utils/studio/fileHosts';
 import { withHost, withPlacement } from '../../utils/studio/fileHosts';
@@ -43,7 +43,7 @@ export async function runMove(
   const pointers: ZipEntry[] = [];
   const moveList: string[] = [];
   const onS3 = oldHost.kind === 's3';
-  if (onS3 && !session) throw new Error('Enter the key of this host first.');
+  if (onS3 && !session) throw new Error('Unlock this host with its key first.');
 
   for (const release of plan.releases) {
     if (!release.feedXml || !release.pointerXml) throw new Error(`MSP has no copy of “${release.title}” in this browser.`);
@@ -96,7 +96,7 @@ export async function runMove(
     );
   }
   if (moveList.length > 0) {
-    text.push('', 'Then move your songs and art on the host:', ...moveList, '', 'When you are done, open File hosts in MSP and use Check the Addresses.');
+    text.push('', 'Then move your songs and art on the host:', ...moveList, '', 'When you are done, open File hosts in MSP and use Test the Links.');
   }
   entries.push(readme(text));
   const zip = zipFiles(entries);

@@ -1,4 +1,4 @@
-// "Check the Addresses" (docs/studio-parity.md): after the artist uploads the
+// "Test the Links" (docs/studio-parity.md): after the artist uploads the
 // files by hand, MSP reads each public address again and says, file by file,
 // whether the host serves what MSP made.
 //

@@ -1,4 +1,4 @@
-// A .zip file of a host's folder layout, for "Upload it yourself"
+// A .zip file of a host's folder layout, for "Manual upload"
 // (docs/studio-parity.md). Store only (no compression): songs and art are
 // compressed already, and a plain store keeps this file small enough to read
 // in one sitting. No dependency, so the lockfile does not change.

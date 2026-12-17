@@ -1,7 +1,7 @@
 // File hosts and the releases placed on them (docs/studio-parity.md).
 //
 // A file host is where the artist's files live: an S3-type bucket MSP writes
-// to, or a folder that the artist uploads by hand ("Upload it yourself"). A
+// to, or a folder that the artist uploads by hand ("Manual upload"). A
 // placement is one release on one host: its folders, its files and the feed
 // MSP last wrote there. Both live in this browser's localStorage, outside the
 // feed state: they are facts about the artist's hosts, not part of a feed, and
@@ -195,7 +195,7 @@ export function placementsOn(state: StudioState, hostId: string): Placement[] {
   return state.placements.filter(p => p.hostId === hostId);
 }
 
-/** Every placed file of these releases, for "Check the Addresses". */
+/** Every placed file of these releases, for "Test the Links". */
 export function addressTargets(host: FileHost, placements: Placement[]): AddressTarget[] {
   return placements.flatMap(placement =>
     placement.files.map(file => {

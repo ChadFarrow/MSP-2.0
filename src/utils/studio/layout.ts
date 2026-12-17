@@ -2,7 +2,7 @@
 // file host, and what they are called.
 //
 // The layout follows Music Index Studio's rc.41 behaviour, rebuilt in MSP's
-// own code: a new host starts with "a folder for each artist", so a release
+// own code: a new host puts each artist in a folder of its own, so a release
 // lives at <artist>/<release>/ and its feed file is <artist>/<release>/<release>.xml.
 // Files get short, readable names: 01-first-song.mp3, cover.jpg. There is no
 // content hash in a name, so a replaced file keeps its name and its place.
@@ -13,8 +13,8 @@
 export type FolderLayout = 'artist' | 'release';
 
 export const LAYOUT_LABELS: Record<FolderLayout, string> = {
-  artist: 'A folder for each artist',
-  release: 'A folder for each release',
+  artist: 'By artist, then release',
+  release: 'By release only',
 };
 
 /** The longest folder or file stem MSP makes. Long enough for a real title, short enough for any host. */

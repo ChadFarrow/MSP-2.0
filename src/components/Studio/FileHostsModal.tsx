@@ -80,7 +80,7 @@ function HostCard({ host, placements }: { host: FileHost; placements: Placement[
     <article className="studio-host" data-host-id={host.id}>
       <header className="studio-host-head">
         <h3>{host.name}</h3>
-        <span className="studio-badge">{host.kind === 's3' ? `S3 storage: ${provider?.name ?? 'S3'}` : 'Upload it yourself'}</span>
+        <span className="studio-badge">{host.kind === 's3' ? `S3 storage: ${provider?.name ?? 'S3'}` : 'Manual upload'}</span>
       </header>
       <dl className="studio-facts">
         <dt>Public address</dt>
@@ -141,10 +141,10 @@ function HostCard({ host, placements }: { host: FileHost; placements: Placement[
         <button type="button" className="btn btn-secondary btn-small" onClick={() => openFileHosts({ name: 'settings', hostId: host.id })}>Settings</button>
         {host.kind === 's3' && (unlocked.has(host.id)
           ? <button type="button" className="btn btn-secondary btn-small" onClick={() => lockHost(host.id)}>Lock</button>
-          : <button type="button" className="btn btn-primary btn-small" onClick={() => openFileHosts({ name: 'key', hostId: host.id })}>Enter the Key</button>)}
+          : <button type="button" className="btn btn-primary btn-small" onClick={() => openFileHosts({ name: 'key', hostId: host.id })}>Unlock with Key</button>)}
         {placements.length > 0 && (
           <button type="button" className="btn btn-secondary btn-small" onClick={check} disabled={checking}>
-            {checking ? 'Checking…' : 'Check the Addresses'}
+            {checking ? 'Checking…' : 'Test the Links'}
           </button>
         )}
         <div style={{ flex: 1 }} />
@@ -213,7 +213,7 @@ function AddHostForm() {
         <legend>Which kind of host?</legend>
         <label className={`studio-kind ${kind === 'manual' ? 'selected' : ''}`}>
           <input type="radio" name="studio-kind" checked={kind === 'manual'} onChange={() => setKind('manual')} />
-          <span><strong>Upload it yourself</strong><br />A folder that you upload by hand, for example to your website, Bandzoogle or Squarespace. MSP makes a .zip file of the folders.</span>
+          <span><strong>Manual upload</strong><br />A folder that you upload by hand, for example to your website, Bandzoogle or Squarespace. MSP makes a .zip file of the folders.</span>
         </label>
         <label className={`studio-kind ${kind === 's3' ? 'selected' : ''}`}>
           <input type="radio" name="studio-kind" checked={kind === 's3'} onChange={() => setKind('s3')} />
@@ -315,7 +315,7 @@ function KeyForm({ host }: { host: FileHost }) {
   return (
     <form className="studio-page studio-form" onSubmit={e => { e.preventDefault(); void use(); }}>
       <p className="studio-intro">
-        Enter the key of <strong>{host.name}</strong>. MSP keeps it in this tab only: a reload forgets it. MSP's server
+        Give the key of <strong>{host.name}</strong>. MSP keeps it in this tab only: a reload forgets it. MSP's server
         never sees it. Use a key that can only read, write and delete in this one bucket.
       </p>
       {provider && <p className="studio-muted">{provider.keySteps}</p>}
@@ -422,7 +422,7 @@ function HostSettings({ host }: { host: FileHost }) {
           ))}
         </ul>
         <p className="studio-muted">The feed GUID and every track GUID stay the same. A pointer file is the whole feed with <code>&lt;itunes:new-feed-url&gt;</code>, so podcast apps find the new address.</p>
-        {needsKey && <p className="studio-error">Enter the key of this host first.</p>}
+        {needsKey && <p className="studio-error">Unlock this host with its key first.</p>}
         {log.length > 0 && <ol className="studio-log" aria-label="Steps">{log.map((line, i) => <li key={i}>{line}</li>)}</ol>}
         {error && <p className="studio-error" role="alert">{error}</p>}
         {done && (
@@ -436,7 +436,7 @@ function HostSettings({ host }: { host: FileHost }) {
               {running ? 'Working…' : 'Make the Change'}
             </button>
           )}
-          {needsKey && !done && <button type="button" className="btn btn-secondary" onClick={() => openFileHosts({ name: 'key', hostId: host.id })}>Enter the Key</button>}
+          {needsKey && !done && <button type="button" className="btn btn-secondary" onClick={() => openFileHosts({ name: 'key', hostId: host.id })}>Unlock with Key</button>}
           {zip && <button type="button" className="btn btn-primary" onClick={() => downloadBytes(zip.data, zip.name, 'application/zip')}>Download the .zip</button>}
           <div style={{ flex: 1 }} />
           <button type="button" className="btn btn-secondary" onClick={() => (done ? openFileHosts() : setPlan(null))}>{done ? 'Done' : 'Back'}</button>
@@ -491,7 +491,7 @@ export function FileHostsRoot() {
   const host = 'hostId' in view ? studio.hosts.find(h => h.id === view.hostId) : undefined;
   const title =
     view.name === 'add' ? 'Add a File Host'
-      : view.name === 'key' ? 'Enter the Key'
+      : view.name === 'key' ? 'Unlock with Key'
         : view.name === 'settings' ? `Settings: ${host?.name ?? ''}`
           : 'File Hosts';
   const footer = view.name === 'list' ? (

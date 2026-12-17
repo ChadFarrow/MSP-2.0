@@ -3,15 +3,15 @@
 // with nothing reaching production and no real storage account.
 //
 // It drives the dev server with headless Chrome over CDP and checks:
-//   1. the host fee notice and "Leave Out the Fee";
-//   2. adding an "Upload it yourself" host and an S3 host (with its key);
+//   1. the host fee notice and "Remove the Fee";
+//   2. adding an "Manual upload" host and an S3 host (with its key);
 //   3. release A on the hand host: Copy the Files Here, short names,
-//      Make the .zip, unzip into a local web folder, Check the Addresses;
+//      Make the .zip, unzip into a local web folder, Test the Links;
 //   4. release B on the S3 host: Add Tracks from this computer, Write;
-//   5. "Changed outside MSP": Use the Hosted File, then Keep My Copy;
+//   5. "Edited elsewhere": Load the Host's Version, then Write MSP's Version;
 //   6. a change of the S3 host's folder (copies, pointer file, old copies gone);
 //   7. a change of the hand host's public address (the .zip of new feeds and
-//      pointer files), then Check the Addresses on both hosts;
+//      pointer files), then Test the Links on both hosts;
 //   8. which hosts the page talked to (only 127.0.0.1).
 //
 // Every /api request of the page is answered here (CDP Fetch): /api/proxy-feed
@@ -309,10 +309,10 @@ try {
   const feeText = await evaluate(`$text('.studio-fee')`);
   check('fee notice names the Wavlake fee and its shares', feeText.includes('Wavlake fee, 5–10 %') && feeText.includes('in 1 track'), feeText);
   await shot('1-fee-notice');
-  await evaluate(`$click('.studio-fee button', 'Leave Out the Fee')`);
+  await evaluate(`$click('.studio-fee button', 'Remove the Fee')`);
   await until(`!document.querySelector('.studio-fee .studio-fee-list')`, 'fee left out');
   const xmlNoFee = await viewFeed();
-  check('Leave Out the Fee removes the row from the album and the track', !xmlNoFee.includes('wavlake@wavlake.com') && xmlNoFee.includes('address="artist@example.com" split="95"'),
+  check('Remove the Fee removes the row from the album and the track', !xmlNoFee.includes('wavlake@wavlake.com') && xmlNoFee.includes('address="artist@example.com" split="95"'),
     (xmlNoFee.match(/<podcast:valueRecipient[^>]*>/g) ?? []).join('\n'));
 
   // ---------- 2. two hosts ----------
@@ -322,7 +322,7 @@ try {
   await evaluate(`$set('#studio-host-name', 'My website'); $set('#studio-base', '${SITE}/site/')`);
   await evaluate(`$click('.studio-modal button', 'Add the Host')`);
   await until(`!!$t('.studio-host h3', 'My website')`, 'hand host listed');
-  check('an Upload it yourself host is added', true);
+  check('a Manual upload host is added', true);
 
   await evaluate(`$click('.studio-modal button', 'Add a File Host')`);
   await until(`!!document.querySelector('#studio-base')`, 'add form 2');
@@ -364,16 +364,16 @@ try {
   const xmlA = await viewFeed();
   check('the editor has the new addresses', xmlA.includes(`${SITE}/site/test-artist/test-album/01-first-song.wav`) && xmlA.includes(`${SITE}/site/test-artist/test-album/cover.png`));
   // Check before the upload: everything is missing.
-  await evaluate(`$click('.studio-section button', 'Check the Addresses')`);
+  await evaluate(`$click('.studio-section button', 'Test the Links')`);
   await until(`document.querySelectorAll('.studio-section .studio-status').length === 4`, 'check results');
-  check('Check the Addresses before the upload: all missing', (await evaluate(`[...document.querySelectorAll('.studio-section .studio-status')].every(s => s.textContent.includes('Missing'))`)));
+  check('Test the Links before the upload: all missing', (await evaluate(`[...document.querySelectorAll('.studio-section .studio-status')].every(s => s.textContent.includes('Missing'))`)));
   // The artist uploads: unzip into the web folder.
   mkdirSync(join(WWW, 'site'), { recursive: true });
   execFileSync('unzip', ['-o', '-q', zipA.path, '-d', join(WWW, 'site')]);
-  await evaluate(`$click('.studio-section button', 'Check the Addresses')`);
+  await evaluate(`$click('.studio-section button', 'Test the Links')`);
   await until(`[...document.querySelectorAll('.studio-section .studio-status')].length === 4 && [...document.querySelectorAll('.studio-section .studio-status')].every(s => !s.textContent.includes('Missing'))`, 'check after upload');
   const statusesA = await evaluate(`[...document.querySelectorAll('.studio-section .studio-status')].map(s => s.textContent)`);
-  check('Check the Addresses after the upload: all there', statusesA.every(s => s.includes('There')), statusesA.join(', '));
+  check('Test the Links after the upload: all there', statusesA.every(s => s.includes('There')), statusesA.join(', '));
   const hostedA = readFileSync(join(WWW, 'site/test-artist/test-album/test-album.xml'), 'utf8');
   check('the written feed has its own self link and keeps its GUIDs', hostedA.includes(`<atom:link href="${SITE}/site/test-artist/test-album/test-album.xml" rel="self"`) && hostedA.includes(GUID_A) && hostedA.includes('track-a-2'));
 
@@ -417,28 +417,28 @@ try {
   await toSection();
   await shot('4-editor-section-s3');
 
-  // ---------- 5. changed outside MSP ----------
+  // ---------- 5. edited elsewhere ----------
   const outside = feedOnS3.text.replace('<title>Second Album</title>', '<title>Second Album (edited outside)</title>')
     .replace(/<lastBuildDate>[^<]*<\/lastBuildDate>/, `<lastBuildDate>${new Date(Date.now() + 3600_000).toUTCString()}</lastBuildDate>`);
   await s3('PUT', `/${BUCKET}/test-artist/second-album/second-album.xml`, { body: outside, headers: { 'content-type': 'application/rss+xml' } });
   await evaluate(`$click('.studio-section button', 'Write to Test bucket')`);
   await until(`!!document.querySelector('.studio-conflict')`, 'conflict');
   const conflictText = await evaluate(`$text('.studio-conflict')`);
-  check('Changed outside MSP: the mark says which file is newer', conflictText.includes('Changed outside MSP') && conflictText.includes('The hosted file is newer.'), conflictText);
+  check('Edited elsewhere: the mark says which file is newer', conflictText.includes('Edited elsewhere') && conflictText.includes('The host\'s version is newer.'), conflictText);
   await toSection();
   await shot('5-changed-outside');
-  await evaluate(`$click('.studio-conflict button', 'Use the Hosted File')`);
+  await evaluate(`$click('.studio-conflict button', "Load the Host's Version")`);
   await wait(800);
   const xmlUsed = await viewFeed();
-  check('Use the Hosted File opens the hosted copy', xmlUsed.includes('Second Album (edited outside)'));
+  check("Load the Host's Version opens the hosted copy", xmlUsed.includes('Second Album (edited outside)'));
   const outside2 = outside.replace('(edited outside)', '(edited outside again)');
   await s3('PUT', `/${BUCKET}/test-artist/second-album/second-album.xml`, { body: outside2, headers: { 'content-type': 'application/rss+xml' } });
   await evaluate(`$click('.studio-section button', 'Write to Test bucket')`);
   await until(`!!document.querySelector('.studio-conflict')`, 'conflict 2');
-  await evaluate(`$click('.studio-conflict button', 'Keep My Copy')`);
+  await evaluate(`$click('.studio-conflict button', "Write MSP's Version")`);
   await until(`!document.querySelector('.studio-conflict') && !!document.querySelector('.studio-section .studio-ok')`, 'kept');
   const kept = await publicGet('test-artist/second-album/second-album.xml');
-  check('Keep My Copy writes MSP\'s copy over the outside edit', kept.text.includes('Second Album (edited outside)') && !kept.text.includes('again'));
+  check("Write MSP's Version writes MSP's copy over the outside edit", kept.text.includes('Second Album (edited outside)') && !kept.text.includes('again'));
 
   // ---------- 6. change the S3 host's folder ----------
   await openFileHosts();
@@ -488,13 +488,13 @@ try {
   await evaluate(`$click('.studio-modal button', 'Done')`);
   await until(`!!$t('.studio-host h3', 'My website')`, 'list again');
   for (const name of ['My website', 'Test bucket']) {
-    await evaluate(`[...$t('.studio-host', ${JSON.stringify(name)}).querySelectorAll('button')].find(b => b.textContent.includes('Check the Addresses')).click()`);
+    await evaluate(`[...$t('.studio-host', ${JSON.stringify(name)}).querySelectorAll('button')].find(b => b.textContent.includes('Test the Links')).click()`);
   }
   await until(`[...document.querySelectorAll('.studio-host .studio-status')].length === 8`, 'all checked', 20000);
   const hostStatuses = await evaluate(`[...document.querySelectorAll('.studio-host')].map(h => h.querySelector('h3').textContent + ': ' + [...h.querySelectorAll('.studio-status')].map(s => s.textContent).join(', '))`);
-  check('Check the Addresses on both hosts after the moves: all there', hostStatuses.every(line => !/Missing|Different|Not read/.test(line)), hostStatuses.join(' / '));
+  check('Test the Links on both hosts after the moves: all there', hostStatuses.every(line => !/Missing|Different|Not read/.test(line)), hostStatuses.join(' / '));
   const layoutText = await evaluate(`[...document.querySelectorAll('.studio-host .studio-facts dd')].map(d => d.textContent).join(' | ')`);
-  check('the File hosts page shows each layout and that the files agree', layoutText.includes('A folder for each artist') && layoutText.includes('The files on the host agree.'), layoutText);
+  check('the File hosts page shows each layout and that the files agree', layoutText.includes('By artist, then release') && layoutText.includes('The files on the host agree.'), layoutText);
   await shot('7-file-hosts');
 
   // ---------- 8. the page talked only to local hosts ----------

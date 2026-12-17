@@ -7,10 +7,10 @@
 // - "Copy the Files Here" reads songs and art from their old addresses (a
 //   release copied from another host), when that host lets a web page read them.
 // - "Write" (S3) writes the songs, the cover, then the feed. "Make the .zip"
-//   (Upload it yourself) gives the same folders as one .zip file.
+//   (Manual upload) gives the same folders as one .zip file.
 // - Before a feed is replaced, MSP compares it with the copy it wrote last
-//   ("Changed outside MSP"): Keep My Copy, or Use the Hosted File.
-// - "Check the Addresses" reads each public address again.
+//   ("Edited elsewhere"): Write MSP's Version, or Load the Host's Version.
+// - "Test the Links" reads each public address again.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFeed } from '../../store/feedStore';
 import type { Album, Track } from '../../types/feed';
@@ -78,7 +78,7 @@ function formatBytes(size: number): string {
 function newer(a: Date | null, b: Date | null): string {
   if (!a || !b) return 'MSP can not tell which file is newer.';
   if (a.getTime() === b.getTime()) return 'Both have the same date, but the files are different.';
-  return a > b ? 'Your copy is newer.' : 'The hosted file is newer.';
+  return a > b ? 'MSP\'s version is newer.' : 'The host\'s version is newer.';
 }
 
 export function StudioHostSection() {
@@ -300,7 +300,7 @@ export function StudioHostSection() {
     const blockers = getSaveBlockers({ feedType: 'album', album: filled, publisherFeed: null }, 'publish');
     if (blockers.length > 0) return setError(formatSaveBlockers(blockers));
     const session = host.kind === 's3' ? s3SessionFor(host.id) : null;
-    if (host.kind === 's3' && !session) return setError('Enter the key of this host first.');
+    if (host.kind === 's3' && !session) return setError('Unlock this host with its key first.');
     setBusy(true);
     try {
       if (!force) {
@@ -311,7 +311,7 @@ export function StudioHostSection() {
             setError(`The address ${feedUrl} has the feed of another release. Change the folder names of this release.`);
             return;
           }
-          // "Changed outside MSP": the hosted file is not the one MSP wrote last.
+          // "Edited elsewhere": the hosted file is not the one MSP wrote last.
           if (!placement?.lastFeedXml || hosted !== placement.lastFeedXml) {
             setConflict({ hostedXml: hosted, hostedDate: feedLastBuildDate(hosted), myDate: placement?.lastFeedXml ? feedLastBuildDate(placement.lastFeedXml) : null });
             return;
@@ -363,7 +363,7 @@ export function StudioHostSection() {
       setDone(
         host.kind === 's3'
           ? `The release is on ${host.name}. Use the Podping button so podcast apps read it.`
-          : `Upload the files of ${releaseFolder}.zip to ${publicUrl(host, '')}, with their folders. Then use Check the Addresses.`
+          : `Upload the files of ${releaseFolder}.zip to ${publicUrl(host, '')}, with their folders. Then use Test the Links.`
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -385,7 +385,7 @@ export function StudioHostSection() {
     if (placement) updateStudio(s => withPlacement(s, { ...placement, album: parsed, lastFeedXml: conflict.hostedXml }));
     setConflict(null);
     setPending([]);
-    setDone('MSP opened the hosted file. Your copy is replaced in the editor.');
+    setDone("MSP opened the host's version. It replaces MSP's version in the editor.");
   };
 
   const check = async () => {
@@ -412,7 +412,7 @@ export function StudioHostSection() {
               disabled={!!placement}
               onChange={e => setChosenHostId(e.target.value)}
             >
-              {studio.hosts.map(h => <option key={h.id} value={h.id}>{h.name} ({h.kind === 's3' ? 'S3' : 'upload it yourself'})</option>)}
+              {studio.hosts.map(h => <option key={h.id} value={h.id}>{h.name} ({h.kind === 's3' ? 'S3' : 'manual upload'})</option>)}
             </select>
           </div>
           {host?.layout === 'artist' && (
@@ -484,14 +484,14 @@ export function StudioHostSection() {
 
         {conflict && (
           <div className="studio-conflict" role="alert">
-            <p><strong>Changed outside MSP.</strong> The feed file on the host is not the one MSP wrote last.</p>
+            <p><strong>Edited elsewhere.</strong> The feed file on the host is not the one MSP wrote last.</p>
             <p className="studio-muted">
-              Your copy: {conflict.myDate ? conflict.myDate.toUTCString() : 'not written from this browser'}.
-              Hosted file: {conflict.hostedDate ? conflict.hostedDate.toUTCString() : 'no date'}. {newer(conflict.myDate, conflict.hostedDate)}
+              MSP's version: {conflict.myDate ? conflict.myDate.toUTCString() : 'not written from this browser'}.
+              Host's version: {conflict.hostedDate ? conflict.hostedDate.toUTCString() : 'no date'}. {newer(conflict.myDate, conflict.hostedDate)}
             </p>
             <div className="studio-actions">
-              <button type="button" className="btn btn-primary btn-small" onClick={() => void write(true)} disabled={busy}>Keep My Copy</button>
-              <button type="button" className="btn btn-secondary btn-small" onClick={useHosted} disabled={busy}>Use the Hosted File</button>
+              <button type="button" className="btn btn-primary btn-small" onClick={() => void write(true)} disabled={busy}>Write MSP's Version</button>
+              <button type="button" className="btn btn-secondary btn-small" onClick={useHosted} disabled={busy}>Load the Host's Version</button>
             </div>
           </div>
         )}
@@ -506,8 +506,8 @@ export function StudioHostSection() {
               {busy ? 'Working…' : host.kind === 's3' ? `Write to ${host.name}` : 'Make the .zip'}
             </button>
           )}
-          {needsKey && host && <button type="button" className="btn btn-secondary" onClick={() => openFileHosts({ name: 'key', hostId: host.id })}>Enter the Key</button>}
-          {placement && <button type="button" className="btn btn-secondary" onClick={check} disabled={checking}>{checking ? 'Checking…' : 'Check the Addresses'}</button>}
+          {needsKey && host && <button type="button" className="btn btn-secondary" onClick={() => openFileHosts({ name: 'key', hostId: host.id })}>Unlock with Key</button>}
+          {placement && <button type="button" className="btn btn-secondary" onClick={check} disabled={checking}>{checking ? 'Checking…' : 'Test the Links'}</button>}
           <div style={{ flex: 1 }} />
           <button type="button" className="btn btn-secondary btn-small" onClick={() => openFileHosts()}>File Hosts</button>
         </div>

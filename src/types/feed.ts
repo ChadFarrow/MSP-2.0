@@ -30,6 +30,13 @@ export interface Person {
   href?: string;
   img?: string;
   npub?: string;
+  // The person feed (or, for a band or a stage name, the publisher feed) that
+  // this credit points to. Proposed in podcast-namespace discussion #800; a
+  // publisher feed as the target goes beyond #800 (see
+  // docs/superpowers/specs/2026-12-12-person-feeds-design.md). Not adopted:
+  // written only when set, and conforming parsers ignore unknown attributes.
+  feedGuid?: string;
+  feedUrl?: string;
   roles: PersonRole[];
 }
 
@@ -72,6 +79,12 @@ export interface RemoteItem {
   // The publisher's role, e.g. "artist" or "label". Not in the spec yet — see
   // utils/publisherRole.ts. Absent means not stated.
   rel?: string;
+  // Person feeds only (medium "person"): the role and group this person had on
+  // the listed feed or item, so a credit's role can be confirmed from both
+  // sides. Not in #800, which keeps roles on the show side only — see
+  // docs/superpowers/specs/2026-12-12-person-feeds-design.md. Absent means not stated.
+  role?: string;
+  group?: string;
   /**
    * Publisher catalog only: an album recommended to new listeners,
    * written as a channel-level <podcast:pinned feedGuid> naming this feed. That
@@ -334,8 +347,11 @@ export interface Album {
   tracks: Track[];
 }
 
-// Publisher feed - aggregates multiple feeds under one publisher
-export type PublisherMedium = 'publisher';
+// Publisher feed - aggregates multiple feeds under one publisher.
+// 'person' is the person feed of podcast-namespace discussion #800 (not
+// adopted): the same shape — no items, remoteItems for the feeds and items the
+// person is credited on — so the publisher editor builds it too.
+export type PublisherMedium = 'publisher' | 'person';
 
 export interface PublisherFeed {
   // Basic Info

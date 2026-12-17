@@ -453,6 +453,8 @@ interface ParsedPersonTag {
   href?: string;
   img?: string;
   npub?: string;
+  feedGuid?: string;
+  feedUrl?: string;
   group: PersonGroup;
   role: string;
 }
@@ -466,6 +468,9 @@ function parsePersonTag(node: unknown): ParsedPersonTag | null {
     href: getAttr(node, 'href') || undefined,
     img: getAttr(node, 'img') || undefined,
     npub: getAttr(node, 'npub') || undefined,
+    // The person feed this credit points to (#800). Read so a parse→save keeps it.
+    feedGuid: getAttr(node, 'feedGuid') || undefined,
+    feedUrl: getAttr(node, 'feedUrl') || undefined,
     group: (getAttr(node, 'group') || 'music') as PersonGroup,
     role: getAttr(node, 'role') || 'band'
   };
@@ -476,8 +481,9 @@ function mergePersonTags(tags: ParsedPersonTag[]): Person[] {
   const personMap = new Map<string, Person>();
 
   for (const tag of tags) {
-    // Create a key based on name + href + img + npub to group same person
-    const key = `${tag.name}|${tag.href || ''}|${tag.img || ''}|${tag.npub || ''}`;
+    // Create a key based on name + href + img + npub + person feed to group same
+    // person. Two same-name tags that point to different feeds are two people.
+    const key = `${tag.name}|${tag.href || ''}|${tag.img || ''}|${tag.npub || ''}|${tag.feedGuid || ''}|${tag.feedUrl || ''}`;
 
     if (personMap.has(key)) {
       // Add role to existing person
@@ -495,6 +501,8 @@ function mergePersonTags(tags: ParsedPersonTag[]): Person[] {
         href: tag.href,
         img: tag.img,
         npub: tag.npub,
+        ...(tag.feedGuid ? { feedGuid: tag.feedGuid } : {}),
+        ...(tag.feedUrl ? { feedUrl: tag.feedUrl } : {}),
         roles: [{ group: tag.group, role: tag.role }]
       });
     }
@@ -872,7 +880,11 @@ function parseRemoteItem(node: unknown): RemoteItem | null {
     image: getAttr(node, 'feedImg') || getAttr(node, 'image') || undefined,
     // Read so that a parse→regenerate (Download Feed, processCatalogFeed) keeps
     // the role a feed states instead of silently dropping it.
-    rel: getAttr(node, 'rel') || undefined
+    rel: getAttr(node, 'rel') || undefined,
+    // A person feed's role on this feed or item (see RemoteItem.role). Only set
+    // when stated, so a publisher row compares equal to what it was.
+    ...(getAttr(node, 'role') ? { role: getAttr(node, 'role') } : {}),
+    ...(getAttr(node, 'group') ? { group: getAttr(node, 'group') } : {})
   };
 }
 
@@ -1188,7 +1200,8 @@ export const isPublisherFeed = (xmlString: string): boolean => {
     if (!channel) return false;
 
     const medium = getText(channel['podcast:medium']);
-    return medium === 'publisher';
+    // A person feed (#800) has the publisher shape, so it opens in the same editor.
+    return medium === 'publisher' || medium === 'person';
   } catch {
     return false;
   }
@@ -1211,7 +1224,7 @@ export const parsePublisherRssFeed = (xmlString: string): PublisherFeed => {
   // Create publisher feed with common elements (podcastImages comes via ...common)
   const feed: PublisherFeed = {
     ...common,
-    medium: 'publisher',
+    medium: getText(channel['podcast:medium']) === 'person' ? 'person' : 'publisher',
     unknownChannelElements: captureUnknownElements(channel, KNOWN_CHANNEL_KEYS),
     remoteItems: []
   };
@@ -1243,4 +1256,26 @@ export const parsePublisherRssFeed = (xmlString: string): PublisherFeed => {
   );
 
   return feed;
+};
+
+/**
+ * Who a feed says it is: its <podcast:guid>, <podcast:medium> and <title>.
+ * Used to fill a credit's person feed (#800) from the feed itself, because a
+ * new person feed is often not in Podcast Index yet. Null when the XML is not
+ * a feed or states no guid.
+ */
+export const readFeedIdentity = (xmlString: string): { feedGuid: string; medium: string | null; title: string | null } | null => {
+  try {
+    const channel = createFeedXmlParser().parse(xmlString)?.rss?.channel;
+    if (!channel || typeof channel !== 'object' || Array.isArray(channel)) return null;
+    const feedGuid = getText(channel['podcast:guid']).trim();
+    if (!feedGuid) return null;
+    return {
+      feedGuid,
+      medium: getText(channel['podcast:medium']).trim() || null,
+      title: getText(channel.title).trim() || null,
+    };
+  } catch {
+    return null;
+  }
 };

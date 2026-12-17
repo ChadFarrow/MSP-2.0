@@ -18,6 +18,8 @@ import { lookupPublisherFeed, PUBLISHER_NOT_FOUND } from '../../utils/publisherL
 import { isUsableParty } from '../../utils/publisherParties';
 import { withRole } from '../../utils/publisherRole';
 import { BetaTag } from '../BetaTag';
+import { PersonFeedFields } from '../PersonFeedFields';
+import { showsPersonFeedFields } from '../../utils/personFeedLookup';
 import { InfoIcon } from '../InfoIcon';
 import { ListingSelect } from '../ListingSelect';
 import { Section } from '../Section';
@@ -541,6 +543,12 @@ export function Editor() {
                           })}
                         />
                       </div>
+                      {showsPersonFeedFields(person, showBeta) && (
+                        <PersonFeedFields
+                          person={person}
+                          onChange={next => dispatch({ type: 'UPDATE_PERSON', payload: { index: personIndex, person: next } })}
+                        />
+                      )}
                     </div>
 
                     {/* Two-column layout: Roles (left) + Thumbnail Preview (right) */}
@@ -1380,6 +1388,15 @@ export function Editor() {
                                     })}
                                   />
                                 </div>
+                                {showsPersonFeedFields(person, showBeta) && (
+                                  <PersonFeedFields
+                                    person={person}
+                                    onChange={next => dispatch({
+                                      type: 'UPDATE_TRACK_PERSON',
+                                      payload: { trackIndex: index, personIndex, person: next }
+                                    })}
+                                  />
+                                )}
                               </div>
 
                               {/* Roles */}

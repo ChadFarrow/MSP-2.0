@@ -177,5 +177,6 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 - `docs/claude/boosts-and-charts.md` — boost ingest, the derived store, the Helipad importer and the private chart.
 - `docs/claude/desktop-fork.md` — the fork's sync, diverged files, port and reconcile recipes, stacked-PR repair.
 - `docs/claude/browser-testing.md` — driving the dev server in Chrome, handles, phone layout checks, review gate screenshots.
+- `docs/studio-parity.md` — branch `compare/studios-way` only (never merged): Music Index Studio's hosting rebuilt in MSP (`src/utils/studio/`), the MSI version it matches, and how to bring it up to a new MSI release.
 - `docs/rss-nostr-music-crossref.md` — field mapping between RSS and Nostr music events.
 - `docs/superpowers/specs/`, `docs/superpowers/plans/` — design and plan documents for larger features.

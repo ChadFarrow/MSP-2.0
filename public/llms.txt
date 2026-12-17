@@ -7,6 +7,8 @@ Last updated: 2026-12-17
 This file follows the llmstxt.org format. The public address is
 `https://musicsideproject.com/llms.txt`. The source code is public:
 https://github.com/ChadFarrow/MSP-2.0
+A test in the repo (`src/llmsTxt.test.ts`) fails when a route, Nostr kind
+or relay that this file names is gone from the code.
 
 ## What the app is (and is not)
 

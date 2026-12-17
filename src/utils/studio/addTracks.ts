@@ -78,7 +78,9 @@ export function planAddedFiles(
   files: FileFacts[],
   tracks: TrackFacts[],
   releaseFolder: string,
-  placed: PlacedFileFacts[] = []
+  placed: PlacedFileFacts[] = [],
+  /** Files whose track is known already (a copy from the old address): file index → track id. */
+  fixedTracks?: Map<number, string>
 ): PlannedFile[] {
   const plan: PlannedFile[] = [];
   const audio: number[] = [];
@@ -94,10 +96,13 @@ export function planAddedFiles(
   audio.sort((a, b) => naturalCompare(files[a].name, files[b].name));
   audio.forEach((fileIndex, i) => {
     const file = files[fileIndex];
-    const track = tracks[i] ?? null;
+    const fixed = fixedTracks?.get(fileIndex);
+    const trackIndex = fixed !== undefined ? tracks.findIndex(t => t.id === fixed) : i;
+    const track = tracks[trackIndex] ?? null;
+    const position = (trackIndex >= 0 ? trackIndex : i) + 1;
     const title = track?.title.trim() || titleFromFileName(file.name);
     const extension = extensionFor(file.name, file.type);
-    const short = audioFileName(i + 1, title, extension);
+    const short = audioFileName(position, title, extension);
     const before = track ? placed.find(p => p.role === 'audio' && p.trackId === track.id) : undefined;
     let path: string;
     if (before) {
@@ -108,7 +113,7 @@ export function planAddedFiles(
     }
     path = uniqueName(path, taken);
     taken.add(path);
-    plan.push({ fileIndex, role: 'audio', trackId: track?.id ?? null, title, position: i + 1, path, replaces: !!before });
+    plan.push({ fileIndex, role: 'audio', trackId: track?.id ?? null, title, position, path, replaces: !!before });
   });
 
   if (images.length > 0) {

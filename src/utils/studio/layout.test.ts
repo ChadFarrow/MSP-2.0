@@ -122,3 +122,16 @@ describe('planAddedFiles', () => {
     expect(titleFromFileName('Intro.mp3')).toBe('Intro');
   });
 });
+
+describe('planAddedFiles with known tracks (a copy from the old address)', () => {
+  it('keeps each copied file on its own track, whatever the order of names', () => {
+    const plan = planAddedFiles(
+      [{ name: 'zzz.mp3', type: 'audio/mpeg', size: 5 }, { name: 'aaa.mp3', type: 'audio/mpeg', size: 5 }],
+      [{ id: 't1', title: 'One' }, { id: 't2', title: 'Two' }, { id: 't3', title: 'Three' }],
+      'r',
+      [],
+      new Map([[0, 't3'], [1, 't2']])
+    );
+    expect(plan.map(p => (p.role === 'audio' ? `${p.trackId}:${p.path}` : ''))).toEqual(['t3:r/03-three.mp3', 't2:r/02-two.mp3']);
+  });
+});

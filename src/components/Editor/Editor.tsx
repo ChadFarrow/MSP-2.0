@@ -36,6 +36,8 @@ import { PubDateInput } from '../PubDateInput';
 import { ConfirmModal } from '../modals/ConfirmModal';
 import { NewFeedGuidModal } from '../modals/NewFeedGuidModal';
 import { TrackGuidBanner, TrackGuidField } from './TrackGuidField';
+import { HostFeeNotice } from '../Studio/HostFeeNotice';
+import { StudioHostSection } from '../Studio/StudioHostSection';
 
 // Roles Reference Modal
 function RolesModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
@@ -303,6 +305,7 @@ export function Editor() {
       <div className="main-content">
         <div className="editor-panel">
           <FeedCheckPanel knownFeeds={state.knownFeeds} />
+          {showBeta && <HostFeeNotice />}
           {/* Album/Video Info Section */}
           <Section title={isVideo ? "Video Info" : "Album Info"} icon={isVideo ? "🎬" : "💿"}>
             <div className="form-grid">
@@ -843,6 +846,9 @@ export function Editor() {
               />
             )}
           </Section>
+
+          {/* Studio's way (docs/studio-parity.md): album feeds, beta only. */}
+          {showBeta && !isVideo && <StudioHostSection />}
 
           {/* Tracks/Videos Section */}
           <Section title={isVideo ? "Videos" : "Tracks"} icon={isVideo ? "🎬" : "🎵"}>

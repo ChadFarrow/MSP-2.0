@@ -22,6 +22,8 @@ import { InfoModal } from './components/modals/InfoModal';
 import { NostrConnectModal } from './components/modals/NostrConnectModal';
 import { NewFeedChoiceModal } from './components/modals/NewFeedChoiceModal';
 import { WelcomeModal } from './components/modals/WelcomeModal';
+import { FileHostsRoot } from './components/Studio/FileHostsModal';
+import { openFileHosts } from './components/Studio/studioStore';
 import { TUTORIAL_VIDEO_URL } from './data/tutorial';
 import { BetaBanner } from './components/BetaBanner';
 import { Editor } from './components/Editor/Editor';
@@ -401,6 +403,15 @@ function AppContent() {
                   >
                     🧪 {showBeta ? 'Hide' : 'Show'} Beta Features
                   </button>
+                  {/* Studio's way (docs/studio-parity.md): beta only. */}
+                  {showBeta && (
+                    <button
+                      className="dropdown-item"
+                      onClick={() => { openFileHosts(); setShowDropdown(false); }}
+                    >
+                      🗂️ File Hosts
+                    </button>
+                  )}
                   <div className="dropdown-divider" />
                   {nostrState.isLoggedIn ? (
                     <button
@@ -569,6 +580,7 @@ function AppContent() {
       />
 
       <WelcomeModal />
+      <FileHostsRoot />
     </>
   );
 }

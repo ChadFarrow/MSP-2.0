@@ -11,6 +11,8 @@
 import type { Album } from '../../types/feed';
 import type { FolderLayout } from './layout';
 import { feedFilePath, joinPath, releaseFolderPath } from './layout';
+import type { AddressTarget } from './addressCheck';
+import { feedLastBuildDate } from './feedOutput';
 
 export type HostKind = 'manual' | 's3';
 
@@ -191,4 +193,19 @@ export function withHost(state: StudioState, host: FileHost): StudioState {
 
 export function placementsOn(state: StudioState, hostId: string): Placement[] {
   return state.placements.filter(p => p.hostId === hostId);
+}
+
+/** Every placed file of these releases, for "Check the Addresses". */
+export function addressTargets(host: FileHost, placements: Placement[]): AddressTarget[] {
+  return placements.flatMap(placement =>
+    placement.files.map(file => {
+      const target: AddressTarget = { url: publicUrl(host, file.path), role: file.role, size: file.size };
+      if (file.role === 'feed') {
+        target.podcastGuid = placement.podcastGuid;
+        const date = placement.lastFeedXml ? feedLastBuildDate(placement.lastFeedXml) : null;
+        if (date) target.lastBuildDate = date.toUTCString();
+      }
+      return target;
+    })
+  );
 }

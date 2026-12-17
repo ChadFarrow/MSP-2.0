@@ -6,6 +6,11 @@ import './BetaBanner.css';
 // The names match the field labels, which carry a <BetaTag /> in the editor.
 const BETA_FEATURES = [
   {
+    name: 'Host fee',
+    where: 'top of the editor, after an import',
+    what: "names the fee row of the host a release came from, and offers to leave it out (Studio's way)",
+  },
+  {
     name: 'This publisher is',
     where: 'album publishers and publisher catalog feeds',
     what: 'states what a publisher is to the album, such as its artist or label',
@@ -14,6 +19,11 @@ const BETA_FEATURES = [
     name: 'Other publishers',
     where: 'album Publisher Feed section',
     what: 'names more than one publisher for an album, such as the artist and the label',
+  },
+  {
+    name: 'File Host',
+    where: 'album editor, and File Hosts in the menu',
+    what: "puts a release on your own file host in artist/album folders with short names, and moves it (Studio's way)",
   },
   {
     name: 'Alternate Versions',

@@ -1,0 +1,290 @@
+/* "Studio's way" (docs/studio-parity.md): the File hosts window, the editor's
+ * File host section and the host fee notice. A file of its own, not App.css,
+ * so a merge of master never conflicts here. Variables come from App.css. */
+
+.studio-modal {
+  max-width: 860px;
+  width: 100%;
+}
+
+.studio-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.studio-intro {
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.studio-muted {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.studio-label {
+  font-weight: 600;
+  font-size: 0.875rem;
+  margin: 8px 0 4px;
+}
+
+.studio-ok {
+  color: var(--success);
+}
+
+.studio-warn {
+  color: var(--warning, #d29922);
+}
+
+.studio-error {
+  color: var(--error);
+  background: var(--error-bg);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+  line-height: 1.5;
+}
+
+.studio-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.studio-host {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-tertiary);
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.studio-host-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.studio-host-head h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.studio-badge {
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-primary);
+  color: var(--accent-primary);
+}
+
+.studio-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  font-size: 0.875rem;
+  margin: 0;
+}
+
+.studio-facts dt {
+  color: var(--text-muted);
+}
+
+.studio-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.studio-release summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+}
+
+.studio-tree {
+  list-style: none;
+  margin: 6px 0 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--border-color);
+  font-size: 0.8125rem;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.studio-tree li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  overflow-wrap: anywhere;
+}
+
+.studio-role {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.studio-status {
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.studio-detail {
+  flex-basis: 100%;
+  font-size: 0.75rem;
+}
+
+.studio-kinds {
+  border: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.studio-kinds legend {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.studio-kind {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  cursor: pointer;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.studio-kind.selected {
+  border-color: var(--accent-primary);
+  background: var(--accent-bg-subtle);
+}
+
+.studio-kind input {
+  margin-top: 3px;
+}
+
+.studio-cors pre,
+.studio-log {
+  font-size: 0.75rem;
+  background: var(--bg-input);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+  overflow-x: auto;
+  max-height: 220px;
+}
+
+.studio-log {
+  margin: 0;
+  padding-left: 32px;
+  overflow-y: auto;
+}
+
+.studio-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-left: 18px;
+}
+
+.studio-plan code,
+.studio-feed-url {
+  overflow-wrap: anywhere;
+}
+
+.studio-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.studio-drop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  border: 1px dashed var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 12px;
+}
+
+.studio-pick {
+  cursor: pointer;
+}
+
+.studio-plan-box {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  overflow-x: auto;
+}
+
+.studio-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+.studio-table th,
+.studio-table td {
+  text-align: left;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border-color);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.studio-skip {
+  color: var(--text-muted);
+}
+
+.studio-conflict {
+  border: 1px solid var(--warning, #d29922);
+  background: var(--warning-bg);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* The host fee notice, at the top of the editor. */
+.studio-fee {
+  border: 1px solid var(--accent-primary);
+  background: var(--accent-bg-subtle);
+  border-radius: var(--radius-md);
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.studio-fee-list {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.studio-fee-hint {
+  color: var(--text-secondary);
+}
+
+.studio-fee-done {
+  color: var(--success);
+}

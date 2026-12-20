@@ -1,15 +1,18 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import {
   applyPlace,
-  createEmptyLocation,
   locationList,
   locationProblems,
-  placeSearchUrl,
+  mapLink,
+  placeQueryProblem,
   searchPlaces,
-  toPlaceMatch,
+  withText,
   MAX_LOCATION_TEXT,
+  type PlaceMatch,
 } from './location';
-import { parseRssFeed, parsePublisherRssFeed } from './xmlParser';
+import { placeQueryProblem as serverPlaceQueryProblem } from '../../api/_utils/placeSearch';
+import { migrateStoredLocations, parseRssFeed, parsePublisherRssFeed } from './xmlParser';
+import { regenerateAlbumGuids } from './regenerateGuids';
 import { generateRssFeed, generatePublisherRssFeed } from './xmlGenerator';
 import { getShouldFixIssues } from './feedChecks';
 import { createEmptyAlbum, createEmptyPublisherFeed } from '../types/feed';
@@ -138,7 +141,7 @@ describe('locationProblems', () => {
     const albumIssues = getShouldFixIssues({ feedType: 'album', album, publisherFeed: null })
       .filter(issue => issue.code === 'location-invalid');
     expect(albumIssues).toHaveLength(1);
-    expect(albumIssues[0].message).toMatch(/^Location 1 \("Austin"\): The country "Texas"/);
+    expect(albumIssues[0].message).toMatch(/^Location "Austin": The country "Texas"/);
     expect(albumIssues[0].area).toBe('feed');
 
     const publisherFeed = { ...createEmptyPublisherFeed(), locations: [{ text: '' }] };
@@ -148,69 +151,89 @@ describe('locationProblems', () => {
   });
 });
 
-describe('OpenStreetMap lookup', () => {
+describe('place search (client)', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  const austin = {
-    osm_type: 'relation',
-    osm_id: 113314,
-    lat: '30.2711286',
-    lon: '-97.7436995',
-    name: 'Austin',
-    display_name: 'Austin, Travis County, Texas, United States',
-    address: { country_code: 'us' },
-  };
+  const essex: PlaceMatch = { label: 'Essex, England', countryName: 'United Kingdom', name: 'Essex', geo: 'geo:51.7704679,0.4646698', osm: 'R62162', country: 'GB' };
+  const zip: PlaceMatch = { label: '37203, Nashville, Davidson County, Middle Tennessee, Tennessee', countryName: 'United States', name: 'Nashville, Tennessee', geo: 'geo:36.15,-86.79', country: 'US', postcode: true };
 
-  it('maps a Nominatim result to the tag attributes', () => {
-    expect(toPlaceMatch(austin)).toEqual({
-      label: 'Austin, Travis County, Texas, United States',
-      name: 'Austin',
-      geo: 'geo:30.2711286,-97.7436995',
-      osm: 'R113314',
-      country: 'US',
-    });
-    expect(toPlaceMatch({ ...austin, osm_type: 'node', osm_id: '42' })?.osm).toBe('N42');
-    expect(toPlaceMatch({ ...austin, osm_type: 'way' })?.osm).toBe('W113314');
-  });
-
-  it('skips a result without an OSM id or a point', () => {
-    expect(toPlaceMatch({ ...austin, osm_type: undefined })).toBeNull();
-    expect(toPlaceMatch({ ...austin, lat: 'x' })).toBeNull();
-  });
-
-  it('keeps a typed place name and takes the rest from the pick', () => {
-    const place = toPlaceMatch(austin)!;
-    expect(applyPlace({ text: 'ATX', rel: 'creator' }, place)).toEqual({
-      text: 'ATX', rel: 'creator', geo: place.geo, osm: 'R113314', country: 'US',
-    });
-    expect(applyPlace({ text: '', rel: 'creator' }, place).text).toBe('Austin');
-  });
-
-  it('builds the search URL with the feed language', () => {
-    const url = new URL(placeSearchUrl(' Austin, TX ', 'en'));
-    expect(url.origin + url.pathname).toBe('https://nominatim.openstreetmap.org/search');
-    expect(url.searchParams.get('q')).toBe('Austin, TX');
-    expect(url.searchParams.get('format')).toBe('jsonv2');
-    expect(url.searchParams.get('accept-language')).toBe('en');
-  });
-
-  it('sends one request and returns usable matches', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => [austin, { osm_type: 'relation' }] });
+  it('asks MSP\'s own server, never OpenStreetMap directly', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ matches: [essex] }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
-    const matches = await searchPlaces('Austin', 'en');
+    expect(await searchPlaces('  Essex,   UK ', 'en-gb')).toEqual([essex]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(matches.map(m => m.osm)).toEqual(['R113314']);
+    const url = String((fetchMock.mock.calls[0] as unknown[])[0]);
+    expect(url.startsWith('/api/place-search?')).toBe(true);
+    const params = new URL(url, 'https://x').searchParams;
+    expect(params.get('q')).toBe('Essex, UK');
+    expect(params.get('lang')).toBe('en-gb');
   });
 
-  it('sends nothing for an empty name and rejects on an HTTP error', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 429, json: async () => [] });
-    vi.stubGlobal('fetch', fetchMock);
-    expect(await searchPlaces('  ', 'en')).toEqual([]);
-    expect(fetchMock).not.toHaveBeenCalled();
-    await expect(searchPlaces('Austin', 'en')).rejects.toThrow(/429/);
+  it('shows the server\'s message on a refusal', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'Too many searches.' }), { status: 429 })));
+    await expect(searchPlaces('Essex', 'en')).rejects.toThrow('Too many searches.');
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+    await expect(searchPlaces('Essex', 'en')).rejects.toThrow(/Couldn't reach/);
   });
 
-  it('starts a new row as Made in (rel="creator")', () => {
-    expect(createEmptyLocation()).toEqual({ text: '', rel: 'creator' });
+  it('keeps the typed name, but a zip code gives way to its town', () => {
+    expect(applyPlace({ text: 'Essex, UK', rel: 'creator' }, essex)).toEqual({
+      rel: 'creator', text: 'Essex, UK', geo: 'geo:51.7704679,0.4646698', osm: 'R62162', country: 'GB',
+    });
+    expect(applyPlace({ text: '37203', rel: 'creator' }, zip)).toEqual({
+      rel: 'creator', text: 'Nashville, Tennessee', geo: 'geo:36.15,-86.79', country: 'US',
+    });
+  });
+
+  it('replaces every map detail of an earlier pick', () => {
+    const before = { text: 'Essex', rel: 'creator', geo: 'geo:1,2', osm: 'R1', country: 'GB' };
+    expect(applyPlace(before, zip)).not.toHaveProperty('osm');
+  });
+
+  it('drops the map details when the name changes', () => {
+    const picked = { text: 'Essex, UK', rel: 'creator', geo: 'geo:51.77,0.46', osm: 'R62162', country: 'GB' };
+    expect(withText(picked, 'Essex, UKx', 'creator')).toEqual({ text: 'Essex, UKx', rel: 'creator' });
+    // An imported tag with no rel stays a subject (the spec default).
+    expect(withText({ text: 'Hogwarts' }, 'Hogwarts!', 'subject')).toEqual({ text: 'Hogwarts!' });
+    expect(withText(undefined, 'D', 'creator')).toEqual({ text: 'D', rel: 'creator' });
+  });
+
+  it('links to the place, else to its point', () => {
+    expect(mapLink({ text: 'Essex', osm: 'R62162' })).toBe('https://www.openstreetmap.org/relation/62162');
+    expect(mapLink({ text: 'Nashville', geo: 'geo:36.15,-86.79' })).toBe('https://www.openstreetmap.org/?mlat=36.15&mlon=-86.79#map=11/36.15/-86.79');
+    expect(mapLink({ text: 'Nowhere' })).toBeNull();
+  });
+
+  it('refuses a street address before any request, as the server does', () => {
+    const cases: [string, boolean][] = [
+      ['Essex, UK', true], ['37203', true], ['90210, USA', true], ['01-002', true], ['Nashville, TN', true],
+      ['Tennessee', true], ['Franklin, Tennessee', true],
+      ['10 Downing Street, London', false], ['123 Main St, Austin', false], ['SW1A 2AA', false], ['Nashville TN 37203', false],
+      ['', false], ['x'.repeat(101), false],
+    ];
+    for (const [query, ok] of cases) {
+      expect(placeQueryProblem(query) === null, query).toBe(ok);
+      expect(serverPlaceQueryProblem(query), query).toBe(placeQueryProblem(query));
+    }
+  });
+});
+
+describe('places in old drafts and templates', () => {
+  it('moves an old draft\'s passthrough tags into the field, so a new one is not written twice', () => {
+    // What a draft saved before this change holds: the tag in the passthrough.
+    const old = { ...parseRssFeed(feedXml(CREATOR)), locations: undefined } as ReturnType<typeof parseRssFeed>;
+    old.unknownChannelElements = { 'podcast:location': { '#text': 'Austin', '@_rel': 'creator', '@_osm': 'R113314' }, 'podcast:foo': 'bar' };
+    const migrated = migrateStoredLocations(old);
+    expect(migrated.locations).toEqual([{ text: 'Austin', rel: 'creator', osm: 'R113314' }]);
+    expect(migrated.unknownChannelElements).toEqual({ 'podcast:foo': 'bar' });
+    expect(migrateStoredLocations(migrated)).toBe(migrated);
+    expect(locationTags(generateRssFeed(migrated))).toEqual(['<podcast:location rel="creator" osm="R113314">Austin</podcast:location>']);
+  });
+
+  it('gives a template copy no place of the source artist', () => {
+    const item = '<podcast:location rel="subject" country="GB">Marlow</podcast:location>';
+    const copy = regenerateAlbumGuids(parseRssFeed(feedXml(CREATOR, item)));
+    expect(copy.locations).toEqual([]);
+    expect(locationTags(generateRssFeed(copy))).toEqual([]);
   });
 });

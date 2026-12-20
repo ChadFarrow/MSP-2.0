@@ -376,6 +376,25 @@ function parseLocations(parent: unknown): PodcastLocation[] {
   });
 }
 
+/**
+ * A draft saved before MSP modelled channel <podcast:location> holds those tags
+ * in its passthrough. Move them into `locations`, or a location typed in the
+ * editor is written beside them and the feed carries the tag twice. Safe on
+ * every load: a second run changes nothing. Does not mutate the input.
+ */
+export function migrateStoredLocations<T extends Pick<BaseChannelData, 'locations' | 'unknownChannelElements'>>(feed: T): T {
+  const passthrough = feed.unknownChannelElements;
+  if (!passthrough || typeof passthrough !== 'object' || !('podcast:location' in passthrough)) return feed;
+  const moved = parseLocations(passthrough);
+  const rest = { ...passthrough };
+  delete rest['podcast:location'];
+  return {
+    ...feed,
+    locations: [...(Array.isArray(feed.locations) ? feed.locations : []), ...moved],
+    unknownChannelElements: Object.keys(rest).length > 0 ? rest : undefined,
+  };
+}
+
 // Capture unknown elements from a parsed XML object
 function captureUnknownElements(obj: Record<string, unknown>, knownKeys: Set<string>): Record<string, unknown> | undefined {
   const unknown: Record<string, unknown> = {};

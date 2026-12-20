@@ -55,14 +55,13 @@ export const FEED_UPDATES: FeedUpdate[] = [
   },
   {
     version: 2,
-    date: '2026-12-13',
+    date: '2026-12-20',
     kind: 'action',
     feedTypes: ['album', 'video', 'publisher'],
     title: 'Location',
-    what: 'You can add where the music was made or where you are from, so listeners can find music from near them.',
+    what: 'You can add where you are based or where you made this music, so listeners can find music from near them.',
     target: 'field-location',
     actionLabel: 'Add a location',
     applies: feed => !(feed.locations?.length),
-    beta: true,
   },
 ];

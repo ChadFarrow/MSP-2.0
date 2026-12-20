@@ -28,7 +28,7 @@ import { FundingFields } from '../FundingFields';
 import { ArtworkFields } from '../ArtworkFields';
 import { LargerImageOffer } from '../LargerImageOffer';
 import { PodcastImagesList } from '../PodcastImagesList';
-import { LocationsList } from '../LocationsList';
+import { LocationFields } from '../LocationFields';
 import { AlternateEnclosuresList } from '../AlternateEnclosuresList';
 import { AdditionalPublishers } from './AdditionalPublishers';
 import { RolePicker } from '../RolePicker';
@@ -428,12 +428,11 @@ export function Editor() {
                   onChange={e => dispatch({ type: 'UPDATE_ALBUM', payload: { description: e.target.value } })}
                 />
               </div>
-              {/* Beta: <podcast:location>. Shown with beta on, or when the feed
-                  already has a location, so the toggle never hides what MSP writes. */}
-              <LocationsList
+              {/* <podcast:location>: where the artist is based (creator), and an
+                  optional place the music is about (subject). */}
+              <LocationFields
                 locations={album.locations}
                 language={album.language}
-                canAdd={showBeta}
                 onChange={locations => dispatch({ type: 'UPDATE_ALBUM', payload: { locations } })}
               />
               <div className="form-group">

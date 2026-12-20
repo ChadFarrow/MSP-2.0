@@ -3,8 +3,7 @@ import { LANGUAGES } from '../../../types/feed';
 import type { FeedAction } from '../../../store/feedStore';
 import { FIELD_INFO } from '../../../data/fieldInfo';
 import { InfoIcon } from '../../InfoIcon';
-import { LocationsList } from '../../LocationsList';
-import { useExperimental } from '../../../store/experimentalStore';
+import { LocationFields } from '../../LocationFields';
 import { ListingSelect } from '../../ListingSelect';
 import { Section } from '../../Section';
 import { Toggle } from '../../Toggle';
@@ -15,7 +14,6 @@ interface PublisherInfoSectionProps {
 }
 
 export function PublisherInfoSection({ publisherFeed, dispatch }: PublisherInfoSectionProps) {
-  const { showBeta } = useExperimental();
   return (
     <Section id="section-publisher-info" title="Publisher Info" icon="&#127970;">
       <div className="form-grid">
@@ -70,11 +68,10 @@ export function PublisherInfoSection({ publisherFeed, dispatch }: PublisherInfoS
             onChange={e => dispatch({ type: 'UPDATE_PUBLISHER_FEED', payload: { description: e.target.value } })}
           />
         </div>
-        {/* Beta: <podcast:location>, as in the album editor. */}
-        <LocationsList
+        {/* <podcast:location>, as in the album editor. */}
+        <LocationFields
           locations={publisherFeed.locations}
           language={publisherFeed.language}
-          canAdd={showBeta}
           onChange={locations => dispatch({ type: 'UPDATE_PUBLISHER_FEED', payload: { locations } })}
         />
         <div className="form-group">

@@ -130,15 +130,15 @@ export function isUuidGuid(guid: string): boolean {
 
 const blank = (value: string | undefined): boolean => !value?.trim();
 
-// One item per problem, named by its position in the Location list (rows have
-// no stable id, and the list sits in the Info section).
+// One item per problem, named by the place name (locations have no stable id,
+// and the fields sit in the Info section).
 function locationIssues(locations: unknown): FeedIssue[] {
-  return locationList(locations).flatMap((loc, i) =>
+  return locationList(locations).flatMap(loc =>
     locationProblems(loc).map((problem): FeedIssue => ({
       code: 'location-invalid',
       level: 'should',
       area: 'feed',
-      message: `Location ${i + 1}${loc.text.trim() ? ` ("${loc.text.trim().slice(0, 40)}")` : ''}: ${problem}`,
+      message: `Location${loc.text.trim() ? ` "${loc.text.trim().slice(0, 40)}"` : ''}: ${problem}`,
     }))
   );
 }

@@ -1,26 +1,23 @@
-// <podcast:location> rules and the OpenStreetMap place lookup.
+// <podcast:location> rules and the place lookup behind the Find button.
 //
 // Spec: podcast-namespace docs/tags/location.md (revised 2025) and its
 // implementation guide, docs/examples/location/location.md. MSP edits channel
 // level locations only; item level ones round-trip through the passthrough.
+// The lookup goes through MSP's /api/place-search, never straight to
+// OpenStreetMap: see api/_utils/placeSearch.ts for its usage rules.
 import type { PodcastLocation } from '../types/feed';
+import { apiFetch } from './api';
 
 /** Aggregators may truncate a longer node value. */
 export const MAX_LOCATION_TEXT = 128;
 
 /**
- * The two rel values. The spec default is "subject" (for legacy reasons), but
- * its implementation guide suggests tools default to "creator", the main use:
- * where the music was made. A new row in MSP starts as creator.
+ * The main field writes rel="creator": where the artist is based or the music
+ * was made. The spec's default is "subject" (for legacy reasons), so a tag with
+ * no rel is a place the music is about; the second field writes that one.
  */
-export const LOCATION_RELS: { value: string; label: string; description: string }[] = [
-  { value: 'creator', label: 'Made in', description: 'Where the music was recorded or produced, or where the artist is from' },
-  { value: 'subject', label: 'About', description: 'The place the music is about' },
-];
-
-export const DEFAULT_LOCATION_REL = 'creator';
-
-export const createEmptyLocation = (): PodcastLocation => ({ text: '', rel: DEFAULT_LOCATION_REL });
+export const CREATOR_REL = 'creator';
+export const SUBJECT_REL = 'subject';
 
 // RFC 5870: geo:lat,lon with an optional altitude and ;params (u=, crs=).
 const GEO_URI_RE = /^geo:-?\d+(\.\d+)?,-?\d+(\.\d+)?(,-?\d+(\.\d+)?)?(;[a-z0-9-]+=[^;\s]+)*$/i;
@@ -67,93 +64,94 @@ export function locationProblems(loc: PodcastLocation): string[] {
   return problems;
 }
 
-/** One OpenStreetMap search result, reduced to what the editor shows and writes. */
+/**
+ * One place the user can pick, as /api/place-search returns it. Mirrors
+ * PlaceMatch in api/_utils/placeSearch.ts (api/ cannot import from src/).
+ */
 export interface PlaceMatch {
-  /** Nominatim's full display name, shown in the pick list only. */
+  /** What the pick list shows, without the country: "Essex, England". */
   label: string;
-  /** Short name, used as the place name when the row has none. */
+  /** The country's name, shown apart so the user sees it clearly. */
+  countryName: string;
+  /** The place name a pick writes: the town for a postcode. */
   name: string;
   geo: string;
-  osm: string;
-  country: string;
-}
-
-interface NominatimResult {
-  osm_type?: string;
-  osm_id?: number | string;
-  lat?: string;
-  lon?: string;
-  display_name?: string;
-  name?: string;
-  address?: { country_code?: string };
-}
-
-// 7 decimals is about 1 cm; Nominatim returns that already, but cap it anyway.
-const roundCoord = (value: string): string => {
-  const n = Number(value);
-  return Number.isFinite(n) ? String(Math.round(n * 1e7) / 1e7) : '';
-};
-
-/** Map one Nominatim result to a PlaceMatch, or null when it lacks an OSM id or a point. */
-export function toPlaceMatch(result: NominatimResult): PlaceMatch | null {
-  const type = (result.osm_type || '').charAt(0).toUpperCase();
-  const id = String(result.osm_id ?? '');
-  const lat = roundCoord(result.lat ?? '');
-  const lon = roundCoord(result.lon ?? '');
-  if (!/^[NWR]$/.test(type) || !/^\d+$/.test(id) || !lat || !lon) return null;
-  const label = result.display_name || '';
-  return {
-    label,
-    name: result.name || label.split(',')[0]?.trim() || '',
-    geo: `geo:${lat},${lon}`,
-    osm: `${type}${id}`,
-    country: (result.address?.country_code || '').toUpperCase().slice(0, 2),
-  };
+  /** Absent for a postcode. */
+  osm?: string;
+  country?: string;
+  postcode?: boolean;
 }
 
 /**
- * Apply a picked place to a location. The place name the user typed stays
- * (it is the display value, and may be a nickname such as "Gitmo Nation");
- * only an empty one takes the place's own name.
+ * Why Find refuses this text before any request, or null. Mirrors
+ * placeQueryProblem() in api/_utils/placeSearch.ts, which refuses it again: a
+ * street address never leaves the browser (the feed is public). A part with a
+ * number must be a postcode alone ("37203", "90210, USA").
+ */
+export function placeQueryProblem(query: string): string | null {
+  const text = query.trim();
+  if (text.length < 2) return 'Type a place name first, such as a city.';
+  if (text.length > 100) return 'Type at most 100 characters: a city or region is enough.';
+  const addressLike = text.split(',').some(part => /\d/.test(part) && !/^[\d\s-]+$/.test(part.trim()));
+  if (addressLike) return 'Type a city, a region or a zip code alone, not a street address: the feed is public.';
+  return null;
+}
+
+/**
+ * Apply a picked place. The name the user typed stays (it is the display
+ * value, and may be a nickname such as "Gitmo Nation"), but a postcode gives
+ * way to its town: "37203" becomes "Nashville, Tennessee". The map details are
+ * all replaced, so none of an earlier pick is left.
  */
 export function applyPlace(loc: PodcastLocation, place: PlaceMatch): PodcastLocation {
   return {
-    ...loc,
-    text: loc.text.trim() ? loc.text : place.name,
+    ...(loc.rel !== undefined ? { rel: loc.rel } : {}),
+    text: place.postcode || !loc.text.trim() ? place.name : loc.text.trim(),
     geo: place.geo,
-    osm: place.osm,
+    ...(place.osm ? { osm: place.osm } : {}),
     ...(place.country ? { country: place.country } : {}),
   };
 }
 
-export const NOMINATIM_SEARCH_URL = 'https://nominatim.openstreetmap.org/search';
+/**
+ * A new place name typed by the user. The map details belonged to the old
+ * name, so they go: a point must never name a place the text no longer says.
+ * `rel` stays as it was (absent on an imported tag means "subject").
+ */
+export function withText(loc: PodcastLocation | undefined, text: string, defaultRel: string): PodcastLocation {
+  const rel = loc ? loc.rel : defaultRel;
+  return { text, ...(rel !== undefined ? { rel } : {}) };
+}
 
-/** The search URL for a place name. Exported for the test. */
-export function placeSearchUrl(query: string, language: string): string {
-  const params = new URLSearchParams({
-    q: query.trim(),
-    format: 'jsonv2',
-    addressdetails: '1',
-    limit: '5',
-  });
-  if (language) params.set('accept-language', language);
-  return `${NOMINATIM_SEARCH_URL}?${params.toString()}`;
+/** The OpenStreetMap page for a location: its OSM object, else its point. */
+export function mapLink(loc: PodcastLocation): string | null {
+  const osm = loc.osm?.match(/^([NWR])(\d+)/);
+  if (osm) return `https://www.openstreetmap.org/${{ N: 'node', W: 'way', R: 'relation' }[osm[1] as 'N' | 'W' | 'R']}/${osm[2]}`;
+  const geo = loc.geo?.match(/^geo:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/i);
+  if (geo) return `https://www.openstreetmap.org/?mlat=${geo[1]}&mlon=${geo[2]}#map=11/${geo[1]}/${geo[2]}`;
+  return null;
 }
 
 /**
- * Look up a place name on OpenStreetMap's Nominatim (free; usage policy: at
- * most one request a second, no search-as-you-type). The editor calls this
- * only on a press of Find, never per keystroke. Only the typed place name
- * leaves the browser. Rejects on a network or HTTP error.
+ * Look up a place name through MSP's own /api/place-search (which asks
+ * OpenStreetMap, caches the answer and keeps to its usage policy). The editor
+ * calls this once per press of Find, never per keystroke. Only the typed text
+ * and the feed's language leave the browser. Rejects with a message to show.
  */
 export async function searchPlaces(query: string, language: string, signal?: AbortSignal): Promise<PlaceMatch[]> {
-  if (!query.trim()) return [];
-  const response = await fetch(placeSearchUrl(query, language), {
-    signal,
-    headers: { Accept: 'application/json' },
-  });
-  if (!response.ok) throw new Error(`OpenStreetMap search failed (HTTP ${response.status})`);
-  const data: unknown = await response.json();
-  if (!Array.isArray(data)) return [];
-  return data.map(item => toPlaceMatch(item as NominatimResult)).filter((m): m is PlaceMatch => m !== null);
+  const params = new URLSearchParams({ q: query.replace(/\s+/g, ' ').trim() });
+  if (language) params.set('lang', language);
+  let response: Response;
+  try {
+    response = await apiFetch(`/api/place-search?${params.toString()}`, { signal, headers: { Accept: 'application/json' } });
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    throw new Error("Couldn't reach the place search. Check your connection and try again.");
+  }
+  const data: unknown = await response.json().catch(() => null);
+  const body = data && typeof data === 'object' ? (data as { matches?: unknown; error?: unknown }) : {};
+  if (!response.ok) {
+    throw new Error(typeof body.error === 'string' ? body.error : 'The place search failed. Try again later.');
+  }
+  return Array.isArray(body.matches) ? (body.matches as PlaceMatch[]) : [];
 }

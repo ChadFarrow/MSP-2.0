@@ -30,7 +30,7 @@ interface HostedFeedListItem {
 
 interface ImportModalProps {
   onClose: () => void;
-  onImport: (xml: string, sourceUrl?: string) => void;
+  onImport: (xml: string, sourceUrl?: string, fileName?: string) => void;
   /** hasFeedGuid: the album came from a saved feed, so its feed GUID is the real one. */
   onLoadAlbum: (album: Album, hasFeedGuid?: boolean) => void;
   isLoggedIn: boolean;
@@ -324,8 +324,9 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
         throw new Error('No XML content provided');
       }
 
-      // Pass source URL when importing from URL mode
-      onImport(xml, mode === 'url' ? feedUrl : undefined);
+      // Where the feed came from. Pasted XML has neither a URL nor a file name, also
+      // when a file was picked before the switch to Paste.
+      onImport(xml, mode === 'url' ? feedUrl : undefined, mode === 'file' ? fileName : undefined);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to import feed');

@@ -18,8 +18,8 @@ import {
  * The Location field's Find button: look up a place name, once per press.
  *
  * GET /api/place-search?q=<place>&lang=<feed language>
- * → 200 { matches: PlaceMatch[] }   areas only: no house, street or shop
- * → 400 { error }                   no text, or a street address (refused unsent)
+ * → 200 { matches: PlaceMatch[] }   a bare address also carries its town
+ * → 400 { error }                   no text, or too long
  * → 429 / 503 { error }             too many searches
  * → 502 { error }                   the search service failed
  *
@@ -113,7 +113,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (body.truncated) {
       return res.status(502).json({ error: 'The place search failed. Try again later.' });
     }
-    const matches = toPlaceMatches(JSON.parse(body.text));
+    const parsed: unknown = JSON.parse(body.text);
+    // Only a list is an answer: an error object must not sit in the cache.
+    if (!Array.isArray(parsed)) {
+      return res.status(502).json({ error: 'The place search failed. Try again later.' });
+    }
+    const matches = toPlaceMatches(parsed, query);
     if (cache.size >= CACHE_MAX) {
       const oldest = cache.keys().next().value;
       if (oldest !== undefined) cache.delete(oldest);

@@ -11,9 +11,11 @@ import { Toggle } from '../../Toggle';
 interface PublisherInfoSectionProps {
   publisherFeed: PublisherFeed;
   dispatch: React.Dispatch<FeedAction>;
+  /** FeedState.publisherFeedInstance: changes on New and on an import. */
+  feedInstance: number;
 }
 
-export function PublisherInfoSection({ publisherFeed, dispatch }: PublisherInfoSectionProps) {
+export function PublisherInfoSection({ publisherFeed, dispatch, feedInstance }: PublisherInfoSectionProps) {
   return (
     <Section id="section-publisher-info" title="Publisher Info" icon="&#127970;">
       <div className="form-grid">
@@ -68,8 +70,10 @@ export function PublisherInfoSection({ publisherFeed, dispatch }: PublisherInfoS
             onChange={e => dispatch({ type: 'UPDATE_PUBLISHER_FEED', payload: { description: e.target.value } })}
           />
         </div>
-        {/* <podcast:location>, as in the album editor. */}
+        {/* <podcast:location>, as in the album editor. Keyed on the feed
+            instance, so search results of the last feed do not stay. */}
         <LocationFields
+          key={feedInstance}
           locations={publisherFeed.locations}
           language={publisherFeed.language}
           onChange={locations => dispatch({ type: 'UPDATE_PUBLISHER_FEED', payload: { locations } })}

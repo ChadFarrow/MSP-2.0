@@ -90,7 +90,7 @@ export function LocationFields({ locations, onChange, language }: LocationFields
           <PlaceField
             label="A place this music is about"
             info={FIELD_INFO.locationSubject}
-            placeholder="e.g. Route 66, Dublin, the Mississippi River"
+            placeholder="e.g. Graceland, Dublin, Route 66"
             rel={SUBJECT_REL}
             location={subjectIndex >= 0 ? list[subjectIndex] : undefined}
             language={language}
@@ -134,6 +134,8 @@ interface Lookup {
 function PlaceField({ label, info, placeholder, rel, location, language, onChange, onRemove }: PlaceFieldProps) {
   const text = location?.text ?? '';
   const [lookup, setLookup] = useState<Lookup | null>(null);
+  // A bare address picked from the list: it waits for "Use the town only" or "Use this exact address".
+  const [pending, setPending] = useState<{ query: string; place: PlaceMatch } | null>(null);
   // The full name of the place just picked, while the location still holds its point.
   const [picked, setPicked] = useState<{ geo: string; label: string } | null>(null);
   const abort = useRef<AbortController | null>(null);
@@ -151,6 +153,7 @@ function PlaceField({ label, info, placeholder, rel, location, language, onChang
     const controller = new AbortController();
     abort.current = controller;
     setLookup({ query, status: 'searching', matches: [] });
+    setPending(null);
     try {
       const matches = await searchPlaces(query, language, controller.signal);
       if (controller.signal.aborted) return;
@@ -166,14 +169,24 @@ function PlaceField({ label, info, placeholder, rel, location, language, onChang
     }
   };
 
-  const pick = (place: PlaceMatch) => {
-    onChange(applyPlace(location ?? { text, rel }, place));
-    setPicked({ geo: place.geo, label: `${place.label}, ${place.countryName}`.replace(/, $/, '') });
+  const pick = (place: PlaceMatch, townOnly = false) => {
+    const next = applyPlace(location ?? { text, rel }, place, townOnly);
+    onChange(next);
+    const label = townOnly && place.town ? `${place.town.name}, ${place.countryName}` : `${place.label}, ${place.countryName}`;
+    setPicked({ geo: next.geo ?? '', label: label.replace(/, $/, '') });
     setLookup(null);
+    setPending(null);
+  };
+
+  // A bare address is likely a home: ask before its exact point goes in the public feed.
+  const choose = (place: PlaceMatch) => {
+    if (place.town) setPending({ query: text.trim(), place });
+    else pick(place);
   };
 
   // A lookup belongs to the text it ran for; a new text hides it.
   const current = lookup && lookup.query === text.trim() ? lookup : null;
+  const choice = pending && pending.query === text.trim() ? pending.place : null;
   const searching = current?.status === 'searching';
   const onMap = location && (location.geo || location.osm) ? location : null;
   const link = onMap ? mapLink(onMap) : null;
@@ -208,7 +221,24 @@ function PlaceField({ label, info, placeholder, rel, location, language, onChang
         </button>
       </div>
 
-      {current && current.status !== 'searching' && (
+      {choice?.town && (
+        <div style={NOTE} role="status">
+          <div style={{ marginBottom: '0.25rem' }}>
+            This looks like a house address. The feed is public, so anyone can see it.
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            <button type="button" className="btn btn-primary btn-small" onClick={() => pick(choice, true)}>
+              Use the town only ({choice.town.name})
+            </button>
+            <button type="button" className="btn btn-secondary btn-small" onClick={() => pick(choice)}>
+              Use this exact address
+            </button>
+          </div>
+          <div style={{ marginTop: '0.35rem' }}>Place search: {OSM_CREDIT}</div>
+        </div>
+      )}
+
+      {!choice && current && current.status !== 'searching' && (
         <div style={NOTE} role={current.status === 'error' ? 'alert' : 'status'}>
           {current.message && <div>{current.message}</div>}
           {current.matches.length > 0 && (
@@ -221,7 +251,7 @@ function PlaceField({ label, info, placeholder, rel, location, language, onChang
                     type="button"
                     className="btn btn-secondary btn-small"
                     style={{ textAlign: 'left', whiteSpace: 'normal', justifyContent: 'flex-start' }}
-                    onClick={() => pick(place)}
+                    onClick={() => choose(place)}
                   >
                     {place.postcode ? `${place.name} (${place.label.split(',')[0]})` : place.label}
                     {place.countryName && <strong style={{ whiteSpace: 'nowrap' }}>{` — ${place.countryName}`}</strong>}
@@ -234,7 +264,7 @@ function PlaceField({ label, info, placeholder, rel, location, language, onChang
         </div>
       )}
 
-      {!current && onMap && (
+      {!current && !choice && onMap && (
         <div style={NOTE}>
           ✓ On the map: {pickedLabel ?? [onMap.text, onMap.country].filter(Boolean).join(' · ')}
           {link && (

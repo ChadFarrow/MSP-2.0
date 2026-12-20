@@ -185,6 +185,18 @@ describe('place search (client)', () => {
     });
   });
 
+  it('writes only the town of a bare address when asked', () => {
+    const house: PlaceMatch = {
+      label: '123, Main Street, Austin, Lander County, Nevada, 89310', countryName: 'United States', name: '123 Main Street',
+      geo: 'geo:39.4912345,-117.0712345', osm: 'W459933823', country: 'US', town: { name: 'Austin, Nevada', geo: 'geo:39.49,-117.07' },
+    };
+    const typed = { text: '123 Main St, Austin', rel: 'creator' };
+    expect(applyPlace(typed, house, true)).toEqual({ rel: 'creator', text: 'Austin, Nevada', geo: 'geo:39.49,-117.07', country: 'US' });
+    expect(applyPlace(typed, house)).toEqual({ rel: 'creator', text: '123 Main St, Austin', geo: 'geo:39.4912345,-117.0712345', osm: 'W459933823', country: 'US' });
+    // townOnly without a town writes the place as usual.
+    expect(applyPlace(typed, essex, true).osm).toBe('R62162');
+  });
+
   it('replaces every map detail of an earlier pick', () => {
     const before = { text: 'Essex', rel: 'creator', geo: 'geo:1,2', osm: 'R1', country: 'GB' };
     expect(applyPlace(before, zip)).not.toHaveProperty('osm');
@@ -204,12 +216,12 @@ describe('place search (client)', () => {
     expect(mapLink({ text: 'Nowhere' })).toBeNull();
   });
 
-  it('refuses a street address before any request, as the server does', () => {
+  it('allows addresses, and refuses only an empty or too long text, as the server does', () => {
     const cases: [string, boolean][] = [
       ['Essex, UK', true], ['37203', true], ['90210, USA', true], ['01-002', true], ['Nashville, TN', true],
-      ['Tennessee', true], ['Franklin, Tennessee', true],
-      ['10 Downing Street, London', false], ['123 Main St, Austin', false], ['SW1A 2AA', false], ['Nashville TN 37203', false],
-      ['', false], ['x'.repeat(101), false],
+      ['Tennessee', true], ['Franklin, Tennessee', true], ['Graceland', true], ['Route 66', true],
+      ['10 Downing Street, London', true], ['123 Main St, Austin', true], ['SW1A 2AA', true],
+      ['', false], [' x ', false], ['x'.repeat(101), false],
     ];
     for (const [query, ok] of cases) {
       expect(placeQueryProblem(query) === null, query).toBe(ok);

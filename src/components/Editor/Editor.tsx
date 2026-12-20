@@ -429,8 +429,11 @@ export function Editor() {
                 />
               </div>
               {/* <podcast:location>: where the artist is based (creator), and an
-                  optional place the music is about (subject). */}
+                  optional place the music is about (subject). Keyed on the
+                  feed's GUID, which New and an import replace, so search
+                  results of the last feed do not stay on screen. */}
               <LocationFields
+                key={album.podcastGuid}
                 locations={album.locations}
                 language={album.language}
                 onChange={locations => dispatch({ type: 'UPDATE_ALBUM', payload: { locations } })}

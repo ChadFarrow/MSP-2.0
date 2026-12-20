@@ -24,8 +24,8 @@ export const FIELD_INFO = {
   publisherLogoUrl: "Direct link to your publisher/label logo. Best results: square (1:1 ratio), 3000×3000 px recommended (1400×1400 minimum), JPG or PNG. Ensure the image's CORS policy allows all origins and headers.",
 
   // Location (podcast:location)
-  location: "Where you are based or where you made this music, such as \"Essex, UK\". Apps that support it can show the place, so listeners can find music from near them. Use a city or region, not your home address: the feed is public.",
-  locationSubject: "Optional. A place your music is about, such as a city a song is named for. Apps can show it apart from where you are based. Use a place name, not an address.",
+  location: "Where you are based or where you made this music, such as \"Essex, UK\" or your studio. Apps that support it can show the place, so listeners can find music from near them. The feed is public: for a home address, Find offers to use only the town.",
+  locationSubject: "Optional. A place your music is about, such as a city, a landmark or a venue. Apps can show it apart from where you are based.",
 
   // Additional Images (podcast:image)
   podcastImages: "Optional extra artwork beyond your main cover, published as Podcasting 2.0 <podcast:image> tags. Lets apps show different art in different places — e.g. a wide background on Now Playing screens, a banner, or a social share card. Your cover art above is still the default; these are alternatives apps can choose from.",

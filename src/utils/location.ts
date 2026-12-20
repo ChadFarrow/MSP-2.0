@@ -80,36 +80,42 @@ export interface PlaceMatch {
   osm?: string;
   country?: string;
   postcode?: boolean;
+  /** Set for a bare address (likely a home): its town, with a point to 1 decimal. */
+  town?: { name: string; geo: string };
 }
 
 /**
  * Why Find refuses this text before any request, or null. Mirrors
- * placeQueryProblem() in api/_utils/placeSearch.ts, which refuses it again: a
- * street address never leaves the browser (the feed is public). A part with a
- * number must be a postcode alone ("37203", "90210, USA").
+ * placeQueryProblem() in api/_utils/placeSearch.ts. An address is allowed
+ * (Chad, 2026-12-20): a bare one offers "Use the town only" after the pick.
  */
 export function placeQueryProblem(query: string): string | null {
   const text = query.trim();
   if (text.length < 2) return 'Type a place name first, such as a city.';
-  if (text.length > 100) return 'Type at most 100 characters: a city or region is enough.';
-  const addressLike = text.split(',').some(part => /\d/.test(part) && !/^[\d\s-]+$/.test(part.trim()));
-  if (addressLike) return 'Type a city, a region or a zip code alone, not a street address: the feed is public.';
+  if (text.length > 100) return 'Type at most 100 characters.';
   return null;
 }
 
 /**
  * Apply a picked place. The name the user typed stays (it is the display
  * value, and may be a nickname such as "Gitmo Nation"), but a postcode gives
- * way to its town: "37203" becomes "Nashville, Tennessee". The map details are
- * all replaced, so none of an earlier pick is left.
+ * way to its town: "37203" becomes "Nashville, Tennessee". `townOnly` (a bare
+ * address, "Use the town only") writes the town: its name, a point to 1
+ * decimal (about 11 km), the country, no OSM ID, and nothing of the street. The
+ * map details are all replaced, so none of an earlier pick is left.
  */
-export function applyPlace(loc: PodcastLocation, place: PlaceMatch): PodcastLocation {
+export function applyPlace(loc: PodcastLocation, place: PlaceMatch, townOnly = false): PodcastLocation {
+  const rel = loc.rel !== undefined ? { rel: loc.rel } : {};
+  const country = place.country ? { country: place.country } : {};
+  if (townOnly && place.town) {
+    return { ...rel, text: place.town.name, geo: place.town.geo, ...country };
+  }
   return {
-    ...(loc.rel !== undefined ? { rel: loc.rel } : {}),
+    ...rel,
     text: place.postcode || !loc.text.trim() ? place.name : loc.text.trim(),
     geo: place.geo,
     ...(place.osm ? { osm: place.osm } : {}),
-    ...(place.country ? { country: place.country } : {}),
+    ...country,
   };
 }
 

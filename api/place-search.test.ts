@@ -29,11 +29,20 @@ const ZIP_SEOUL = {
   address: { postcode: '01002', borough: 'Gangbuk-gu', city: 'Seoul', country: 'South Korea', country_code: 'kr' },
 };
 const HOUSE = {
-  osm_type: 'way', osm_id: 459933823, lat: '39.49', lon: '-117.07', name: '', addresstype: 'place',
+  osm_type: 'way', osm_id: 459933823, lat: '39.4912345', lon: '-117.0712345', name: '', category: 'place', type: 'house', addresstype: 'place',
   display_name: '123, Main Street, Austin, Lander County, Nevada, 89310, United States',
   address: { house_number: '123', road: 'Main Street', village: 'Austin', state: 'Nevada', country: 'United States', country_code: 'us' },
 };
-const OFFICE = { ...ESSEX, osm_id: 1879842, name: '10 Downing Street', addresstype: 'office', display_name: '10 Downing Street, London, United Kingdom' };
+const STUDIO = {
+  osm_type: 'node', osm_id: 2934584413, lat: '51.5320123', lon: '-0.1779456', name: 'Abbey Road Studios', category: 'amenity', type: 'studio', addresstype: 'amenity',
+  display_name: 'Abbey Road Studios, 3, Abbey Road, St John\'s Wood, London, Greater London, England, NW8 9AY, United Kingdom',
+  address: { amenity: 'Abbey Road Studios', house_number: '3', road: 'Abbey Road', city: 'London', state: 'England', country: 'United Kingdom', country_code: 'gb' },
+};
+const HOUSE_BUILDING = {
+  osm_type: 'way', osm_id: 77, lat: '36.1', lon: '-86.7', name: '', category: 'building', type: 'residential', addresstype: 'building',
+  display_name: 'Elm Street, Nashville, Tennessee, United States',
+  address: { road: 'Elm Street', city: 'Nashville', state: 'Tennessee', country: 'United States', country_code: 'us' },
+};
 const TENNESSEE = {
   osm_type: 'relation', osm_id: 161838, lat: '35.7730076', lon: '-86.2820081', name: 'Tennessee', addresstype: 'state',
   display_name: 'Tennessee, United States', address: { state: 'Tennessee', country: 'United States', country_code: 'us' },
@@ -76,19 +85,47 @@ describe('toPlaceMatch', () => {
     expect(toPlaceMatch(ZIP_SEOUL)?.name).toBe('Seoul');
   });
 
-  it('drops what is not an area: a house, a street, an office', () => {
-    expect(toPlaceMatch(HOUSE)).toBeNull();
-    expect(toPlaceMatch(OFFICE)).toBeNull();
-    expect(toPlaceMatch({ ...ESSEX, addresstype: 'road' })).toBeNull();
+  it('writes a named building exactly, with no town choice', () => {
+    expect(toPlaceMatch(STUDIO)).toEqual({
+      label: 'Abbey Road Studios, 3, Abbey Road, St John\'s Wood, London, Greater London, England, NW8 9AY', countryName: 'United Kingdom',
+      name: 'Abbey Road Studios', geo: 'geo:51.5320123,-0.1779456', osm: 'N2934584413', country: 'GB',
+    });
+  });
+
+  it('gives a bare address its exact point and its town', () => {
+    expect(toPlaceMatch(HOUSE)).toEqual({
+      label: '123, Main Street, Austin, Lander County, Nevada, 89310', countryName: 'United States',
+      name: '123 Main Street', geo: 'geo:39.4912345,-117.0712345', osm: 'W459933823', country: 'US',
+      town: { name: 'Austin, Nevada', geo: 'geo:39.5,-117.1' },
+    });
+    // A home building with no name and no house number is bare too.
+    expect(toPlaceMatch(HOUSE_BUILDING)?.town).toEqual({ name: 'Nashville, Tennessee', geo: 'geo:36.1,-86.7' });
+    // The town-only point is 1 decimal (about 11 km), never the house's 2-decimal cell.
+    expect(toPlaceMatch({ ...HOUSE, lat: '52.123456', lon: '-1.987654' })?.town?.geo).toBe('geo:52.1,-2');
+    // A street, when the typed text starts with a house number: OSM had no such number.
+    const STREET = { osm_type: 'way', osm_id: 55, lat: '36.15', lon: '-86.78', name: 'Elm Street', category: 'highway', type: 'residential', addresstype: 'road',
+      display_name: 'Elm Street, Nashville, Tennessee, United States', address: { road: 'Elm Street', city: 'Nashville', state: 'Tennessee', country: 'United States', country_code: 'us' } };
+    expect(toPlaceMatch(STREET, '12 Elm Street, Nashville')?.town?.name).toBe('Nashville, Tennessee');
+    expect(toPlaceMatch({ ...STREET, name: 'Route 66' }, 'Route 66')?.town).toBeUndefined();
+    // A town is not.
+    expect(toPlaceMatch(TENNESSEE)?.town).toBeUndefined();
     expect(toPlaceMatch({ ...ESSEX, lat: 'x' })).toBeNull();
   });
 
-  it('keeps areas only, once each, at most six', () => {
-    const many = [HOUSE, ESSEX, ESSEX, ZIP_NASHVILLE, ZIP_UKRAINE, ZIP_SEOUL, TENNESSEE, { ...TENNESSEE, osm_id: 1 }, { ...TENNESSEE, osm_id: 2 }, 'junk', null];
+  it('keeps each match once, at most six', () => {
+    const many = [HOUSE, ESSEX, ESSEX, ZIP_NASHVILLE, ZIP_UKRAINE, ZIP_SEOUL, TENNESSEE, { ...TENNESSEE, osm_id: 1 }, 'junk', null];
     const matches = toPlaceMatches(many);
     expect(matches).toHaveLength(6);
-    expect(matches[0].osm).toBe('R62162');
+    expect(matches[0].osm).toBe('W459933823');
     expect(toPlaceMatches({ error: 'x' })).toEqual([]);
+  });
+
+  it('puts US matches first for a zip code typed alone, and keeps the others', () => {
+    const answer = [ZIP_SEOUL, ZIP_UKRAINE, ZIP_NASHVILLE];
+    expect(toPlaceMatches(answer, '37203').map(m => m.country)).toEqual(['US', 'KR', 'UA']);
+    expect(toPlaceMatches(answer, ' 37203-1234 ').map(m => m.country)).toEqual(['US', 'KR', 'UA']);
+    // Not a zip code alone: Nominatim's order stays.
+    expect(toPlaceMatches(answer, 'Seoul 01002').map(m => m.country)).toEqual(['KR', 'UA', 'US']);
   });
 
   it('builds the upstream URL and reads the language', () => {
@@ -114,7 +151,7 @@ describe('/api/place-search', () => {
     mockFetch.mockImplementation(async () => answer([ESSEX, HOUSE]));
     const { status, body, res } = await ask({ q: '  Essex,   UK ', lang: 'en' }, { cookie: 'secret=1', 'user-agent': 'Browser/1' });
     expect(status).toBe(200);
-    expect(body.matches).toHaveLength(1);
+    expect(body.matches).toHaveLength(2);
     expect(mockFetch).toHaveBeenCalledTimes(1);
     const [url, init] = mockFetch.mock.calls[0];
     expect(new URL(url).searchParams.get('q')).toBe('Essex, UK');
@@ -131,12 +168,24 @@ describe('/api/place-search', () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
-  it('refuses a street address and sends nothing', async () => {
+  it('searches an address, and refuses only an empty or too long text', async () => {
+    mockFetch.mockImplementation(async () => answer([HOUSE]));
     const { status, body } = await ask({ q: '123 Main St, Austin' });
-    expect(status).toBe(400);
-    expect(body.error).toMatch(/not a street address/);
+    expect(status).toBe(200);
+    expect(body.matches[0].town.name).toBe('Austin, Nevada');
     expect((await ask({ q: '' })).status).toBe(400);
-    expect(mockFetch).not.toHaveBeenCalled();
+    expect((await ask({ q: 'x'.repeat(101) })).status).toBe(400);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not cache an answer that is not a list', async () => {
+    mockFetch.mockImplementation(async () => answer({ error: 'busy' }));
+    expect((await ask({ q: 'Essex' })).status).toBe(502);
+    mockFetch.mockImplementation(async () => answer([ESSEX]));
+    const again = await ask({ q: 'Essex' });
+    expect(again.status).toBe(200);
+    expect(again.body.matches).toHaveLength(1);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
   });
 
   it('spaces its calls to Nominatim at least a second apart', async () => {

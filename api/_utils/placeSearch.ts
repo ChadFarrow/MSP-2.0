@@ -8,6 +8,17 @@
 // software update (PLACE_SEARCH_URL). Chad chose this service knowingly
 // (2026-12-20); a change of provider changes this file and the env var only.
 //
+// Addresses and buildings are allowed (Chad, 2026-12-20: "Address -> exact
+// place", for a studio or a venue). The policy asks apps not to send personal
+// data, so a typed home address reaching Nominatim is a known, accepted cost.
+// A bare address (a house number on a street, no name) is likely a home: its
+// match carries the town as well, and the editor offers "Use the town only"
+// first. That choice writes a point to 1 decimal (about 11 km), never the
+// house's own point to 2 decimals: in a rural place a 1 km cell can hold only
+// a few buildings. A named place (a studio, a venue, Graceland) writes its
+// exact point. Typed addresses also reach Vercel's request log and the
+// per-lambda cache (24 h), as every query does.
+//
 // src/utils/location.ts mirrors placeQueryProblem() and the PlaceMatch shape:
 // api/ cannot import from src/.
 
@@ -35,20 +46,19 @@ export interface PlaceMatch {
   country?: string;
   /** True when the match is a postcode (a US zip code, say). */
   postcode?: boolean;
+  /**
+   * Set when the match is a bare address (no name): likely a home. The town it
+   * is in, with the house's point to 1 decimal (about 11 km), for "Use the
+   * town only".
+   */
+  town?: { name: string; geo: string };
 }
 
-/**
- * Why a search for this text is refused, or null when it may go out. A street
- * address is refused before any request: the feed is public, and OpenStreetMap
- * asks for no personal data. A part with a number must be a postcode alone
- * ("37203", "90210, USA", "01-002"), never a number with words ("12 High St").
- */
+/** Why a search for this text is refused, or null when it may go out. */
 export function placeQueryProblem(query: string): string | null {
   const text = query.trim();
   if (text.length < 2) return 'Type a place name first, such as a city.';
-  if (text.length > MAX_PLACE_QUERY) return `Type at most ${MAX_PLACE_QUERY} characters: a city or region is enough.`;
-  const addressLike = text.split(',').some(part => /\d/.test(part) && !/^[\d\s-]+$/.test(part.trim()));
-  if (addressLike) return 'Type a city, a region or a zip code alone, not a street address: the feed is public.';
+  if (text.length > MAX_PLACE_QUERY) return `Type at most ${MAX_PLACE_QUERY} characters.`;
   return null;
 }
 
@@ -58,14 +68,17 @@ export function normalizePlaceQuery(query: string): string {
 }
 
 /**
- * The kinds of place a pick may write: areas, never a building, a street or a
- * house. Nominatim's `addresstype` (format=jsonv2).
+ * Building types that are homes, or look like them (Nominatim `type` of a
+ * `building` or `place` result). A result of one of these with no name, or any
+ * result with a house number and no name, is a bare address.
  */
-const PLACE_TYPES = new Set([
-  'continent', 'country', 'state', 'region', 'province', 'state_district', 'county',
-  'municipality', 'city', 'town', 'village', 'hamlet', 'city_district', 'district',
-  'borough', 'suburb', 'quarter', 'neighbourhood', 'island', 'archipelago', 'postcode',
+const HOME_TYPES = new Set([
+  'house', 'residential', 'apartments', 'detached', 'semidetached_house', 'terrace',
+  'bungalow', 'dormitory', 'farm', 'houseboat', 'static_caravan', 'cabin', 'hut', 'yes',
 ]);
+
+/** A US zip code typed alone: "37203" or "37203-1234". */
+const US_ZIP_RE = /^\d{5}(-\d{4})?$/;
 
 export interface NominatimResult {
   osm_type?: string | null;
@@ -74,6 +87,8 @@ export interface NominatimResult {
   lon?: string;
   name?: string;
   display_name?: string;
+  category?: string;
+  type?: string;
   addresstype?: string;
   address?: Record<string, string | undefined>;
 }
@@ -95,15 +110,27 @@ function townOf(address: Record<string, string | undefined>): string {
 }
 
 /**
- * One Nominatim result as a match, or null for a result that is not an area
- * (a house, a street, a shop) or lacks a point. A postcode match writes its town
- * as the name, no OSM ID (a postcode has none of the town's), and its point to
- * 2 decimals (about 1 km): a small postcode can be a few houses.
+ * True for a result that is a bare address: a house number or a home building,
+ * with no name. A street counts too when the typed text starts with a house
+ * number ("12 Elm Street"): OSM had no such number, so Nominatim gave the
+ * street, which is still the artist's home street. "Route 66" is not one.
  */
-export function toPlaceMatch(result: NominatimResult): PlaceMatch | null {
-  const type = result.addresstype ?? '';
-  if (!PLACE_TYPES.has(type)) return null;
-  const postcode = type === 'postcode';
+function isBareAddress(result: NominatimResult, query: string): boolean {
+  if (result.category === 'highway' && /^\s*\d+[a-z]?\s+\S/i.test(query)) return true;
+  if (result.name?.trim()) return false;
+  if (result.address?.house_number) return true;
+  return (result.category === 'building' || result.category === 'place') && HOME_TYPES.has(result.type ?? '');
+}
+
+/**
+ * One Nominatim result as a match, or null when it lacks a point or a name. A
+ * postcode match writes its town as the name, no OSM ID (a postcode has none
+ * of the town's), and its point to 2 decimals (about 1 km). A bare address
+ * keeps its exact point and also carries its town, for "Use the town only".
+ * `query` is the typed text (see isBareAddress).
+ */
+export function toPlaceMatch(result: NominatimResult, query = ''): PlaceMatch | null {
+  const postcode = result.addresstype === 'postcode';
   const lat = round(result.lat, postcode ? 2 : 7);
   const lon = round(result.lon, postcode ? 2 : 7);
   if (!lat || !lon) return null;
@@ -117,14 +144,19 @@ export function toPlaceMatch(result: NominatimResult): PlaceMatch | null {
 
   let name: string;
   let osm: string | undefined;
+  let town: PlaceMatch['town'];
   if (postcode) {
     name = townOf(address);
     if (!name) return null;
   } else {
-    name = result.name || parts[0] || '';
+    const bare = isBareAddress(result, query);
+    const street = [address.house_number, address.road].filter(Boolean).join(' ');
+    name = result.name?.trim() || (bare && street ? street : parts[0] || '');
     const initial = (result.osm_type ?? '').charAt(0).toUpperCase();
     const id = String(result.osm_id ?? '');
     if (/^[NWR]$/.test(initial) && /^\d+$/.test(id)) osm = `${initial}${id}`;
+    const townName = bare ? townOf(address) : '';
+    if (townName) town = { name: townName, geo: `geo:${round(result.lat, 1)},${round(result.lon, 1)}` };
   }
   if (!name || !label) return null;
 
@@ -136,25 +168,33 @@ export function toPlaceMatch(result: NominatimResult): PlaceMatch | null {
     ...(osm ? { osm } : {}),
     ...(/^[A-Z]{2}$/.test(country) ? { country } : {}),
     ...(postcode ? { postcode: true } : {}),
+    ...(town ? { town } : {}),
   };
 }
 
-/** The matches of one Nominatim answer: areas only, no repeat, at most MAX_PLACE_MATCHES. */
-export function toPlaceMatches(data: unknown): PlaceMatch[] {
+/**
+ * The matches of one Nominatim answer: no repeat, at most MAX_PLACE_MATCHES.
+ * For a US zip code typed alone, the US matches come first (Chad, 2026-12-20):
+ * Nominatim gives no such order, and the same digits are a postcode in other
+ * countries too, which stay in the list below.
+ */
+export function toPlaceMatches(data: unknown, query = ''): PlaceMatch[] {
   if (!Array.isArray(data)) return [];
   const seen = new Set<string>();
-  const matches: PlaceMatch[] = [];
+  let matches: PlaceMatch[] = [];
   for (const item of data) {
     if (!item || typeof item !== 'object') continue;
-    const match = toPlaceMatch(item as NominatimResult);
+    const match = toPlaceMatch(item as NominatimResult, query);
     if (!match) continue;
     const key = match.osm ?? `${match.label}|${match.geo}`;
     if (seen.has(key)) continue;
     seen.add(key);
     matches.push(match);
-    if (matches.length === MAX_PLACE_MATCHES) break;
   }
-  return matches;
+  if (US_ZIP_RE.test(query.trim())) {
+    matches = [...matches.filter(m => m.country === 'US'), ...matches.filter(m => m.country !== 'US')];
+  }
+  return matches.slice(0, MAX_PLACE_MATCHES);
 }
 
 /** The upstream URL for one search. */
@@ -163,7 +203,7 @@ export function placeSearchUrl(base: string, query: string, language: string): s
   url.searchParams.set('q', query);
   url.searchParams.set('format', 'jsonv2');
   url.searchParams.set('addressdetails', '1');
-  // More than we show: houses and streets are dropped after.
+  // More than we show: repeats are dropped after.
   url.searchParams.set('limit', '10');
   url.searchParams.set('accept-language', language);
   return url.toString();

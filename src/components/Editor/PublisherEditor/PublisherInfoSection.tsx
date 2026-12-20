@@ -3,6 +3,7 @@ import { LANGUAGES } from '../../../types/feed';
 import type { FeedAction } from '../../../store/feedStore';
 import { FIELD_INFO } from '../../../data/fieldInfo';
 import { InfoIcon } from '../../InfoIcon';
+import { LocationFields } from '../../LocationFields';
 import { ListingSelect } from '../../ListingSelect';
 import { Section } from '../../Section';
 import { Toggle } from '../../Toggle';
@@ -67,6 +68,12 @@ export function PublisherInfoSection({ publisherFeed, dispatch }: PublisherInfoS
             onChange={e => dispatch({ type: 'UPDATE_PUBLISHER_FEED', payload: { description: e.target.value } })}
           />
         </div>
+        {/* <podcast:location>, as in the album editor. */}
+        <LocationFields
+          locations={publisherFeed.locations}
+          language={publisherFeed.language}
+          onChange={locations => dispatch({ type: 'UPDATE_PUBLISHER_FEED', payload: { locations } })}
+        />
         <div className="form-group">
           <label className="form-label">Publisher GUID <span className="required">*</span><InfoIcon text={FIELD_INFO.podcastGuid} /></label>
           <div style={{ display: 'flex', gap: '8px' }}>

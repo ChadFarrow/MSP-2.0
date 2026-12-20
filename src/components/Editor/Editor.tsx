@@ -28,6 +28,7 @@ import { FundingFields } from '../FundingFields';
 import { ArtworkFields } from '../ArtworkFields';
 import { LargerImageOffer } from '../LargerImageOffer';
 import { PodcastImagesList } from '../PodcastImagesList';
+import { LocationFields } from '../LocationFields';
 import { AlternateEnclosuresList } from '../AlternateEnclosuresList';
 import { AdditionalPublishers } from './AdditionalPublishers';
 import { RolePicker } from '../RolePicker';
@@ -427,6 +428,13 @@ export function Editor() {
                   onChange={e => dispatch({ type: 'UPDATE_ALBUM', payload: { description: e.target.value } })}
                 />
               </div>
+              {/* <podcast:location>: where the artist is based (creator), and an
+                  optional place the music is about (subject). */}
+              <LocationFields
+                locations={album.locations}
+                language={album.language}
+                onChange={locations => dispatch({ type: 'UPDATE_ALBUM', payload: { locations } })}
+              />
               <div className="form-group">
                 <label className="form-label">Podcast GUID <span className="required">*</span><InfoIcon text={FIELD_INFO.podcastGuid} /></label>
                 <div style={{ display: 'flex', gap: '8px' }}>

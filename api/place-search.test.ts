@@ -56,7 +56,7 @@ async function ask(query: Record<string, string | undefined>, headers: Record<st
   return { status: res.status.mock.calls.at(-1)?.[0], body: res.json.mock.calls.at(-1)?.[0], res };
 }
 
-const answer = (data: unknown, status = 200) => ({ ok: status === 200, status, json: async () => data });
+const answer = (data: unknown, status = 200) => new Response(typeof data === 'string' ? data : JSON.stringify(data), { status });
 
 describe('toPlaceMatch', () => {
   it('maps a place, with the country apart', () => {
@@ -111,7 +111,7 @@ describe('/api/place-search', () => {
   afterEach(() => vi.useRealTimers());
 
   it('asks Nominatim once with MSP\'s User-Agent and nothing of the caller', async () => {
-    mockFetch.mockResolvedValue(answer([ESSEX, HOUSE]));
+    mockFetch.mockImplementation(async () => answer([ESSEX, HOUSE]));
     const { status, body, res } = await ask({ q: '  Essex,   UK ', lang: 'en' }, { cookie: 'secret=1', 'user-agent': 'Browser/1' });
     expect(status).toBe(200);
     expect(body.matches).toHaveLength(1);
@@ -119,11 +119,11 @@ describe('/api/place-search', () => {
     const [url, init] = mockFetch.mock.calls[0];
     expect(new URL(url).searchParams.get('q')).toBe('Essex, UK');
     expect(init.headers).toEqual({ Accept: 'application/json', 'User-Agent': USER_AGENT });
-    expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'public, s-maxage=86400');
+    expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'private, max-age=3600');
   });
 
   it('answers a repeat from its cache, whatever the case and spacing', async () => {
-    mockFetch.mockResolvedValue(answer([ZIP_NASHVILLE, ZIP_UKRAINE]));
+    mockFetch.mockImplementation(async () => answer([ZIP_NASHVILLE, ZIP_UKRAINE]));
     await ask({ q: '37203' });
     const again = await ask({ q: ' 37203 ' });
     expect(again.status).toBe(200);
@@ -153,7 +153,7 @@ describe('/api/place-search', () => {
 
   it('turns a press away rather than queue it for long', async () => {
     vi.useFakeTimers();
-    mockFetch.mockResolvedValue(answer([ESSEX]));
+    mockFetch.mockImplementation(async () => answer([ESSEX]));
     const pending = ['a1', 'b1', 'c1', 'd1', 'e1'].map(q => ask({ q: q.replace(/\d/, '') + 'x' }));
     const sixth = await ask({ q: 'sixth' });
     expect(sixth.status).toBe(503);
@@ -162,7 +162,7 @@ describe('/api/place-search', () => {
   });
 
   it('limits one caller', async () => {
-    mockFetch.mockResolvedValue(answer([]));
+    mockFetch.mockImplementation(async () => answer([]));
     vi.useFakeTimers();
     let last = 0;
     for (let i = 0; i < 31; i++) {
@@ -174,15 +174,20 @@ describe('/api/place-search', () => {
   });
 
   it('reports a failed search without its details', async () => {
-    mockFetch.mockResolvedValue(answer('blocked', 403));
+    mockFetch.mockImplementation(async () => answer('blocked', 403));
     expect((await ask({ q: 'Essex' })).status).toBe(502);
     mockFetch.mockRejectedValue(new Error('timeout'));
     expect((await ask({ q: 'Tennessee' })).status).toBe(502);
   });
 
+  it('refuses an answer too large to be Nominatim\'s', async () => {
+    mockFetch.mockImplementation(async () => answer('[' + '{},'.repeat(100_000) + '{}]'));
+    expect((await ask({ q: 'Essex' })).status).toBe(502);
+  });
+
   it('switches the service with PLACE_SEARCH_URL', async () => {
     process.env.PLACE_SEARCH_URL = 'https://geo.example/search';
-    mockFetch.mockResolvedValue(answer([ESSEX]));
+    mockFetch.mockImplementation(async () => answer([ESSEX]));
     await ask({ q: 'Essex' });
     expect(String(mockFetch.mock.calls[0][0]).startsWith('https://geo.example/search?')).toBe(true);
   });

@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { applyCors } from './_utils/cors.js';
 import { checkRateLimit } from './_utils/rateLimiter.js';
+import { readCapped } from './_utils/safeFetch.js';
 import { getClientIp } from './_utils/urlSafety.js';
 import { USER_AGENT } from './_utils/userAgent.js';
 import {
@@ -24,9 +25,11 @@ import {
  *
  * The search runs on OpenStreetMap's Nominatim, whose usage policy caps all of
  * MSP's users together at one request a second and asks for caching; see
- * _utils/placeSearch.ts. So every answer is cached here (per warm lambda) and on
- * Vercel's CDN, and calls to Nominatim are spaced at least SPACING_MS apart in
- * one lambda. Only the typed text and the language go out, with MSP's own
+ * _utils/placeSearch.ts. So every answer is cached here (per warm lambda), and
+ * calls to Nominatim are spaced at least SPACING_MS apart in one lambda. The
+ * browser may keep an answer for an hour (`private`): a shared CDN copy would
+ * carry the first caller's Access-Control-Allow-Origin, which breaks the
+ * Desktop App when the web app asked first. Only the typed text and the language go out, with MSP's own
  * User-Agent; the user's IP address and headers never do.
  */
 
@@ -34,6 +37,9 @@ const RATE_LIMIT = { limit: 30, windowMs: 600_000 };
 const RATE_LIMIT_PREFIX = 'place-search:';
 
 const TIMEOUT_MS = 8_000;
+/** Ten results are a few KB; a larger answer is not Nominatim's. */
+const MAX_ANSWER_BYTES = 256 * 1024;
+const CACHE_CONTROL = 'private, max-age=3600';
 /** A little over Nominatim's one request a second. */
 const SPACING_MS = 1_100;
 /** A press that would wait longer than this gets a 503 instead. */
@@ -73,7 +79,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const cached = cache.get(key);
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
-    res.setHeader('Cache-Control', 'public, s-maxage=86400');
+    res.setHeader('Cache-Control', CACHE_CONTROL);
     return res.status(200).json({ matches: cached.matches });
   }
 
@@ -100,15 +106,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       redirect: 'error',
     });
     if (!upstream.ok) {
+      await upstream.body?.cancel().catch(() => {});
       return res.status(502).json({ error: 'The place search failed. Try again later.' });
     }
-    const matches = toPlaceMatches(await upstream.json());
+    const body = await readCapped(upstream, MAX_ANSWER_BYTES);
+    if (body.truncated) {
+      return res.status(502).json({ error: 'The place search failed. Try again later.' });
+    }
+    const matches = toPlaceMatches(JSON.parse(body.text));
     if (cache.size >= CACHE_MAX) {
       const oldest = cache.keys().next().value;
       if (oldest !== undefined) cache.delete(oldest);
     }
     cache.set(key, { matches, at: Date.now() });
-    res.setHeader('Cache-Control', 'public, s-maxage=86400');
+    res.setHeader('Cache-Control', CACHE_CONTROL);
     return res.status(200).json({ matches });
   } catch {
     return res.status(502).json({ error: 'The place search failed. Try again later.' });

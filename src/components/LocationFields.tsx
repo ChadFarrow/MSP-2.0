@@ -200,6 +200,7 @@ function PlaceField({ label, info, placeholder, rel, location, language, onChang
           type="button"
           className="btn btn-secondary btn-small"
           title="Find this place on OpenStreetMap"
+          aria-label={`Find: ${label}`}
           disabled={searching}
           onClick={() => void find()}
         >
@@ -208,7 +209,7 @@ function PlaceField({ label, info, placeholder, rel, location, language, onChang
       </div>
 
       {current && current.status !== 'searching' && (
-        <div style={NOTE} role="status">
+        <div style={NOTE} role={current.status === 'error' ? 'alert' : 'status'}>
           {current.message && <div>{current.message}</div>}
           {current.matches.length > 0 && (
             <>
@@ -223,7 +224,7 @@ function PlaceField({ label, info, placeholder, rel, location, language, onChang
                     onClick={() => pick(place)}
                   >
                     {place.postcode ? `${place.name} (${place.label.split(',')[0]})` : place.label}
-                    {place.countryName && <strong>{` — ${place.countryName}`}</strong>}
+                    {place.countryName && <strong style={{ whiteSpace: 'nowrap' }}>{` — ${place.countryName}`}</strong>}
                   </button>
                 ))}
               </div>

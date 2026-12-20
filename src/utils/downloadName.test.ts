@@ -187,4 +187,11 @@ describe('catalogFiles', () => {
     // The name on the server was free no more, so the row says what it is there.
     expect(files[4].uploadAs).toBe('feed-feed.xml');
   });
+
+  it('names a very large catalog of equal names in a moment', () => {
+    const items = Array.from({ length: 20000 }, () => item('A', 'https://a.com/feed.xml'));
+    const start = performance.now();
+    expect(new Set(catalogFiles(items).map(f => f.fileName)).size).toBe(items.length);
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
 });

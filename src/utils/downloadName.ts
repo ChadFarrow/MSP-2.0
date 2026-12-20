@@ -108,14 +108,20 @@ export interface CatalogFile {
  */
 export function catalogFiles(items: Pick<RemoteItem, 'title' | 'feedGuid' | 'feedUrl'>[]): CatalogFile[] {
   const own = items.map(item => (item.feedUrl ? fileNameOfUrl(item.feedUrl) : undefined));
+  // Counted once: an imported catalog can hold thousands of feeds.
+  const owners = new Map<string | undefined, number>();
+  for (const name of own) owners.set(name?.toLowerCase(), (owners.get(name?.toLowerCase()) ?? 0) + 1);
   const used = new Set<string>();
+  const lastNumber = new Map<string, number>();
   return items.map((item, i) => {
     const serverName = own[i];
     const title = toFileNamePart(item.title || item.feedGuid);
-    const shared = own.filter(name => name?.toLowerCase() === serverName?.toLowerCase()).length > 1;
+    const shared = (owners.get(serverName?.toLowerCase()) ?? 0) > 1;
     const name = !serverName ? `${title}-with-publisher.xml` : shared ? `${title}-${serverName}` : serverName;
     let fileName = name;
-    for (let n = 2; used.has(fileName.toLowerCase()); n++) fileName = `${n}-${name}`;
+    let n = lastNumber.get(name.toLowerCase()) ?? 1;
+    while (used.has(fileName.toLowerCase())) fileName = `${++n}-${name}`;
+    lastNumber.set(name.toLowerCase(), n);
     used.add(fileName.toLowerCase());
     return serverName && fileName !== serverName ? { fileName, uploadAs: serverName } : { fileName };
   });

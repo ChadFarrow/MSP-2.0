@@ -291,17 +291,17 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
     }
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const readFile = (file: File | undefined) => {
     if (!file) return;
 
-    setFileName(file.name);
     setError('');
 
     const reader = new FileReader();
     reader.onload = (event) => {
-      const content = event.target?.result as string;
-      setXmlContent(content);
+      // Together: the name is proposed for the download of this content, and on
+      // another feed it would have the user overwrite the wrong file.
+      setFileName(file.name);
+      setXmlContent(event.target?.result as string);
     };
     reader.onerror = () => {
       setError('Failed to read file');
@@ -510,17 +510,7 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
                   e.preventDefault();
                   e.currentTarget.style.borderColor = 'var(--border-color)';
                   e.currentTarget.style.backgroundColor = 'var(--bg-tertiary)';
-                  const file = e.dataTransfer.files?.[0];
-                  if (file) {
-                    setFileName(file.name);
-                    setError('');
-                    const reader = new FileReader();
-                    reader.onload = (event) => {
-                      setXmlContent(event.target?.result as string);
-                    };
-                    reader.onerror = () => setError('Failed to read file');
-                    reader.readAsText(file);
-                  }
+                  readFile(e.dataTransfer.files?.[0]);
                 }}
                 style={{
                   display: 'flex',
@@ -545,7 +535,7 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
                 <input
                   type="file"
                   accept=".xml,application/xml,text/xml"
-                  onChange={handleFileChange}
+                  onChange={e => readFile(e.target.files?.[0])}
                   style={{ display: 'none' }}
                 />
               </label>
@@ -558,7 +548,11 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
                 style={{ minHeight: '200px', fontFamily: 'monospace', fontSize: '0.75rem' }}
                 placeholder="Paste your RSS feed XML here..."
                 value={xmlContent}
-                onChange={e => setXmlContent(e.target.value)}
+                onChange={e => {
+                  setXmlContent(e.target.value);
+                  // No longer the content of the file that was picked.
+                  setFileName('');
+                }}
               />
             </div>
           ) : mode === 'nostrEvent' ? (

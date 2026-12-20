@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import type { PublisherFeed } from '../../../types/feed';
 import { Section } from '../../Section';
 import { fetchFeedFromUrl, parseRssFeed } from '../../../utils/xmlParser';
@@ -177,8 +177,8 @@ export function DownloadCatalogSection({ publisherFeed, feedInstance, linkBack }
     return () => clearTimeout(timeoutId);
   }, [publisherFeedUrl, piCheckNonce]);
 
-  // One list for Download, Download All and the rows, so a row always names its file.
-  const files = catalogFiles(publisherFeed.remoteItems);
+  // One list for Download, Download All and the rows, so a row names the file it gives.
+  const files = useMemo(() => catalogFiles(publisherFeed.remoteItems), [publisherFeed.remoteItems]);
 
   const handleDownloadFeed = async (index: number) => {
     const item = publisherFeed.remoteItems[index];

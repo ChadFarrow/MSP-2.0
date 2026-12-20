@@ -1108,7 +1108,7 @@ export function Editor() {
                       />
                     </div>
                     <div className="form-group">
-                      <label className="form-label">{isVideo ? 'Video #' : 'Track #'} (Episode)<InfoIcon text={FIELD_INFO.trackEpisode} /></label>
+                      <label className="form-label">{isVideo ? 'Video #' : 'Track #'} (Episode)<InfoIcon text={isVideo ? FIELD_INFO.videoEpisode : FIELD_INFO.trackEpisode} /></label>
                       <input
                         type="number"
                         className="form-input"

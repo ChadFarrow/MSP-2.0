@@ -80,7 +80,7 @@ export interface PlaceMatch {
   osm?: string;
   country?: string;
   postcode?: boolean;
-  /** Set for a bare address (likely a home): its town, with a point to 2 decimals. */
+  /** Set for a bare address (likely a home): its town, with a point to 1 decimal. */
   town?: { name: string; geo: string };
 }
 
@@ -100,8 +100,8 @@ export function placeQueryProblem(query: string): string | null {
  * Apply a picked place. The name the user typed stays (it is the display
  * value, and may be a nickname such as "Gitmo Nation"), but a postcode gives
  * way to its town: "37203" becomes "Nashville, Tennessee". `townOnly` (a bare
- * address, "Use the town only") writes the town in the same way: its name, a
- * point to 2 decimals, the country, no OSM ID, and nothing of the street. The
+ * address, "Use the town only") writes the town: its name, a point to 1
+ * decimal (about 11 km), the country, no OSM ID, and nothing of the street. The
  * map details are all replaced, so none of an earlier pick is left.
  */
 export function applyPlace(loc: PodcastLocation, place: PlaceMatch, townOnly = false): PodcastLocation {

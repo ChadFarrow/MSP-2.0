@@ -96,10 +96,17 @@ describe('toPlaceMatch', () => {
     expect(toPlaceMatch(HOUSE)).toEqual({
       label: '123, Main Street, Austin, Lander County, Nevada, 89310', countryName: 'United States',
       name: '123 Main Street', geo: 'geo:39.4912345,-117.0712345', osm: 'W459933823', country: 'US',
-      town: { name: 'Austin, Nevada', geo: 'geo:39.49,-117.07' },
+      town: { name: 'Austin, Nevada', geo: 'geo:39.5,-117.1' },
     });
     // A home building with no name and no house number is bare too.
     expect(toPlaceMatch(HOUSE_BUILDING)?.town).toEqual({ name: 'Nashville, Tennessee', geo: 'geo:36.1,-86.7' });
+    // The town-only point is 1 decimal (about 11 km), never the house's 2-decimal cell.
+    expect(toPlaceMatch({ ...HOUSE, lat: '52.123456', lon: '-1.987654' })?.town?.geo).toBe('geo:52.1,-2');
+    // A street, when the typed text starts with a house number: OSM had no such number.
+    const STREET = { osm_type: 'way', osm_id: 55, lat: '36.15', lon: '-86.78', name: 'Elm Street', category: 'highway', type: 'residential', addresstype: 'road',
+      display_name: 'Elm Street, Nashville, Tennessee, United States', address: { road: 'Elm Street', city: 'Nashville', state: 'Tennessee', country: 'United States', country_code: 'us' } };
+    expect(toPlaceMatch(STREET, '12 Elm Street, Nashville')?.town?.name).toBe('Nashville, Tennessee');
+    expect(toPlaceMatch({ ...STREET, name: 'Route 66' }, 'Route 66')?.town).toBeUndefined();
     // A town is not.
     expect(toPlaceMatch(TENNESSEE)?.town).toBeUndefined();
     expect(toPlaceMatch({ ...ESSEX, lat: 'x' })).toBeNull();

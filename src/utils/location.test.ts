@@ -188,10 +188,10 @@ describe('place search (client)', () => {
   it('writes only the town of a bare address when asked', () => {
     const house: PlaceMatch = {
       label: '123, Main Street, Austin, Lander County, Nevada, 89310', countryName: 'United States', name: '123 Main Street',
-      geo: 'geo:39.4912345,-117.0712345', osm: 'W459933823', country: 'US', town: { name: 'Austin, Nevada', geo: 'geo:39.49,-117.07' },
+      geo: 'geo:39.4912345,-117.0712345', osm: 'W459933823', country: 'US', town: { name: 'Austin, Nevada', geo: 'geo:39.5,-117.1' },
     };
     const typed = { text: '123 Main St, Austin', rel: 'creator' };
-    expect(applyPlace(typed, house, true)).toEqual({ rel: 'creator', text: 'Austin, Nevada', geo: 'geo:39.49,-117.07', country: 'US' });
+    expect(applyPlace(typed, house, true)).toEqual({ rel: 'creator', text: 'Austin, Nevada', geo: 'geo:39.5,-117.1', country: 'US' });
     expect(applyPlace(typed, house)).toEqual({ rel: 'creator', text: '123 Main St, Austin', geo: 'geo:39.4912345,-117.0712345', osm: 'W459933823', country: 'US' });
     // townOnly without a town writes the place as usual.
     expect(applyPlace(typed, essex, true).osm).toBe('R62162');

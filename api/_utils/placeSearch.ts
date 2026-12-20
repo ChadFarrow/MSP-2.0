@@ -13,7 +13,11 @@
 // data, so a typed home address reaching Nominatim is a known, accepted cost.
 // A bare address (a house number on a street, no name) is likely a home: its
 // match carries the town as well, and the editor offers "Use the town only"
-// first. A named place (a studio, a venue, Graceland) writes its exact point.
+// first. That choice writes a point to 1 decimal (about 11 km), never the
+// house's own point to 2 decimals: in a rural place a 1 km cell can hold only
+// a few buildings. A named place (a studio, a venue, Graceland) writes its
+// exact point. Typed addresses also reach Vercel's request log and the
+// per-lambda cache (24 h), as every query does.
 //
 // src/utils/location.ts mirrors placeQueryProblem() and the PlaceMatch shape:
 // api/ cannot import from src/.
@@ -44,7 +48,8 @@ export interface PlaceMatch {
   postcode?: boolean;
   /**
    * Set when the match is a bare address (no name): likely a home. The town it
-   * is in, with a point to 2 decimals, for "Use the town only".
+   * is in, with the house's point to 1 decimal (about 11 km), for "Use the
+   * town only".
    */
   town?: { name: string; geo: string };
 }
@@ -104,8 +109,14 @@ function townOf(address: Record<string, string | undefined>): string {
   return parts.join(', ');
 }
 
-/** True for a result that is a bare address: a house number or a home building, with no name. */
-function isBareAddress(result: NominatimResult): boolean {
+/**
+ * True for a result that is a bare address: a house number or a home building,
+ * with no name. A street counts too when the typed text starts with a house
+ * number ("12 Elm Street"): OSM had no such number, so Nominatim gave the
+ * street, which is still the artist's home street. "Route 66" is not one.
+ */
+function isBareAddress(result: NominatimResult, query: string): boolean {
+  if (result.category === 'highway' && /^\s*\d+[a-z]?\s+\S/i.test(query)) return true;
   if (result.name?.trim()) return false;
   if (result.address?.house_number) return true;
   return (result.category === 'building' || result.category === 'place') && HOME_TYPES.has(result.type ?? '');
@@ -116,8 +127,9 @@ function isBareAddress(result: NominatimResult): boolean {
  * postcode match writes its town as the name, no OSM ID (a postcode has none
  * of the town's), and its point to 2 decimals (about 1 km). A bare address
  * keeps its exact point and also carries its town, for "Use the town only".
+ * `query` is the typed text (see isBareAddress).
  */
-export function toPlaceMatch(result: NominatimResult): PlaceMatch | null {
+export function toPlaceMatch(result: NominatimResult, query = ''): PlaceMatch | null {
   const postcode = result.addresstype === 'postcode';
   const lat = round(result.lat, postcode ? 2 : 7);
   const lon = round(result.lon, postcode ? 2 : 7);
@@ -137,14 +149,14 @@ export function toPlaceMatch(result: NominatimResult): PlaceMatch | null {
     name = townOf(address);
     if (!name) return null;
   } else {
-    const bare = isBareAddress(result);
+    const bare = isBareAddress(result, query);
     const street = [address.house_number, address.road].filter(Boolean).join(' ');
     name = result.name?.trim() || (bare && street ? street : parts[0] || '');
     const initial = (result.osm_type ?? '').charAt(0).toUpperCase();
     const id = String(result.osm_id ?? '');
     if (/^[NWR]$/.test(initial) && /^\d+$/.test(id)) osm = `${initial}${id}`;
     const townName = bare ? townOf(address) : '';
-    if (townName) town = { name: townName, geo: `geo:${round(result.lat, 2)},${round(result.lon, 2)}` };
+    if (townName) town = { name: townName, geo: `geo:${round(result.lat, 1)},${round(result.lon, 1)}` };
   }
   if (!name || !label) return null;
 
@@ -172,7 +184,7 @@ export function toPlaceMatches(data: unknown, query = ''): PlaceMatch[] {
   let matches: PlaceMatch[] = [];
   for (const item of data) {
     if (!item || typeof item !== 'object') continue;
-    const match = toPlaceMatch(item as NominatimResult);
+    const match = toPlaceMatch(item as NominatimResult, query);
     if (!match) continue;
     const key = match.osm ?? `${match.label}|${match.geo}`;
     if (seen.has(key)) continue;

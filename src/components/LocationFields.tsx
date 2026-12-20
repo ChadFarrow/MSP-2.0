@@ -25,7 +25,8 @@ interface LocationFieldsProps {
 const LINK_BUTTON: CSSProperties = {
   background: 'none',
   border: 'none',
-  padding: 0,
+  // 24 px high with the text, the WCAG 2.5.8 minimum for a control on its own line.
+  padding: '3px 0',
   font: 'inherit',
   fontSize: '0.85rem',
   color: 'var(--text-secondary)',
@@ -38,8 +39,12 @@ const LINK_BUTTON: CSSProperties = {
 
 const NOTE: CSSProperties = { fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: '0.5rem' };
 
+// Inline links in a short line of text: padding makes their hit area 24 px high
+// without moving the line.
+const INLINE_LINK: CSSProperties = { padding: '5px 0' };
+
 const OSM_CREDIT = (
-  <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">
+  <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" style={INLINE_LINK}>
     © OpenStreetMap contributors
   </a>
 );
@@ -234,7 +239,7 @@ function PlaceField({ label, info, placeholder, rel, location, language, onChang
           {link && (
             <>
               {' · '}
-              <a href={link} target="_blank" rel="noopener noreferrer">View on map</a>
+              <a href={link} target="_blank" rel="noopener noreferrer" style={INLINE_LINK}>View on map</a>
             </>
           )}
           {' · '}{OSM_CREDIT}

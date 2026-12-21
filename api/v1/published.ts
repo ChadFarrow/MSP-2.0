@@ -36,7 +36,7 @@ const SCHEMA: JsonSchema = {
   type: 'object', title: 'The request', additionalProperties: false, required: ['feedUrls'],
   properties: {
     feedUrls: {
-      type: 'array', minItems: 1, maxItems: MAX_FEEDS, title: 'Feed addresses',
+      type: 'array', minItems: 1, maxItems: MAX_FEEDS, title: 'List of feed addresses',
       description: 'Send the web addresses of the feeds that are online now.',
       items: { type: 'string', maxLength: 2048, title: 'Feed address' }
     }

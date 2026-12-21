@@ -54,7 +54,7 @@ export const BUILD_FEED_SCHEMA: JsonSchema = object('The request', ['artist', 'a
     })
   },
   tracks: {
-    type: 'array', minItems: 1, maxItems: MAX_TRACKS, title: 'Songs', description: 'The songs, in the order of the album.',
+    type: 'array', minItems: 1, maxItems: MAX_TRACKS, title: 'List of songs', description: 'The songs, in the order of the album.',
     items: object('Song', ['title', 'mp3Url', 'guid', 'publishedAt'], {
       title: text('Title', 300, 'The name of the song.'),
       mp3Url: webAddress('Audio file', 'The web address of the MP3 file.'),

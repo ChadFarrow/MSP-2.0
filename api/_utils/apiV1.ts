@@ -6,6 +6,7 @@ import { checkRateLimit } from './rateLimiter.js';
 import { getClientIp } from './urlSafety.js';
 
 export const API_VERSION = 'v1';
+const HOUR_MS = 3600_000;
 
 /** Every refusal has the shape of a 422, so a caller reads one shape. */
 export function refuse(res: VercelResponse, status: number, errors: FieldIssue[]) {
@@ -34,8 +35,9 @@ export function answeredByMethod(req: VercelRequest, res: VercelResponse, method
  * (rateLimiter.ts), so it slows a caller down and is no security control.
  */
 export function refusedByLimit(req: VercelRequest, res: VercelResponse, name: string, limit: number, cost = 1): boolean {
-  let rate = checkRateLimit(`${name}:${getClientIp(req)}`, { limit, windowMs: 3600_000 });
-  for (let i = 1; i < cost && rate.allowed; i++) rate = checkRateLimit(`${name}:${getClientIp(req)}`, { limit, windowMs: 3600_000 });
+  const key = `${name}:${getClientIp(req)}`;
+  let rate = checkRateLimit(key, { limit, windowMs: HOUR_MS });
+  for (let i = 1; i < cost; i++) rate = checkRateLimit(key, { limit, windowMs: HOUR_MS });
   if (rate.allowed) return false;
   const seconds = Math.ceil(rate.retryAfterMs / 1000);
   res.setHeader('Retry-After', seconds);

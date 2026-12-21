@@ -303,7 +303,7 @@ function atField(issue: FeedIssue, feed: FeedSnapshot): FieldIssue {
     ? (isArtist ? 'artist.photoUrl' : 'album.coverUrl')
     : (isArtist ? ARTIST_FIELDS : ALBUM_FIELDS)[issue.code] ?? '';
   if (issue.code.startsWith('missing-') && field) return missingField(BUILD_FEED_SCHEMA, field);
-  if (issue.code === 'link-broken') return { field, code, message: 'MSP could not load the picture at this address. Check that the file is online. Apps cannot show it either.' };
+  if (issue.code === 'link-broken') return { field, code, message: 'MSP could not load the picture at this address. Check that the file is online. If it is not, apps cannot show it.' };
   return { field, code, message: issue.message };
 }
 

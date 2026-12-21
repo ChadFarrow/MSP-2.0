@@ -57,6 +57,8 @@ export interface StartDraft {
   duration: string;
   /** In bytes, or UNREAD_SIZE. Without a number the feed gets an estimate, marked as a guess. */
   fileSize: string;
+  /** The name that the song file was downloaded with. It stays, or a corrected title would put a second copy online. */
+  songFile: string;
   explicit: boolean;
   language: string;
   supportUrl: string;
@@ -73,7 +75,7 @@ export interface StartDraft {
 
 const TEXT_FIELDS = [
   'artistName', 'artistText', 'photoUrl', 'website', 'songTitle', 'mp3Url', 'coverUrl', 'songText', 'duration',
-  'fileSize', 'supportUrl', 'lightningAddress', 'folderUrl', 'songFeedUrl', 'artistFeedUrl'
+  'fileSize', 'songFile', 'supportUrl', 'lightningAddress', 'folderUrl', 'songFeedUrl', 'artistFeedUrl'
 ] as const satisfies readonly (keyof StartDraft)[];
 
 const SPLIT_TOTAL = 100;
@@ -100,7 +102,7 @@ export function createStartDraft(browserLanguage?: string, now = new Date()): St
     publishedAt: date,
     changedAt: date,
     artistName: '', artistText: '', photoUrl: '', website: '',
-    songTitle: '', mp3Url: '', coverUrl: '', songText: '', duration: '', fileSize: '',
+    songTitle: '', mp3Url: '', coverUrl: '', songText: '', duration: '', fileSize: '', songFile: '',
     explicit: false,
     language: feedLanguage(browserLanguage),
     supportUrl: '', lightningAddress: '',
@@ -148,7 +150,7 @@ export function readStartDraft(stored: unknown): StartDraft | null {
 }
 
 /** Answers that are not in the two files. */
-const NOT_IN_FILES: readonly string[] = ['step', 'songFeedUrl', 'artistFeedUrl', 'told'];
+const NOT_IN_FILES: readonly string[] = ['step', 'songFile', 'songFeedUrl', 'artistFeedUrl', 'told'];
 
 /** The draft with a change. One that reaches the files dates them again, and the apps are not told of them yet. */
 export function editDraft(draft: StartDraft, change: Partial<StartDraft>, now = new Date()): StartDraft {
@@ -307,8 +309,14 @@ export function furthestStep(draft: StartDraft): StartStep {
 
 /** The names of the two files, which are also their names on the server. */
 export function startFileNames(draft: StartDraft): { song: string; artist: string } {
+  if (draft.songFile) return { song: draft.songFile, artist: ARTIST_FILE_NAME };
   const song = feedFileName(draft.songTitle);
   return { song: song === ARTIST_FILE_NAME ? song.replace(/\.xml$/, '-song.xml') : song, artist: ARTIST_FILE_NAME };
+}
+
+/** What a download settles: the name of the song file, and the guess of a size that nobody has read yet. */
+export function takenFiles(draft: StartDraft): Pick<StartDraft, 'songFile' | 'fileSize'> {
+  return { songFile: startFileNames(draft).song, fileSize: draft.fileSize || UNREAD_SIZE };
 }
 
 /** Where the two files are, or will be, online. Empty when the artist has not said. */

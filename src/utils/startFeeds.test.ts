@@ -3,7 +3,7 @@ import { getSaveBlockers, getShouldFixIssues, type FeedSnapshot } from './feedCh
 import { parsePublisherRssFeed, parseRssFeed } from './xmlParser';
 import {
   artistShare, buildStartFeeds, createStartDraft, editDraft, furthestStep, readStartDraft,
-  startFeedUrls, startFileNames, startNotes, stepProblems, UNREAD_SIZE, type StartDraft
+  startFeedUrls, startFileNames, startNotes, stepProblems, takenFiles, UNREAD_SIZE, type StartDraft
 } from './startFeeds';
 
 const START = new Date('2026-12-21T10:00:00.400Z');
@@ -146,6 +146,25 @@ describe('file names and addresses', () => {
 describe('createStartDraft', () => {
   it.each([['de-AT', 'de'], ['en', 'en'], ['sv-SE', 'en'], [undefined, 'en']])('takes the language %s as %s', (browser, language) => {
     expect(createStartDraft(browser).language).toBe(language);
+  });
+});
+
+describe('takenFiles', () => {
+  const taken = (change: Partial<StartDraft> = {}) => { const draft = complete(change); return editDraft(draft, takenFiles(draft)); };
+  it('keeps the name and the address of the song file after a download, also when the title changes', () => {
+    const edited = editDraft(taken(), { songTitle: 'High Tide' });
+    expect(startFileNames(edited).song).toBe('low_tide.xml');
+    expect(startFeedUrls(edited).song).toBe('https://band.example/music/low_tide.xml');
+    expect(buildStartFeeds(edited).album).toMatchObject({ title: 'High Tide', sourceFileName: 'low_tide.xml' });
+    expect(startFileNames(readStartDraft(JSON.parse(JSON.stringify(edited)))!).song).toBe('low_tide.xml');
+  });
+  it('follows the title until then', () => {
+    expect(startFileNames(editDraft(complete(), { songTitle: 'High Tide' })).song).toBe('high_tide.xml');
+  });
+  it('does not date the files, and a size that arrives later finds its place taken', () => {
+    const draft = complete({ told: { song: 'yes', artist: 'yes' }, fileSize: '' });
+    expect(editDraft(draft, takenFiles(draft), new Date('2027-01-01'))).toEqual({ ...draft, songFile: 'low_tide.xml', fileSize: UNREAD_SIZE });
+    expect(taken().fileSize).toBe('3280000');
   });
 });
 

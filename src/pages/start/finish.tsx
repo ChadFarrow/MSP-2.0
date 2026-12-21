@@ -3,7 +3,7 @@ import { LANGUAGES } from '../../types/feed';
 import { secondsToHHMMSS } from '../../utils/audioUtils';
 import { checkFile, tellApps, type FileCheck, type StartFile } from '../../utils/startFeedCheck';
 import { hasEditorWork } from '../../utils/editorWork';
-import { artistShare, buildStartFeeds, startFeedUrls, startFileNames, startNotes, startShares, songSeconds, type StartDraft, type StartStep } from '../../utils/startFeeds';
+import { artistShare, buildStartFeeds, startFeedUrls, startFileNames, startNotes, startShares, songSeconds, takenFiles, type StartDraft, type StartStep } from '../../utils/startFeeds';
 import { albumStorage, feedTypeStorage, pendingHostedStorage, publisherStorage, welcomeStorage } from '../../utils/storage';
 import { normalizeFeedUrl } from '../../utils/urlValidation';
 import { downloadXml } from '../../utils/xmlGenerator';
@@ -31,6 +31,7 @@ export function CheckStep({ draft, update, errors, attempt }: StepProps) {
     if (!attempt()) return;
     const feeds = buildStartFeeds(draft);
     downloadXml(which === 'song' ? feeds.songXml : feeds.artistXml, names[which]);
+    update(takenFiles);
   };
   return (
     <>
@@ -113,7 +114,13 @@ type Checks = Partial<Record<StartFile, FileCheck>>;
 function openInEditor(draft: StartDraft): boolean {
   const { album, publisher } = buildStartFeeds(draft);
   const urls = startFeedUrls(draft);
-  if (!albumStorage.save(album) || !publisherStorage.save({ ...publisher, sourceUrl: urls.artist || undefined }) || !feedTypeStorage.save('album')) return false;
+  const before = albumStorage.load();
+  if (!albumStorage.save(album)) return false;
+  if (!publisherStorage.save({ ...publisher, sourceUrl: urls.artist || undefined }) || !feedTypeStorage.save('album')) {
+    if (before) albumStorage.save(before);
+    else albumStorage.clear();
+    return false;
+  }
   // Credentials of another feed that was imported before must not save over it.
   pendingHostedStorage.clear();
   welcomeStorage.markSeen();
@@ -126,8 +133,12 @@ function editorQuestion(draft: StartDraft): string | null {
   const album = albumStorage.load();
   const publisher = publisherStorage.load();
   if (!hasEditorWork(album, publisher)) return null;
-  if (album?.podcastGuid === draft.songFeedGuid) return 'This song is in the editor already. If you changed it there, those changes are lost. Replace it?';
-  const name = album?.title?.trim() || publisher?.title?.trim();
+  const otherAlbum = hasEditorWork(album, null) && album?.podcastGuid !== draft.songFeedGuid;
+  const otherPublisher = hasEditorWork(null, publisher) && publisher?.podcastGuid !== draft.artistFeedGuid;
+  if (!otherAlbum && !otherPublisher) {
+    return 'This song is in the editor already. If you changed the song or your artist page there, those changes are lost. Replace them?';
+  }
+  const name = (otherAlbum && album?.title?.trim()) || (otherPublisher && publisher?.title?.trim());
   return `The editor holds other work in this browser${name ? `: ${name}` : ''}. If you did not save it, it is lost. Replace it with your new song?`;
 }
 
@@ -191,9 +202,9 @@ export function OnlineStep({ draft, update, errors, attempt }: StepProps) {
     let songTold = draft.told.song !== 'no';
     for (const which of FILES) {
       if (draft.told[which] !== 'no') continue;
-      // Only for a file that MSP could not read, or that the server refused before this press.
-      const force = checks[which]?.state === 'unread' || said?.refused === which;
-      const result = await tellApps(urls[which], which, draft, force);
+      let result = await tellApps(urls[which], which, draft, said?.refused === which);
+      // MSP could not read this file in the check, and the button said "anyway". Forced only when the server cannot read it either.
+      if (result.state === 'refused' && checks[which]?.state === 'unread') result = await tellApps(urls[which], which, draft, true);
       if (result.state !== 'told') {
         const about = which === 'song' ? 'Your song was not sent.' : songTold ? 'Your song was sent, but your artist page was not.' : 'Your artist page was not sent.';
         // The server reads the file once more, so its answer can differ from the check above it.
@@ -231,7 +242,7 @@ export function OnlineStep({ draft, update, errors, attempt }: StepProps) {
         <p>These pages are for your first song only. A new start here makes a new artist page. Do not upload it over this one: this song would lose its artist page.</p>
         <h2>Do you want to add more?</h2>
         <p>Lyrics, credits and more are in the editor. After a change there, download the file and upload it over the old one.</p>
-        <p>For your next song, use the editor too: make the song there, and add it to your artist page.</p>
+        <p>For your next song, use the editor too: make the song there, and add it to your artist page, which the editor calls Publisher.</p>
         <EditorButton draft={draft} />
       </>
     );
@@ -262,7 +273,9 @@ export function OnlineStep({ draft, update, errors, attempt }: StepProps) {
           </section>
         );
       })}
-      {draft.place === 'folder' && <p className="start-hint">Not the right addresses? <a href="#check">Go back one page</a> and change the folder.</p>}
+      <p className="start-hint">
+        {draft.place === 'folder' ? 'Not the right addresses, or do you need the files again?' : 'Do you need the files again?'} <a href="#check">Go back one page</a>.
+      </p>
       <div className="start-downloads">
         <button type="button" className={`btn ${canTell ? 'btn-secondary' : 'btn-primary'}`} disabled={busy !== null} onClick={() => void check()}>
           {busy === 'check' ? 'Reading both files…' : 'Check my files'}

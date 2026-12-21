@@ -102,6 +102,8 @@ export function StartPage() {
     firstDraft.current = fresh;
     setDraft(fresh);
     setTried(null);
+    // At once: from the "Done" page the new heading would write the old step into the address again.
+    setStep('need');
     window.location.hash = 'need';
   };
 

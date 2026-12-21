@@ -66,7 +66,7 @@ One topic per page, Back and Next, "Step 2 of 6". Next says what is missing inst
 
 ## Checking and announcing
 
-- "Check my files" uses the existing pre-flight (`verifyFeedUrl`) and `/api/proxy-feed`. It compares the GUID in each file with the draft, so a wrong or old file is named.
+- "Check my files" reads each file through `/api/proxy-feed`, which answers with the file or with a code for each failure. It compares the GUID in each file with the draft, so a wrong or old file is named.
 - "Tell the music apps" calls `/api/pubnotify` for both feeds, each with its medium. Nothing is sent before that press. A guard refusal is shown in plain words, with the same "Submit anyway" latch as the editor.
 
 ## Coming back: "Add a release" (second PR)

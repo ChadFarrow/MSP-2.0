@@ -5,7 +5,7 @@
 //
 // Every step can run again: it looks at what the store holds now and does what is left. The code
 // reads both places, so an account's list is complete before, between and after the steps.
-import { del } from '@vercel/blob';
+import { del, list } from '@vercel/blob';
 import {
   INDEX_PREFIX,
   OLD_INDEX_PREFIX,
@@ -36,7 +36,7 @@ export interface MoveReport {
   recent: number;
   /** Files that could not be read, or that are not at their own path: left alone. */
   unreadable: number;
-  /** Accounts that the step changed, and those where the store refused. */
+  /** Accounts that the step changed, and those it left because the store refused or a save came between. */
   changed?: number;
   failed?: number;
 }
@@ -53,6 +53,13 @@ async function inBatches<T>(items: T[], work: (item: T) => Promise<void>): Promi
   for (let i = 0; i < items.length; i += AT_A_TIME) {
     await Promise.all(items.slice(i, i + AT_A_TIME).map(work));
   }
+}
+
+/** Is the file as it was when it was read? list() has no delay. No place: is there still no file? */
+async function isUnchanged(place: Place | undefined, path: string): Promise<boolean> {
+  const { blobs } = await list({ prefix: path });
+  const now = blobs.find(b => b.pathname === path);
+  return now?.uploadedAt.getTime() === place?.file.uploadedAt.getTime();
 }
 
 const lacks = (place: Place | undefined, other: Place) =>
@@ -105,6 +112,11 @@ export async function moveAccountIndex(step: 'count' | MoveStep): Promise<MoveRe
   let failed = 0;
   await inBatches(todo[step], async ({ emailHash, old, current }) => {
     try {
+      const same = await Promise.all([
+        isUnchanged(old, oldIndexBlobPath(emailHash)),
+        isUnchanged(current, indexBlobPath(emailHash))
+      ]);
+      if (same.includes(false)) throw new Error('saved since it was read');
       const all = mergeFeedIds(old?.feedIds ?? null, current?.feedIds ?? null);
       // A file that is not there yet is never overwritten: a save can make it at this moment.
       if (step === 'copy') await writeAccountIndex(indexBlobPath(emailHash), emailHash, all, { allowOverwrite: !!current });

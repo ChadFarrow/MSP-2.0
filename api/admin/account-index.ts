@@ -21,6 +21,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
+  // A preview has the same store, but its key can be another one: its paths would be wrong there.
+  if (process.env.VERCEL_ENV === 'preview') {
+    return res.status(403).json({ error: 'The move runs on production only' });
+  }
+
   const step = req.method === 'GET' ? 'count' : (req.body as { step?: unknown } | undefined)?.step;
   if (step !== 'count' && !MOVE_STEPS.includes(step as MoveStep)) {
     return res.status(400).json({ error: `step must be one of: ${MOVE_STEPS.join(', ')}` });

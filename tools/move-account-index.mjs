@@ -33,6 +33,7 @@ if (!key) {
 
 const res = await fetch(`${BASE}/api/admin/account-index`, {
   method: step ? 'POST' : 'GET',
+  redirect: 'error', // the key goes to this host only
   headers: { 'User-Agent': USER_AGENT, 'x-admin-key': key, ...(step && { 'Content-Type': 'application/json' }) },
   ...(step && { body: JSON.stringify({ step }) })
 });
@@ -50,5 +51,5 @@ console.log(`  old files that can go      ${report.toDelete}`);
 console.log(`  old files to restore       ${report.toRestore}  (only for the way back)`);
 console.log(`  written just now, skipped  ${report.recent}`);
 console.log(`  not readable, skipped      ${report.unreadable}`);
-if (step) console.log(`${report.changed} changed, ${report.failed} failed. Wait two minutes, then count again.`);
+if (step) console.log(`${report.changed} changed.${report.failed ? ` ${report.failed} left: run the step again.` : ''} Wait two minutes, then count.`);
 if (report.failed || report.unreadable) process.exitCode = 2;

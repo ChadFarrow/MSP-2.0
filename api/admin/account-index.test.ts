@@ -7,6 +7,8 @@ interface File { body: string; uploadedAt: Date }
 const files = new Map<string, File>();
 const cdn = new Map<string, { body: string; until: number }>();
 const broken = new Set<string>();
+/** Something that happens right after a file was read. */
+const afterRead = new Map<string, () => void>();
 const url = (path: string) => `https://store.test/${path}`;
 const write = (path: string, body: string) => { files.set(path, { body, uploadedAt: new Date() }); };
 
@@ -49,7 +51,7 @@ const count = async () => (await call('GET')).body;
 const run = async (step: string) => (await call('POST', step)).body;
 
 beforeEach(() => {
-  files.clear(); cdn.clear(); broken.clear();
+  files.clear(); cdn.clear(); broken.clear(); afterRead.clear();
   vi.clearAllMocks();
   vi.stubEnv('MSP_EMAIL_HASH_KEY', 'k'.repeat(32));
   vi.stubEnv('MSP_ADMIN_KEY', KEY);
@@ -60,6 +62,7 @@ beforeEach(() => {
     const body = copy && Date.now() < copy.until ? copy.body : files.get(path)?.body;
     if (broken.has(path) || body === undefined) return { ok: false, status: 500, text: async () => '' };
     cdn.set(path, { body, until: copy && Date.now() < copy.until ? copy.until : Date.now() + 60_000 });
+    afterRead.get(path)?.();
     return { ok: true, status: 200, text: async () => body };
   }));
 });
@@ -117,6 +120,17 @@ describe('/api/admin/account-index', () => {
     vi.stubEnv('MSP_ADMIN_KEY', '');
     expect((await call('POST', 'copy', { 'x-admin-key': '' })).status).toBe(401);
     expect(writes()).toBe(0);
+  });
+
+  it('does nothing from a preview, which has the same store', async () => {
+    seedOld(A, ['one']);
+    later();
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    expect((await call('GET')).status).toBe(403);
+    expect((await call('POST', 'copy')).status).toBe(403);
+    expect(writes()).toBe(0);
+    vi.stubEnv('VERCEL_ENV', 'production');
+    expect(await run('copy')).toMatchObject({ changed: 1 });
   });
 
   it('only counts on a GET, and names no account', async () => {
@@ -186,6 +200,25 @@ describe('/api/admin/account-index', () => {
     later();
     expect(await run('delete-old')).toMatchObject({ toCopy: 1, changed: 0 });
     expect(await run('copy')).toMatchObject({ changed: 1 });
+  });
+
+  it.each(['copy', 'delete-old', 'restore-old'])('%s leaves an account alone that is saved while the step runs', async step => {
+    // copy: the new file lacks an entry; restore-old: the old one does; delete-old: they are equal.
+    const lists = { copy: [['1'], ['1', '2']], 'delete-old': [['1'], ['1']], 'restore-old': [['1', '2'], ['1']] }[step]!;
+    write(indexBlobPath(A), JSON.stringify({ emailHash: A, feedIds: lists[0] }));
+    seedOld(A, lists[1]);
+    later();
+    const saved = step === 'delete-old' ? oldIndexBlobPath(A) : step === 'copy' ? indexBlobPath(A) : oldIndexBlobPath(A);
+    afterRead.set(indexBlobPath(A), () => { afterRead.clear(); write(saved, JSON.stringify({ emailHash: A, feedIds: [...lists[0], 'just saved'] })); });
+    vi.mocked(put).mockClear();
+    expect(await run(step)).toMatchObject({ changed: 0, failed: 1 });
+    expect(writes()).toBe(0);
+    expect(idsAt(saved)).toContain('just saved');
+    later();
+    await run('copy');
+    later();
+    expect(await getAccountFeedIds(A)).toContain('just saved');
+    expect(idsAt(indexBlobPath(A))).toContain('just saved');
   });
 
   it('leaves a file alone that it cannot read, or whose path is not its own', async () => {

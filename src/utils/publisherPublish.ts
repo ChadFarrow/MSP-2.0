@@ -384,8 +384,9 @@ export async function processCatalogFeed(
 
       if (saved) {
         // Notify PI in background (don't wait). Not for a draft: only the server knows that
-        // the album is one, and its artist has not released it.
-        if (!saved.isDraft) {
+        // the album is one, and its artist has not released it. Nor for a hidden album: this
+        // call also registers a feed, and the save itself sent the ping that a hidden one needs.
+        if (!saved.isDraft && !album.itunesBlock) {
           notifyPodcastIndex(feedUrl, album.medium).catch(err => console.warn('PI notification failed:', err));
         }
         return {

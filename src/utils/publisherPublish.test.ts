@@ -231,6 +231,16 @@ describe('processCatalogFeed and Podcast Index', () => {
     expect(announced()).toEqual([]);
   });
 
+  it('links a hidden album and does not ask Podcast Index to list it', async () => {
+    withToken();
+    vi.mocked(updateHostedFeed).mockResolvedValue({ success: true, isDraft: false });
+    vi.mocked(fetchCatalogFeedXml).mockResolvedValue(albumXml('<itunes:block>Yes</itunes:block>'));
+    const result = await processCatalogFeed(item(MSP_URL), PUBLISHER, PUBLISHER_URL);
+    expect(result.status).toBe('updated');
+    expect(vi.mocked(updateHostedFeed).mock.calls[0][2]).toContain('<itunes:block>Yes</itunes:block>');
+    expect(announced()).toEqual([]);
+  });
+
   it('announces an album that is public, with its medium', async () => {
     withToken();
     vi.mocked(updateHostedFeed).mockResolvedValue({ success: true, isDraft: false });

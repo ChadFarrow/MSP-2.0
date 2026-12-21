@@ -177,7 +177,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
   const emailSession = getEmailSession();
   const isEmailLinked = !!(hostedInfo?.ownerEmailHash && emailSession?.emailHash === hostedInfo.ownerEmailHash);
 
-  // An upload or a claim writes the record again when it ends, so Unlink waits for it.
+  // An upload or a claim writes the record again when it ends, so Unlink and Restore wait for it.
   const hostedBusy = loading || linkingNostr || linkingEmail;
   // The edit token that Unlink deletes. None: an account owns the feed, and nothing is lost.
   const tokenToLose = [hostedInfo, legacyHostedInfo, oldUrlFailure?.info].find((info) => info?.editToken);
@@ -1070,6 +1070,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     <button
       style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', fontSize: '0.7rem', textDecoration: 'underline', cursor: 'pointer', marginTop: '4px', padding: '6px 0' }}
       onClick={() => { setPendingToken(null); setShowRestore(true); }}
+      disabled={hostedBusy}
     >
       Already have a feed with an edit token? Restore it
     </button>
@@ -1537,7 +1538,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                     >
                       Copy URL
                     </button>
-                    {!askUnlink && (
+                    {!(askUnlink && tokenToLose) && (
                       <button
                         className="btn btn-secondary"
                         style={{ fontSize: '0.75rem' }}

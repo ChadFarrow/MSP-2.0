@@ -33,6 +33,7 @@ import { PublisherEditor } from './components/Editor/PublisherEditor';
 import { AdminPage } from './components/admin/AdminPage';
 import { VerifyMagicLink } from './pages/VerifyMagicLink';
 import { ChartsPage } from './pages/ChartsPage';
+import { StartPage } from './pages/StartPage';
 import type { Album, Track } from './types/feed';
 // The 40px header logo. Points at the 192px file in public/ rather than importing
 // assets/msp-logo.png, which is a 1024x1024 PNG weighing 1,810,143 bytes — the
@@ -599,6 +600,16 @@ function App() {
   const isAdminRoute = window.location.pathname === '/admin';
   const isChartsRoute = window.location.pathname === '/charts';
   const isVerifyRoute = window.location.pathname === '/auth/verify';
+  const isStartRoute = window.location.pathname === '/start';
+
+  if (isStartRoute) {
+    // The first release setup. Outside FeedProvider: it must not touch the editor's drafts.
+    return (
+      <ThemeProvider>
+        <StartPage />
+      </ThemeProvider>
+    );
+  }
 
   if (isVerifyRoute) {
     return (

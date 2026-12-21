@@ -30,6 +30,9 @@ export interface Sharer {
   percent: string;
 }
 
+/** Were the music apps told of a feed? `unsure`: yes, but MSP could not read the file first. */
+export type Told = 'no' | 'yes' | 'unsure';
+
 export interface StartDraft {
   version: 1;
   step: StartStep;
@@ -62,8 +65,7 @@ export interface StartDraft {
   /** Typed on the last page when `place` is 'later'. Never in the files: they are online by then. */
   songFeedUrl: string;
   artistFeedUrl: string;
-  /** Which of the two feeds the music apps were told about. */
-  told: { song: boolean; artist: boolean };
+  told: { song: Told; artist: Told };
 }
 
 const TEXT_FIELDS = [
@@ -102,12 +104,13 @@ export function createStartDraft(browserLanguage?: string, now = new Date()): St
     sharers: [],
     place: '',
     folderUrl: '', songFeedUrl: '', artistFeedUrl: '',
-    told: { song: false, artist: false }
+    told: { song: 'no', artist: 'no' }
   };
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+const readTold = (value: unknown): Told => (value === 'yes' || value === 'unsure' ? value : 'no');
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
 /**
@@ -135,7 +138,7 @@ export function readStartDraft(stored: unknown): StartDraft | null {
       [id, name, address, percent].every(value => typeof value === 'string') && id
         ? [{ id: text(id), name: text(name), address: text(address), percent: text(percent) }]
         : []),
-    told: { song: told.song === true, artist: told.artist === true }
+    told: { song: readTold(told.song), artist: readTold(told.artist) }
   };
   for (const field of TEXT_FIELDS) draft[field] = text(stored[field]);
   return draft;
@@ -150,10 +153,10 @@ export function editDraft(draft: StartDraft, change: Partial<StartDraft>, now = 
   if (changed.length === 0) return draft;
   const next = { ...draft, ...change };
   if (changed.some(field => !NOT_IN_FILES.includes(field))) {
-    return { ...next, changedAt: formatRFC822Date(now), told: { song: false, artist: false } };
+    return { ...next, changedAt: formatRFC822Date(now), told: { song: 'no', artist: 'no' } };
   }
-  if (changed.includes('songFeedUrl')) next.told = { ...next.told, song: false };
-  if (changed.includes('artistFeedUrl')) next.told = { ...next.told, artist: false };
+  if (changed.includes('songFeedUrl')) next.told = { ...next.told, song: 'no' };
+  if (changed.includes('artistFeedUrl')) next.told = { ...next.told, artist: 'no' };
   return next;
 }
 
@@ -185,6 +188,9 @@ function addressProblem(value: string): string | null {
   }
   return null;
 }
+
+/** An address that a browser can open: worth a preview. */
+export const isWebAddress = (value: string): boolean => !!normalizeFeedUrl(value) && !addressProblem(value);
 
 /** The same for the address of a feed file or its folder, which Podcast Index takes with fewer characters. */
 function feedAddressProblem(value: string): string | null {

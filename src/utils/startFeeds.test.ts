@@ -144,12 +144,12 @@ describe('createStartDraft', () => {
 });
 
 describe('editDraft', () => {
-  const told = { song: true, artist: true };
+  const told = { song: 'yes', artist: 'unsure' } as const;
   it('dates the files again and forgets the announcement when an answer changes', () => {
     const draft = complete({ told });
     const edited = editDraft(draft, { songTitle: 'High Tide' }, new Date('2026-12-22T08:30:15.900Z'));
     expect(edited.changedAt).toBe('Tue, 22 Dec 2026 08:30:15 GMT');
-    expect(edited.told).toEqual({ song: false, artist: false });
+    expect(edited.told).toEqual({ song: 'no', artist: 'no' });
     expect(edited.publishedAt).toBe(draft.publishedAt);
     expect(edited.trackGuid).toBe(draft.trackGuid);
   });
@@ -159,7 +159,7 @@ describe('editDraft', () => {
       expect(editDraft(draft, change, new Date('2027-01-01')).changedAt).toBe(draft.changedAt);
     });
   it('forgets the announcement of a feed whose address changes', () => {
-    expect(editDraft(complete({ told, place: 'later' }), { songFeedUrl: 'https://cdn.example/9.xml' }).told).toEqual({ song: false, artist: true });
+    expect(editDraft(complete({ told, place: 'later' }), { songFeedUrl: 'https://cdn.example/9.xml' }).told).toEqual({ song: 'no', artist: 'unsure' });
   });
 });
 
@@ -239,7 +239,7 @@ describe('furthestStep', () => {
 describe('readStartDraft', () => {
   const stored = (change: object) => JSON.parse(JSON.stringify({ ...complete({ sharers: [sharer()] }), ...change }));
   it('gives a stored draft back', () => {
-    const draft = complete({ sharers: [sharer()] });
+    const draft = complete({ sharers: [sharer()], told: { song: 'yes', artist: 'unsure' } });
     expect(readStartDraft(JSON.parse(JSON.stringify(draft)))).toEqual(draft);
   });
   it.each([null, 'x', 7, [], {}])('reads %o as no draft', value => expect(readStartDraft(value)).toBeNull());
@@ -247,7 +247,7 @@ describe('readStartDraft', () => {
     expect(readStartDraft(stored(change))).toBeNull());
   it('reads a field of the wrong type as empty, and drops a damaged person', () => {
     const draft = readStartDraft(stored({ songTitle: null, explicit: 'yes', step: 'moon', place: 4, told: null, sharers: [null, 'x', { name: 3 }, sharer()] }));
-    expect(draft).toMatchObject({ songTitle: '', explicit: false, step: 'need', place: '', told: { song: false, artist: false } });
+    expect(draft).toMatchObject({ songTitle: '', explicit: false, step: 'need', place: '', told: { song: 'no', artist: 'no' } });
     expect(draft?.sharers).toEqual([sharer()]);
   });
 });

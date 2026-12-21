@@ -69,6 +69,16 @@ describe('tellApps', () => {
     expect(paramsOf(send.mock.calls[0][0])).toEqual({ url: URLS.song, guid: draft.songFeedGuid, medium: 'music' });
     expect(paramsOf(send.mock.calls[1][0])).toEqual({ url: URLS.artist, guid: draft.artistFeedGuid, medium: 'publisher', force: '1' });
   });
+  it.each([true, 'true'])('is sure when Podcast Index queued a new feed (status %o): it has no id yet', async status => {
+    const send = async () => json(200, { success: true, podcastIndexId: null, addResult: { httpStatus: 200, status, description: 'Feed added' } });
+    expect(await tellApps(URLS.song, 'song', draft, false, send)).toEqual({ state: 'told', sure: true });
+  });
+  it('is not sure when Podcast Index gave no clear answer', async () => {
+    for (const addResult of [{ httpStatus: 200, description: 'empty response body' }, { error: 'fetch failed' }]) {
+      const send = async () => json(200, { success: true, podcastIndexId: null, addResult });
+      expect(await tellApps(URLS.song, 'song', draft, false, send)).toEqual({ state: 'told', sure: false });
+    }
+  });
   it('is not sure when Podcast Index did not take the feed', async () => {
     const send = async () => json(200, { success: true, podcastIndexId: null, addResult: { httpStatus: 400, description: 'Bad feed' } });
     expect(await tellApps(URLS.song, 'song', draft, false, send)).toEqual({ state: 'told', sure: false });

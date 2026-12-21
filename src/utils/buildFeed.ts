@@ -205,7 +205,7 @@ function buildSplits(artist: BuildFeedDraft['artist'], draftSplits: SplitDraft[]
   for (const { name, address, split } of others) recipients = withRecipientAdded(recipients, payee(name, address, split));
   if (recipients.length === 0) {
     if (splits.length > 0) {
-      errors.push({ field: 'artist.lightningAddress', code: 'no_payee', message: 'The splits pay only MSP 2.0 and Podcast Index. Send the Lightning address of the artist.' });
+      errors.push({ field: song === undefined ? 'artist.lightningAddress' : path, code: 'no_payee', message: `${prefix}The splits pay only MSP 2.0 and Podcast Index. Send the Lightning address of the artist.` });
     }
     return { recipients, errors, warnings };
   }

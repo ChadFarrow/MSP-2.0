@@ -90,22 +90,22 @@ own web host. A person who has no web host can use the editor page instead
 
 The agent does these steps:
 
-1. Ask the person for the parts below, in plain words. Ask for a few at a time.
-2. Call `POST https://musicsideproject.com/api/v1/build-feed` with JSON.
-3. Answer 422: ask the person for only the parts that it names. Then call again.
-4. Answer 200: give the person the XML files, and read the warnings to them.
-5. Keep the JSON with all GUIDs and dates for the next time.
-6. When the person says that the files are online, call `published`.
+1. Ask for the album, then for one song after the other, as below. Use plain
+   words, and ask for a few parts at a time.
+2. Read everything back to the person in a short list, and correct it.
+3. Call `POST https://musicsideproject.com/api/v1/build-feed` with JSON.
+4. Answer 422: ask the person for only the parts that it names. Then call again.
+5. Answer 200: give the person the XML files, and read the warnings to them.
+6. Keep the JSON with all GUIDs and dates for the next time.
+7. When the person says that the files are online, call `published`.
 
-### What to ask
+### First the album
 
 The person must give:
 
 - The name of the artist or band.
 - The title of the album, and a few sentences about it.
 - The web address of the album cover: a square JPG or PNG, 1400 to 3000 pixels.
-- For each song, in the order of the album: the title, and the web address of
-  the MP3 file. The MP3 files must be online before the build.
 - The web address where the album feed will be, for example
   `https://example.com/my-album.xml`. The person picks it on their own host.
 
@@ -125,14 +125,53 @@ Ask for these too. The feed works without them:
 - Has the album, or an artist feed, been online before? Then read the GUIDs and
   the dates of the songs from the old feed, and send them. See "GUIDs".
 
-MSP reads the size and the length of each MP3 file itself. When it cannot, the
-answer 422 asks for `lengthBytes` or `durationSeconds`.
+Say that these can go in too, and ask which ones the person wants:
+
+- `credits`: the people who made the album, each with a name and one or more
+  roles, such as `vocalist`, `songwriter` or `producer`. A website, a photo and
+  a Nostr key (`npub1…`) of each person can go with it.
+- `explicit`: does the album have explicit words?
+- `keywords`: words that people search for.
+- `location`: where the artist is based, and `locationAbout`: a place that the
+  music is about. Everyone can read them: a town, never a home address.
+- `funding`: links where people can support the artist, such as a shop.
+- `extraImages`: more pictures, such as a wide `banner` or a `social` card.
+- `artist.npub`: the public Nostr key of the artist.
+
+### Then one song after the other
+
+In the order of the album. The person must give for each song:
+
+- The title.
+- The web address of the MP3 file. It must be online before the build. MSP
+  reads the size and the length of the file itself. When it cannot, the answer
+  422 asks for `lengthBytes` or `durationSeconds`.
+
+Ask for these at each song. Without them the song uses what the album has:
+
+- `artUrl`: a picture of its own? Without it: the album cover.
+- `splits`: does the money of this song go to other people, or in other parts?
+  This list takes the place of the splits of the album, so name everyone but
+  the artist. An empty list gives the rest to the artist alone. MSP 2.0 and
+  Podcast Index get their 1% here too. Without `splits`: those of the album.
+- `credits`: other people than on the album? This list takes the place of the
+  credits of the album, so name everyone on the song.
+
+These can go in too:
+
+- `lyricsUrl`: the web address of a lyrics file with times (`.srt` or `.vtt`).
+- `description`: a few words about the song.
+- `explicit`: does this song have explicit words?
+
+When all songs are alike, ask once: "Do all songs have the album cover, the same
+splits and the same credits?" Then ask only for what is different.
 
 ### The request
 
 `GET https://musicsideproject.com/api/v1/build-feed` gives the JSON Schema of
-the request, with a description of each field, and this example. All names in it
-are invented:
+the request, with a description of each field and all roles for `credits`, and
+this example. All names in it are invented. The first song has only what it must
+have, the second one has everything:
 
 ```json
 {
@@ -152,7 +191,39 @@ are invented:
     "feedUrl": "https://paperlanterns.example.com/low-tide.xml",
     "artistFeedUrl": "https://paperlanterns.example.com/artist.xml",
     "guid": null,
-    "artistGuid": null
+    "artistGuid": null,
+    "explicit": false,
+    "keywords": "folk, harbor, duo",
+    "location": "Whitby, UK",
+    "funding": [
+      {
+        "url": "https://paperlanterns.example.com/shop",
+        "text": "Buy the vinyl"
+      }
+    ],
+    "extraImages": [
+      {
+        "url": "https://paperlanterns.example.com/low-tide/wide.jpg",
+        "purpose": "banner",
+        "alt": "A boat shed at dusk"
+      }
+    ],
+    "credits": [
+      {
+        "name": "Mara Lantern",
+        "roles": [
+          "vocalist",
+          "songwriter"
+        ],
+        "website": "https://paperlanterns.example.com/mara"
+      },
+      {
+        "name": "Sam Reef",
+        "roles": [
+          "drummer"
+        ]
+      }
+    ]
   },
   "otherAlbums": [
     {
@@ -162,7 +233,7 @@ are invented:
   ],
   "splits": [
     {
-      "name": "Sam (drums)",
+      "name": "Sam Reef",
       "lightningAddress": "sam@example.com",
       "split": 20
     }
@@ -182,7 +253,33 @@ are invented:
       "lengthBytes": 4718592,
       "durationSeconds": 196,
       "guid": null,
-      "publishedAt": null
+      "publishedAt": null,
+      "description": "Written in the last week of October.",
+      "artUrl": "https://paperlanterns.example.com/low-tide/02.jpg",
+      "explicit": false,
+      "lyricsUrl": "https://paperlanterns.example.com/low-tide/02.srt",
+      "credits": [
+        {
+          "name": "Mara Lantern",
+          "roles": [
+            "vocalist"
+          ]
+        },
+        {
+          "name": "June Oar",
+          "roles": [
+            "guitarist",
+            "producer"
+          ]
+        }
+      ],
+      "splits": [
+        {
+          "name": "June Oar",
+          "lightningAddress": "june@example.com",
+          "split": 30
+        }
+      ]
     }
   ]
 }
@@ -218,22 +315,32 @@ must never change, and no other album may use it.
   old `album.artistGuid`, and the older albums in `otherAlbums`. The new artist
   feed takes the place of the old one, so `otherAlbums` must have all of them.
 - A build holds only what is in the request. A feed made in the MSP editor or
-  with another tool can hold more: lyrics, credits, art and splits of one song.
-  A build would take these out. Change such a feed in the editor instead.
+  with another tool can hold more. Read the old feed first, and send all that it
+  has. These have no field here, for example, and a build would take them out: a second file
+  type of a song, several publishers of one album, a recommended first song, a
+  feed that is hidden from apps, and wallets that are not a Lightning address.
+  Change a feed with one of these in the editor instead.
 
 ### After the files are online
 
 Only when the person says that the files are online at the addresses in the
-request, and that apps may show them:
+request:
 
-`POST https://musicsideproject.com/api/v1/published` with
-`{"feedUrls": ["https://example.com/my-album.xml"]}`, 10 at most. Send the
-artist feed too. MSP reads each feed, adds a new one to the Podcast Index and
-sends a podping, so that apps look at it. This is public and cannot be undone.
-Call it once after each change of the files, never in a loop. The answer has
-`results`, each with `result`: `sent`, `already_sent` (a repeat within a few
-minutes) or `refused`, with a `message` that says why. MSP sends only a feed
-that it made.
+1. `POST https://musicsideproject.com/api/v1/published` with
+   `{"feedUrls": ["https://example.com/my-album.xml"], "checkOnly": true}`,
+   10 at most. Send the artist feed too. MSP reads each feed and sends nothing.
+2. Each `ready` in `results` has the `title`, the `guid` and `builtAt` (the time
+   of the build) that MSP found at the address. Ask the person: "MSP found Low
+   Tide, built today at 20:45. Is this the correct album, and may apps show it?"
+   Another title or `guid`, or an old `builtAt`, means a wrong or old file.
+3. Only after a yes, call it again without `checkOnly`. MSP adds a new feed to
+   the Podcast Index and sends a podping, so that apps look at it. This is
+   public and cannot be undone. Do it once after each change of the files, never
+   in a loop.
+
+The `result` of each feed is `ready` (only checked), `sent`, `already_sent` (a
+repeat within a few minutes) or `refused`, with a `message` that says why. MSP
+sends only a feed that it made and that is online at the address.
 
 ## Guides
 
@@ -247,7 +354,8 @@ that it made.
 
 - Build a feed only for a person who asks you to, as "Build a feed for a
   person" says. Call `published` only after this person says that the files are
-  online, and only for their own feeds.
+  online, and only for their own feeds. Without `checkOnly`, call it only after
+  they said yes to the title that MSP found.
 - Everything else is read only. Do not host a feed on MSP, use another way to
   submit to the Podcast Index or to send a podping, publish to Nostr, or
   request a sign-in email for a person. The person does these in the app, with

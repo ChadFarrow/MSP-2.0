@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildFeeds, filesToRead, imagesOf, imageWarnings, readBuildFeedRequest, type BuildFeedResult, type FileFacts } from './buildFeed';
-import { BUILD_FEED_EXAMPLE, MAX_TRACKS } from './buildFeedRequest';
+import { BUILD_FEED_EXAMPLE, BUILD_FEED_SCHEMA, CREDIT_ROLES, MAX_TRACKS } from './buildFeedRequest';
 import { getSaveBlockers } from './feedChecks';
+import type { JsonSchema } from './jsonShape';
 import { parsePublisherRssFeed, parseRssFeed } from './xmlParser';
 import { COMMUNITY_SUPPORT_RECIPIENTS } from '../types/feed';
 
@@ -12,11 +13,12 @@ const GUID = {
 };
 const [MSP, INDEX] = COMMUNITY_SUPPORT_RECIPIENTS.map(recipient => recipient.address);
 
-type Request = typeof BUILD_FEED_EXAMPLE;
+// All songs with all fields, the optional ones included.
+type Request = Omit<typeof BUILD_FEED_EXAMPLE, 'tracks'> & { tracks: Partial<Required<(typeof BUILD_FEED_EXAMPLE)['tracks'][number]>>[] };
 // Tests put wrong values in on purpose, so a change is not typed.
 type Change = (request: Request) => unknown;
 const request = (change: Change = () => {}) => {
-  const copy = structuredClone(BUILD_FEED_EXAMPLE);
+  const copy: Request = structuredClone(BUILD_FEED_EXAMPLE);
   change(copy);
   return copy;
 };
@@ -160,7 +162,7 @@ describe('GUIDs and dates', () => {
 });
 
 describe('splits', () => {
-  const alone: Change = r => { r.splits = []; };
+  const alone: Change = r => { r.splits = []; delete r.tracks[1].splits; };
 
   it('gives 1% to MSP 2.0 and 1% to Podcast Index once, and the rest to the artist', () => {
     expect(splitsOf(alone)).toEqual({ 'lanterns@example.com': 98, [MSP]: 1, [INDEX]: 1 });
@@ -197,7 +199,7 @@ describe('splits', () => {
   });
 
   it('takes splits without the address of the artist, and warns when they are not 100%', () => {
-    const noArtist = (split: number): Change => r => { set(r.artist, { lightningAddress: undefined }); set(r.splits[0], { split }); };
+    const noArtist = (split: number): Change => r => { delete r.tracks[1].splits; set(r.artist, { lightningAddress: undefined }); set(r.splits[0], { split }); };
     expect(splitsOf(noArtist(98))).toEqual({ 'sam@example.com': 98, [MSP]: 1, [INDEX]: 1 });
     expect(warnings(noArtist(98))).toEqual([]);
     expect(warnings(noArtist(50))).toEqual(['splits splits_under_100']);
@@ -217,7 +219,125 @@ describe('splits', () => {
   });
 });
 
+describe('the splits of one song', () => {
+  const songSplits = (change?: Change) => albumOf(built(change)).tracks.map(({ overrideValue, value }) =>
+    (overrideValue ? Object.fromEntries(value!.recipients.map(({ address, split }) => [address, split])) : 'album'));
+
+  it('take the place of the splits of the album, with the same rule', () => {
+    expect(songSplits()).toEqual(['album', { 'lanterns@example.com': 68, 'june@example.com': 30, [MSP]: 1, [INDEX]: 1 }]);
+    expect(splitsOf()).toEqual({ 'lanterns@example.com': 78, 'sam@example.com': 20, [MSP]: 1, [INDEX]: 1 });
+    // Everyone, also an app that reads only the song, gets the 1% once.
+    expect(songSplits(r => { r.tracks[1].splits!.push({ name: 'MSP 2.0', lightningAddress: MSP, split: 1 }); })[1]).toEqual({ 'lanterns@example.com': 68, 'june@example.com': 30, [MSP]: 1, [INDEX]: 1 });
+  });
+
+  it('give the rest to the artist alone when the list is empty', () => {
+    expect(songSplits(r => { r.tracks[1].splits = []; })[1]).toEqual({ 'lanterns@example.com': 98, [MSP]: 1, [INDEX]: 1 });
+  });
+
+  it('are refused at the song, by the rules of the album', () => {
+    const song = (splits: Request['splits']): Change => r => { r.tracks[1].splits = splits; };
+    const june = BUILD_FEED_EXAMPLE.tracks[1].splits![0];
+    expect(errors(song([{ ...june, split: 98 }]))).toEqual(['tracks[1].splits splits_leave_nothing']);
+    expect(errors(song([june, june]))).toEqual(['tracks[1].splits[1].lightningAddress split_twice']);
+    expect(errors(song([{ ...june, lightningAddress: 'june' }]))).toEqual(['tracks[1].splits[0].lightningAddress bad_lightning_address']);
+    expect(errors(song([{ ...june, lightningAddress: 'lanterns@example.com' }]))).toEqual(['tracks[1].splits[0].lightningAddress split_is_artist']);
+    const result = build(request(song([{ ...june, split: 0.5 }])));
+    expect(result.ok ? [] : result.errors).toEqual([{ field: 'tracks[1].splits[0].split', code: 'wrong_type', message: 'Song 2: Split 1: Percent must be a whole number.' }]);
+  });
+
+  it('never leave a song with no one to pay while the album has someone', () => {
+    const noArtist = (splits: Request['splits']): Change => r => { set(r.artist, { lightningAddress: undefined }); r.tracks[1].splits = splits; };
+    expect(errors(noArtist([]))).toEqual(['tracks[1].splits no_payee']);
+    expect(errors(noArtist([{ name: 'MSP', lightningAddress: MSP, split: 1 }]))).toContain('tracks[1].splits no_payee');
+  });
+});
+
+describe('the fields that a feed can do without', () => {
+  it('put into the album feed what the form of the editor puts there', () => {
+    expect(albumOf(built(r => set(r.album, { explicit: true, locationAbout: 'Robin Hood\'s Bay, UK' })))).toMatchObject({
+      explicit: true, keywords: 'folk, harbor, duo',
+      locations: [{ text: 'Whitby, UK', rel: 'creator' }, { text: "Robin Hood's Bay, UK", rel: 'subject' }],
+      funding: BUILD_FEED_EXAMPLE.album.funding,
+      podcastImages: [{ href: BUILD_FEED_EXAMPLE.album.extraImages[0].url, purpose: 'banner', alt: 'A boat shed at dusk' }],
+      persons: [
+        { name: 'Mara Lantern', href: 'https://paperlanterns.example.com/mara', roles: [{ group: 'music', role: 'vocalist' }, { group: 'writing', role: 'songwriter' }] },
+        { name: 'Sam Reef', roles: [{ group: 'music', role: 'drummer' }] }
+      ]
+    });
+  });
+
+  it('put into a song its art, lyrics, words, credits and mark', () => {
+    const [first, second] = albumOf(built(r => set(r.tracks[1], { explicit: true }))).tracks;
+    expect(second).toMatchObject({
+      description: 'Written in the last week of October.', trackArtUrl: 'https://paperlanterns.example.com/low-tide/02.jpg', explicit: true,
+      transcriptUrl: 'https://paperlanterns.example.com/low-tide/02.srt', transcriptType: 'application/x-subrip', overridePersons: true,
+      persons: [{ name: 'Mara Lantern' }, { name: 'June Oar', roles: [{ group: 'music', role: 'guitarist' }, { group: 'creative direction', role: 'producer' }] }]
+    });
+    expect(first).toMatchObject({ explicit: false, overridePersons: false, overrideValue: false });
+    expect(first.transcriptUrl || first.description).toBeFalsy();
+  });
+
+  it('take the public Nostr key of the artist and of a person, and refuse another key', () => {
+    const npub = `npub1${'q'.repeat(58)}`;
+    const album = albumOf(built(r => { set(r.artist, { npub }); set(r.album.credits[0], { npub, photoUrl: 'https://example.com/mara.jpg' }); }));
+    expect(album).toMatchObject({ artistNpub: npub, persons: [{ npub, img: 'https://example.com/mara.jpg' }, {}] });
+    expect(errors(r => { set(r.artist, { npub: `nsec1${'q'.repeat(58)}` }); set(r.album.credits[0], { npub: 'mara' }); })).toEqual(['artist.npub bad_format', 'album.credits[0].npub bad_format']);
+  });
+
+  it('take every role of the editor, and name the roles when one is not known', () => {
+    for (let i = 0; i < CREDIT_ROLES.length; i += 10) {
+      const roles = CREDIT_ROLES.slice(i, i + 10);
+      expect(albumOf(built(r => set(r.album.credits[0], { roles }))).persons[0].roles.map(({ role }) => role)).toEqual(roles);
+    }
+    const result = build(request(r => set(r.tracks[1].credits![0], { roles: ['singer'] })));
+    expect(result.ok ? [] : result.errors).toEqual([{ field: 'tracks[1].credits[0].roles[0]', code: 'not_in_list', message: expect.stringMatching(/^Song 2: Credit 1: Role 1: .*vocalist/) }]);
+  });
+
+  it.each([['02.vtt', 'text/vtt'], ['02.VTT?v=2', 'text/vtt'], ['02.json', 'application/json'], ['02.txt', 'text/plain'], ['02.html#a', 'text/html']])('know the type of the lyrics file %s', (file, type) => {
+    const change: Change = r => set(r.tracks[1], { lyricsUrl: `https://example.com/${file}` });
+    expect(albumOf(built(change)).tracks[1].transcriptType).toBe(type);
+    expect(warnings(change)).toEqual([]);
+  });
+
+  it('warn when the type of a lyrics file is not known', () => {
+    expect(warnings(r => set(r.tracks[1], { lyricsUrl: 'https://example.com/lyrics' }))).toEqual(['tracks[1].lyricsUrl lyrics_type_unknown']);
+  });
+
+  it('are the same after a second build, and gone when the request leaves them out', () => {
+    const second = albumOf(built(r => r.tracks.reverse())).tracks[0];
+    expect(second).toMatchObject({ title: 'Salt on the Window', overrideValue: true, overridePersons: true });
+    const less = albumOf(built(r => { r.tracks = [r.tracks[0]]; r.album.credits = []; r.album.funding = []; }));
+    expect([less.persons, less.funding]).toEqual([[], []]);
+  });
+
+  it('refuse what is not true or false, a purpose that is not known, and a place that is too long', () => {
+    expect(errors(r => { set(r.album, { explicit: 'yes', location: 'x'.repeat(129) }); set(r.album.extraImages[0], { purpose: 'wide' }); set(r.tracks[1], { explicit: 1 }); }))
+      .toEqual(['album.explicit wrong_type', 'album.location too_long', 'album.extraImages[0].purpose not_in_list', 'tracks[1].explicit wrong_type']);
+  });
+});
+
 describe('mistakes', () => {
+  // An address that webAddresses() does not list goes into the feed with no check.
+  it('checks every web address and Lightning address of the schema', () => {
+    const paths: (string | number)[][] = [];
+    const walk = (schema: JsonSchema, path: (string | number)[]): void => {
+      if (schema.properties) Object.entries(schema.properties).forEach(([name, part]) => walk(part, [...path, name]));
+      else if (schema.items) walk(schema.items, [...path, 0]);
+      else if (/url$|^website$|^lightningAddress$/i.test(String(path.at(-1)))) paths.push(path);
+    };
+    walk(BUILD_FEED_SCHEMA, []);
+    expect(paths.length).toBeGreaterThan(16);
+    for (const path of paths) {
+      const input = request(r => { r.tracks = [r.tracks[1]]; });
+      let at = input as unknown as Record<string | number, never>;
+      for (const step of path.slice(0, -1)) at = at[step];
+      at[path.at(-1)!] = 'javascript:alert(1)' as never;
+      const field = path.reduce<string>((text, step) => (typeof step === 'number' ? `${text}[${step}]` : text ? `${text}.${step}` : step), '');
+      const result = build(input);
+      expect(result.ok ? [] : result.errors.map(error => error.field), field).toContain(field);
+    }
+  });
+
   it('reports all of them at once, each at its field', () => {
     expect(errors(r => {
       set(r.artist, { name: '', lightningAddress: 'nobody', bio: undefined });
@@ -295,11 +415,14 @@ describe('warnings', () => {
 
   it('has the rules of the editor for a picture, at the field of the picture', () => {
     const { album, artistFeed } = built();
-    const [cover, photo] = imagesOf(album, artistFeed);
-    expect([cover, photo]).toEqual([BUILD_FEED_EXAMPLE.album.coverUrl, BUILD_FEED_EXAMPLE.artist.photoUrl]);
+    const [cover, wide, song, photo] = imagesOf(album, artistFeed);
+    expect([cover, wide, song, photo]).toEqual([BUILD_FEED_EXAMPLE.album.coverUrl, BUILD_FEED_EXAMPLE.album.extraImages[0].url, BUILD_FEED_EXAMPLE.tracks[1].artUrl, BUILD_FEED_EXAMPLE.artist.photoUrl]);
     const check = (results: Parameters<typeof imageWarnings>[2]) => imageWarnings(album, artistFeed, results).map(({ field, code }) => `${field} ${code}`);
     expect(check({ [cover]: { status: 'ok', width: 3000, height: 3000 }, [photo]: { status: 'ok' } })).toEqual([]);
     expect(check({ [cover]: { status: 'ok', width: 600, height: 600 }, [photo]: { status: 'ok', width: 1600, height: 900 } })).toEqual(['album.coverUrl artwork_size', 'artist.photoUrl artwork_not_square']);
     expect(check({ [cover]: { status: 'broken' }, [photo]: { status: 'broken' } })).toEqual(['album.coverUrl link_broken', 'artist.photoUrl link_broken']);
+    // Only a cover must be square.
+    expect(check({ [wide]: { status: 'ok', width: 3000, height: 1000 }, [song]: { status: 'ok', width: 3000, height: 1000 } })).toEqual(['tracks[1].artUrl artwork_not_square']);
+    expect(check({ [wide]: { status: 'broken' }, [song]: { status: 'broken' } })).toEqual(['album.extraImages[0].url link_broken', 'tracks[1].artUrl link_broken']);
   });
 });

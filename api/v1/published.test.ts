@@ -16,7 +16,7 @@ vi.mock('fast-xml-parser', async importOriginal => {
 });
 vi.mock('node:dns/promises', () => ({ lookup: async () => [{ address: '93.184.216.34', family: 4 }] }));
 
-interface Result { feedUrl: string; result: string; medium?: string; podcastIndexId?: number | null; code?: string; message?: string }
+interface Result { feedUrl: string; result: string; title?: string; guid?: string; builtAt?: string | null; medium?: string; podcastIndexId?: number | null; code?: string; message?: string }
 
 async function call(body: unknown, ip = '203.0.113.9') {
   const { default: handler } = await import('./published');
@@ -38,6 +38,10 @@ const built = buildFeeds(readBuildFeedRequest(BUILD_FEED_EXAMPLE));
 if (!built.ok) throw new Error('the example is wrong');
 const albumXml = built.feeds.albumFeed.xml;
 const artistXml = built.feeds.artistFeed!.xml;
+/** What MSP finds in the two files. */
+const builtAt = expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+const LOW_TIDE = { title: 'Low Tide', guid: built.feeds.albumFeed.guid, builtAt, medium: 'music' };
+const LANTERNS = { title: 'The Paper Lanterns', guid: built.feeds.artistFeed!.guid, builtAt, medium: 'publisher' };
 
 /** `online`: the files on the artist's host. Podcast Index and the podping server are fakes. */
 function serve(online: Record<string, string | (() => Response)>, add: () => Response = () => Response.json({ status: 'true', feed: { id: 4242 } })) {
@@ -72,8 +76,8 @@ describe('POST /api/v1/published', () => {
     expect(body).toEqual({
       version: 'v1',
       results: [
-        { feedUrl: ALBUM, result: 'sent', medium: 'music', podcastIndexId: 4242 },
-        { feedUrl: ARTIST, result: 'sent', medium: 'publisher', podcastIndexId: 4242 }
+        { feedUrl: ALBUM, result: 'sent', ...LOW_TIDE, podcastIndexId: 4242 },
+        { feedUrl: ARTIST, result: 'sent', ...LANTERNS, podcastIndexId: 4242 }
       ]
     });
     expect(sent().sort()).toEqual([
@@ -83,7 +87,34 @@ describe('POST /api/v1/published', () => {
 
   it('knows a video feed', async () => {
     serve({ [ALBUM]: albumXml.replace('<podcast:medium>music<', '<podcast:medium>video<') });
-    expect((await call({ feedUrls: [ALBUM] })).body.results).toEqual([{ feedUrl: ALBUM, result: 'sent', medium: 'video', podcastIndexId: 4242 }]);
+    expect((await call({ feedUrls: [ALBUM] })).body.results).toEqual([{ feedUrl: ALBUM, result: 'sent', ...LOW_TIDE, medium: 'video', podcastIndexId: 4242 }]);
+  });
+
+  it('says what it found and sends nothing with checkOnly, and sends after it', async () => {
+    const { body } = await call({ feedUrls: [ALBUM, ARTIST, 'https://band.example.com/gone.xml'], checkOnly: true });
+    expect(body.results).toEqual([
+      { feedUrl: ALBUM, result: 'ready', ...LOW_TIDE },
+      { feedUrl: ARTIST, result: 'ready', ...LANTERNS },
+      expect.objectContaining({ result: 'refused', code: 'not_online' })
+    ]);
+    expect(sent()).toEqual([]);
+    expect((await call({ feedUrls: [ALBUM], checkOnly: false })).body.results![0].result).toBe('sent');
+  });
+
+  // Text and not markup, cut at a length: the file can be anyone's.
+  it.each([
+    ['Salt &amp; &lt;b&gt;&quot;Sand&quot;&lt;/b&gt; &apos;n&apos; &amp;lt;', `Salt & <b>"Sand"</b> 'n' &lt;`],
+    ['x'.repeat(5000), 'x'.repeat(300)]
+  ])('gives the title %.20s as text', async (inXml, title) => {
+    serve({ [ALBUM]: albumXml.replace('<title>Low Tide<', `<title>${inXml}<`) });
+    expect((await call({ feedUrls: [ALBUM], checkOnly: true })).body.results![0].title).toBe(title);
+  });
+
+  it('gives no time for a feed with a wrong or no build date', async () => {
+    for (const date of ['<lastBuildDate>soon</lastBuildDate>', '']) {
+      serve({ [ALBUM]: albumXml.replace(/<lastBuildDate>.*?<\/lastBuildDate>/, date) });
+      expect((await call({ feedUrls: [ALBUM], checkOnly: true })).body.results).toEqual([{ feedUrl: ALBUM, result: 'ready', ...LOW_TIDE, builtAt: null }]);
+    }
   });
 
   it('sends nothing twice for one feed: in one call, in two at once, and in the next', async () => {
@@ -160,7 +191,14 @@ describe('POST /api/v1/published', () => {
   it('has the guard of the site against a host that blocks the second request', async () => {
     let reads = 0;
     serve({ [ALBUM]: () => (reads++ === 0 ? new Response(albumXml) : new Response('', { status: 403 })) });
-    expect((await call({ feedUrls: [ALBUM] })).body.results![0]).toMatchObject({ result: 'refused', code: 'blocked_by_host' });
+    expect((await call({ feedUrls: [ALBUM] })).body.results![0]).toMatchObject({ result: 'refused', code: 'blocked_by_host', title: 'Low Tide' });
+    expect(sent()).toEqual([]);
+  });
+
+  it('sends nothing for a file that goes away between the two requests', async () => {
+    let reads = 0;
+    serve({ [ALBUM]: () => (reads++ === 0 ? new Response(albumXml) : new Response('', { status: 404 })) });
+    expect((await call({ feedUrls: [ALBUM] })).body.results![0]).toMatchObject({ result: 'refused', code: 'not_online' });
     expect(sent()).toEqual([]);
   });
 
@@ -172,7 +210,7 @@ describe('POST /api/v1/published', () => {
 
   it('does not ask Podcast Index to list a feed that is hidden', async () => {
     serve({ [ALBUM]: albumXml.replace('</channel>', '<itunes:block>Yes</itunes:block></channel>') });
-    expect((await call({ feedUrls: [ALBUM] })).body.results).toEqual([{ feedUrl: ALBUM, result: 'sent', medium: 'music', podcastIndexId: null }]);
+    expect((await call({ feedUrls: [ALBUM] })).body.results).toEqual([{ feedUrl: ALBUM, result: 'sent', ...LOW_TIDE, podcastIndexId: null }]);
     expect(sent()).toEqual([`pubnotify ${ALBUM}`, `podping ${ALBUM} music`]);
   });
 

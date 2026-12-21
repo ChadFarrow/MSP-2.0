@@ -14,7 +14,7 @@ import { getFeedUrlError, normalizeFeedUrl } from '../_utils/urlValidation.js';
  * "These feeds are online": add new ones to Podcast Index and send a podping for each. No
  * key, no login. docs/claude/build-feed-api.md; for agents: public/llms.txt.
  *
- * POST /api/v1/published { feedUrls } → 200 { version, results: [{ feedUrl, result, … }] }
+ * POST /api/v1/published { feedUrls, checkOnly? } → 200 { version, results: [{ feedUrl, result, … }] }
  *
  * The way out is notifyPodcastIndex(), the same as for a feed that MSP hosts. In front of it
  * MSP reads the feed: anyone can call this, so only a feed that MSP made goes on.
@@ -40,15 +40,16 @@ const SCHEMA: JsonSchema = {
       type: 'array', minItems: 1, maxItems: MAX_FEEDS, title: 'List of feed addresses',
       description: 'Send the web addresses of the feeds that are online now.',
       items: { type: 'string', maxLength: 2048, title: 'Feed address' }
-    }
+    },
+    checkOnly: { type: 'boolean', title: 'Check only', description: 'true: MSP reads each feed and says what it found, and sends nothing.' }
   }
 };
 
 interface FeedResult {
   feedUrl: string;
-  /** sent: Podcast Index and the podping. already_sent: a repeat, nothing sent. refused: nothing sent. */
-  result: 'sent' | 'already_sent' | 'refused';
-  /** What MSP found at the address, so that the caller can see whether it is the right feed, and the new file. */
+  /** sent: Podcast Index and the podping. All others: nothing sent. ready: the answer to checkOnly. */
+  result: 'sent' | 'already_sent' | 'ready' | 'refused';
+  /** What MSP found at the address, so that a person can see whether it is the right feed, and the new file. */
   title?: string;
   guid?: string;
   builtAt?: string | null;
@@ -119,6 +120,7 @@ function readMspFeed(xml: string): MspFeed | { code: string; message: string } {
 interface Call {
   outside: OutsideCalls;
   clientIp: string;
+  checkOnly: boolean;
   readXmlMs: number;
 }
 
@@ -151,7 +153,8 @@ async function announce(rawUrl: string, call: Call): Promise<FeedResult> {
 
   // Bot protection answers one request and blocks the next: the site asks twice before it submits.
   const blocked = await guardFeedSubmission(feedUrl, { clientIp: call.clientIp });
-  if (blocked) return { ...refused('blocked_by_host', blocked.error), ...feed };
+  if (blocked) return { ...refused(blocked.reachability.reason === 'not-found' ? 'not_online' : 'blocked_by_host', blocked.error), ...feed };
+  if (call.checkOnly) return { feedUrl, result: 'ready', ...feed };
 
   // Nothing is awaited between the look and the mark, so two calls at once send one podping.
   const now = Date.now();
@@ -177,10 +180,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const { value, issues } = readShape(json.body, SCHEMA);
   if (issues.length > 0) return refuse(res, 422, issues);
 
-  const feedUrls = [...new Set((value as { feedUrls: string[] }).feedUrls)];
+  const { checkOnly, ...draft } = value as { feedUrls: string[]; checkOnly?: boolean };
+  const feedUrls = [...new Set(draft.feedUrls)];
   if (refusedByLimit(req, res, 'published', FEEDS_PER_HOUR, feedUrls.length)) return;
 
-  const call: Call = { outside: new OutsideCalls(OUTSIDE_LIMITS), clientIp: getClientIp(req), readXmlMs: READ_XML_MS };
+  const call: Call = { outside: new OutsideCalls(OUTSIDE_LIMITS), clientIp: getClientIp(req), checkOnly: checkOnly === true, readXmlMs: READ_XML_MS };
   const results = await Promise.all(feedUrls.map(feedUrl => announce(feedUrl, call)));
   return res.status(200).json({ version: API_VERSION, results });
 }

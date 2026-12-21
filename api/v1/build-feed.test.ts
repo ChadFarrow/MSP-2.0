@@ -46,6 +46,9 @@ type Host = Record<string, (init: RequestInit) => Response | Promise<Response>>;
 const HOST: Host = {
   [BUILD_FEED_EXAMPLE.album.coverUrl]: file(png(3000, 3000), 'image/png'),
   [BUILD_FEED_EXAMPLE.artist.photoUrl]: file(png(1400, 1400), 'image/png'),
+  [BUILD_FEED_EXAMPLE.album.extraImages[0].url]: file(png(3000, 1000), 'image/png'),
+  [BUILD_FEED_EXAMPLE.tracks[1].artUrl!]: file(png(1500, 1500), 'image/png'),
+  'https://example.com/.well-known/lnurlp/june': lightning,
   'https://example.com/.well-known/lnurlp/lanterns': lightning,
   'https://example.com/.well-known/lnurlp/sam': lightning
 };
@@ -186,6 +189,29 @@ describe('the warnings from other hosts', () => {
     const { status, body } = await call('POST', request());
     expect(status).toBe(200);
     expect(list(body.warnings)).toEqual(['album.coverUrl artwork_size', 'artist.photoUrl link_broken', 'splits[0].lightningAddress lightning_address_no_answer']);
+  });
+
+  it('looks at the picture and the splits of a song too, and asks for one address once', async () => {
+    const june = 'https://example.com/.well-known/lnurlp/june';
+    const gone = () => new Response('no', { status: 404 });
+    serve({ [june]: gone, [BUILD_FEED_EXAMPLE.tracks[1].artUrl!]: gone });
+    const { body } = await call('POST', request(r => { r.tracks = [{ ...r.tracks[1], title: 'First' }, r.tracks[1]]; }));
+    expect(list(body.warnings)).toEqual(['tracks[1].mp3Url same_file', 'tracks[0].artUrl link_broken', 'tracks[0].splits[0].lightningAddress lightning_address_no_answer']);
+    expect(body.warnings![1].message).toMatch(/^Song 1: Song art: MSP could not load the picture/);
+    expect(fetched().filter(url => url === june)).toHaveLength(1);
+  });
+
+  it('says that it did not check everything when the limit ends the checks, and calls no file broken for it', async () => {
+    mockFetch.mockImplementation(async (url: string, init: RequestInit) => (url.includes('/.well-known/') ? lightning() : (HOST[url] ?? file(png(1500, 1500), 'image/png'))(init)));
+    const { status, body } = await call('POST', request(r => {
+      r.tracks = Array.from({ length: 60 }, (_, i) => ({
+        ...r.tracks[0], mp3Url: `https://example.com/${i}.mp3`, artUrl: `https://h${i % 40}.example/${i}.png`,
+        splits: [1, 2, 3].map(n => ({ name: 'x', lightningAddress: `p${i}-${n}@h${i % 40}.example`, split: 5 }))
+      }));
+    }));
+    expect(status).toBe(200);
+    expect(mockFetch).toHaveBeenCalledTimes(150);
+    expect(list(body.warnings)).toEqual([' not_all_checked']);
   });
 
   const GUID = '11111111-1111-4111-8111-111111111111';

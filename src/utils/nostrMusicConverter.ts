@@ -5,7 +5,7 @@ import { fetchNostrProfile } from './nostrSync';
 import { areValueBlocksStrictEqual } from './comparison';
 import { parseReleasedDate } from './dateUtils';
 import { OP3_PREFIX_RE } from './xmlParser';
-import { isLightningAddress } from './addressUtils';
+import { detectAddressType, isLightningAddress } from './addressUtils';
 
 // Kind 36787 for Nostr music tracks
 const MUSIC_TRACK_KIND = 36787;
@@ -63,7 +63,7 @@ function buildTrackDescription(track: NostrMusicTrackInfo): string {
   return parts.join('\n\n');
 }
 
-type Payee = Pick<ValueRecipient, 'name' | 'address'>;
+type Payee = Pick<ValueRecipient, 'name' | 'address' | 'type'>;
 
 // A profile is any JSON its owner wrote
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
@@ -71,18 +71,21 @@ const text = (value: unknown): string => (typeof value === 'string' ? value.trim
 // Who a zap tag pays, as a feed can say it. A Lightning address is taken as it is, and
 // MSP's own support addresses get their names back, so the editor still sees support
 // splits. A Nostr key is not a Lightning node: sats reach its owner at the Lightning
-// address of their profile. With none, the address stays empty, which the Save gate
-// reports, so the artist fills it in or removes the payee.
+// address of their profile. With none, the key stays, so the payee and their split are
+// not lost, and the Save gate asks for an address (getValueRecipientErrors). Never leave
+// the address empty: the editor takes such a row for a blank one and may drop it.
 async function resolvePayee(zapped: string, fetchProfiles: boolean): Promise<Payee> {
   if (isLightningAddress(zapped)) {
     const support = COMMUNITY_SUPPORT_RECIPIENTS.find(r => r.address === zapped);
-    return { name: support?.name ?? zapped, address: zapped };
+    return { name: support?.name ?? zapped, address: zapped, type: 'lnaddress' };
   }
-  const profile = fetchProfiles ? await fetchNostrProfile(zapped).catch(() => null) : null;
+  const profile = fetchProfiles ? await fetchNostrProfile(zapped) : null;
   const lud16 = text(profile?.lud16);
+  const address = isLightningAddress(lud16) ? lud16 : zapped;
   return {
     name: text(profile?.display_name) || text(profile?.name) || `${zapped.substring(0, 8)}...`,
-    address: isLightningAddress(lud16) ? lud16 : ''
+    address,
+    type: detectAddressType(address)
   };
 }
 
@@ -100,13 +103,7 @@ function buildValueBlockFromZaps(zaps: NostrZapSplit[], payees: Map<string, Paye
     type: 'lightning',
     method: 'keysend',
     suggested: '0.000033333',
-    recipients: zaps.map(zap => ({
-      name: '',
-      address: '',
-      ...payees.get(zap.pubkey),
-      split: zap.splitPercentage,
-      type: 'lnaddress'
-    }))
+    recipients: zaps.map(zap => ({ ...payees.get(zap.pubkey)!, split: zap.splitPercentage }))
   };
 }
 

@@ -29,12 +29,18 @@ describe('getValueRecipientErrors', () => {
   });
 
   it('passes a recipient with a positive split', () => {
-    expect(getValueRecipientErrors([rec({ name: 'Alice', address: 'alice@x.com', split: 94 })], 'Value recipient')).toEqual([]);
+    expect(getValueRecipientErrors([rec({ name: 'Alice', split: 94 })], 'Value recipient')).toEqual([]);
   });
 
-  it('flags a recipient with a split and no address', () => {
-    expect(getValueRecipientErrors([rec({ name: 'Alice', address: ' ', split: 94 })], 'Value recipient'))
-      .toEqual(['Value recipient "Alice" needs an address']);
+  it('flags a Nostr key as the address, which no Lightning payment reaches', () => {
+    const payee = rec({ name: 'Alice', address: 'a'.repeat(64), split: 94 });
+    expect(getValueRecipientErrors([payee], 'Value recipient'))
+      .toEqual(['Value recipient "Alice" needs a Lightning address (it has a Nostr key)']);
+    expect(getValueRecipientErrors([payee], 'Value recipient', true)).toEqual([]);
+  });
+
+  it('passes a node key, which has 66 characters', () => {
+    expect(getValueRecipientErrors([rec({ address: '02' + 'a'.repeat(64), type: 'node', split: 94 })], 'Value recipient')).toEqual([]);
   });
 
   it('passes community-support recipients (split 1)', () => {
@@ -59,7 +65,7 @@ describe('getValueRecipientErrors', () => {
 
   it('reports every offender', () => {
     const errors = getValueRecipientErrors([
-      rec({ name: 'Good', address: 'good@x.com', split: 50 }),
+      rec({ name: 'Good', split: 50 }),
       rec({ name: 'Bad1', split: 0 }),
       rec({ name: 'Bad2', split: NaN })
     ], 'Value recipient');

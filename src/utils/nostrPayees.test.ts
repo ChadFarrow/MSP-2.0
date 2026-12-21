@@ -6,6 +6,11 @@ const published: NostrEvent[] = [];
 const profiles: Record<string, unknown> = {};
 const relaysAsked: string[] = [];
 
+// feedStore reads its first state from localStorage when it loads
+vi.hoisted(() => {
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem() {}, removeItem() {} });
+});
+
 // The relay layer is replaced: a publish is recorded, and a profile is read from `profiles`.
 vi.mock('./nostrRelay', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./nostrRelay')>()),
@@ -29,6 +34,8 @@ vi.mock('./nostrSigner', () => ({
 import { publishNostrMusicTracks } from './nostrSync';
 import { convertNostrMusicToAlbum, parseNostrMusicEvent } from './nostrMusicConverter';
 import { getValueRecipientErrors } from './valueValidation';
+import { getSaveBlockers } from './feedChecks';
+import { feedReducer, type FeedState } from '../store/feedStore';
 
 const KEY = 'a'.repeat(64);
 const OTHER_KEY = 'b'.repeat(64);
@@ -93,15 +100,35 @@ describe('a zap tag with a Nostr key', () => {
     expect(getValueRecipientErrors(album.value.recipients, 'Value recipient')).toEqual([]);
   });
 
-  it('leaves the address empty when the profile names none, and the check asks for it', async () => {
+  it('stays the address when the profile names none, and the Save check asks for one', async () => {
     profiles[KEY] = { name: 'drummer' };
     profiles[OTHER_KEY] = { name: { not: 'text' }, lud16: 'not an address' };
     const album = await toAlbum([event('one', [KEY, 'wss://relay.example', '60'], [OTHER_KEY, 'wss://relay.example', '40'])]);
-    expect(album.value.recipients).toEqual([pays('drummer', '', 60), pays('bbbbbbbb...', '', 40)]);
-    expect(getValueRecipientErrors(album.value.recipients, 'Value recipient')).toEqual([
-      'Value recipient "drummer" needs an address',
-      'Value recipient "bbbbbbbb..." needs an address'
+    expect(album.value.recipients).toEqual([
+      { ...pays('drummer', KEY, 60), type: 'node' }, { ...pays('bbbbbbbb...', OTHER_KEY, 40), type: 'node' }
     ]);
+    const asked = (target: 'publish' | 'nostrMusic') =>
+      getSaveBlockers({ feedType: 'album', album, publisherFeed: null }, target).filter(i => i.area === 'value').map(i => i.saveLabel);
+    expect(asked('publish')).toEqual([
+      'Value recipient "drummer" needs a Lightning address (it has a Nostr key)',
+      'Value recipient "bbbbbbbb..." needs a Lightning address (it has a Nostr key)'
+    ]);
+    // Nostr Music pays a key, so an imported album can go back there as it is.
+    expect(asked('nostrMusic')).toEqual([]);
+    published.length = 0;
+    await publishNostrMusicTracks(album);
+    expect(published.find(e => e.kind === 36787)!.tags.filter(t => t[0] === 'zap').map(t => [t[1], t[3]])).toEqual([[KEY, '60'], [OTHER_KEY, '40']]);
+  });
+
+  it('stays a payee in the editor, and brings no support split with it', async () => {
+    const album = await toAlbum([event('one', [KEY, 'wss://relay.example', '60'], [OTHER_KEY, 'wss://relay.example', '40'])]);
+    const state = { feedType: 'album', album } as unknown as FeedState;
+    const splits = (next: FeedState) => paid(next.album.value.recipients);
+    expect(splits(feedReducer(state, { type: 'ADD_RECIPIENT', payload: pays('New', 'new@example.com', 10) })))
+      .toEqual([[KEY, 60], [OTHER_KEY, 40], ['new@example.com', 10]]);
+    const recipient = { ...album.value.recipients[1], address: 'bass@example.com' };
+    expect(splits(feedReducer(state, { type: 'UPDATE_RECIPIENT', payload: { index: 1, recipient } })))
+      .toEqual([[KEY, 60], ['bass@example.com', 40]]);
   });
 
   it('asks for each profile once for the whole album', async () => {

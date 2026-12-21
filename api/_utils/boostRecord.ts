@@ -254,7 +254,11 @@ function resolveActionName(outerAction: unknown, tlvAction: unknown): ActionName
   return 'unknown';
 }
 
-/** Parse the `tlv` string. A malformed or absent one yields {} — never a lost boost. */
+/**
+ * Parse the `tlv` string. A malformed or absent one yields {} — never a lost boost.
+ * The type is what apps should write, not a check: a field can hold any JSON, so read
+ * each one with asString()/asNumber(). A throw stops the rebuild of the whole week.
+ */
 function parseTlv(raw: unknown): HelipadTlv {
   const text = asString(raw);
   if (!text) return {};
@@ -339,7 +343,6 @@ export function isMspSplit(boost: ParsedBoost): boolean {
   // Trimmed and case-folded: the boosting app copies this string out of the feed's
   // value block, and a stray space would silently drop a genuine split from the chart.
   // Nothing else plausibly collides with "msp 2.0", so the tolerance is free.
-  // asString: the TLV is any JSON the app wrote, so the name can be a number or an object.
   return (asString(boost.tlv.name) ?? '').trim().toLowerCase() === MSP_SUPPORT_RECIPIENT_NAME.toLowerCase();
 }
 
@@ -363,13 +366,16 @@ function extractFromMessage(message: string): { title: string; artist: string } 
  */
 export function resolveTrack(boost: ParsedBoost): TrackResolution {
   const { tlv } = boost;
+  const feedGuid = asString(tlv.remote_feed_guid);
+  const itemGuid = asString(tlv.remote_item_guid);
+  const boostLink = asString(tlv.boost_link);
   const fromMessage = extractFromMessage(boost.message);
   const hasMessageTitle = fromMessage !== null;
 
-  if (tlv.remote_feed_guid && tlv.remote_item_guid) {
+  if (feedGuid && itemGuid) {
     return {
       trackSource: 'remote-guid',
-      trackKey: `guid:${tlv.remote_feed_guid}:${tlv.remote_item_guid}`,
+      trackKey: `guid:${feedGuid}:${itemGuid}`,
       trackTitle: boost.remoteEpisode ? decodeEntities(boost.remoteEpisode) : fromMessage?.title,
       trackArtist: boost.remotePodcast ? decodeEntities(boost.remotePodcast) : fromMessage?.artist,
       hasMessageTitle
@@ -386,17 +392,17 @@ export function resolveTrack(boost: ParsedBoost): TrackResolution {
     };
   }
 
-  if (tlv.boost_link) {
+  if (boostLink) {
     return {
       trackSource: 'boost-link',
-      trackKey: `link:${tlv.boost_link}`,
+      trackKey: `link:${boostLink}`,
       trackTitle: fromMessage?.title,
       trackArtist: fromMessage?.artist,
       hasMessageTitle
     };
   }
 
-  if (asNumber(tlv.ts) !== undefined && (tlv.guid || tlv.episode_guid)) {
+  if (asNumber(tlv.ts) !== undefined && (asString(tlv.guid) || asString(tlv.episode_guid))) {
     return { trackSource: 'timesplit', hasMessageTitle };
   }
 

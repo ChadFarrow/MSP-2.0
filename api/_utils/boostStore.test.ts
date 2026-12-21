@@ -248,7 +248,7 @@ describe('rebuildWeekFromRaw', () => {
       const i = Number(String(url).split('raw-')[1]);
       const payload = rawPayload(i);
       if (i === 1) payload.episode = 'Song &#x110000;';
-      if (i === 2) payload.tlv = JSON.stringify({ name: 7 });
+      if (i === 2) payload.tlv = JSON.stringify({ name: 7, boost_link: { toString: 0 } });
       return Promise.resolve({
         ok: true, status: 200,
         text: () => Promise.resolve(JSON.stringify({ receivedAt: 1, source: 'webhook', payload }))

@@ -363,6 +363,34 @@ describe('toDerived', () => {
   });
 });
 
+describe('a boost whose fields hold any JSON', () => {
+  const FIELDS = [
+    'action', 'app_name', 'app_version', 'name', 'podcast', 'episode', 'guid', 'episode_guid', 'feedId', 'url', 'ts',
+    'value_msat', 'value_msat_total', 'message', 'sender_name', 'sender_id', 'reply_address', 'remote_feed_guid',
+    'remote_item_guid', 'boost_link', 'boost_uuid', 'uuid'
+  ];
+  // An object with its own toString is the one JSON value that a template string throws on.
+  const ODD: unknown[] = [{ toString: 0 }, { a: 1 }, ['x'], 7, 1e308, true, null, '', ' ', '\ud800', '&#x110000;'];
+
+  it('is projected, whichever field is odd', () => {
+    for (const odd of ODD) {
+      for (const field of FIELDS) {
+        const boost = parseBoostPayload(webhookBody({ ...V4VMUSIC_TLV, remote_feed_guid: 'f', remote_item_guid: 'i', [field]: odd }))!;
+        expect(() => toDerived(boost), `${field}: ${JSON.stringify(odd)}`).not.toThrow();
+      }
+      const all = Object.fromEntries(FIELDS.map(field => [field, odd]));
+      expect(() => toDerived(parseBoostPayload(webhookBody(all))!), `all: ${JSON.stringify(odd)}`).not.toThrow();
+    }
+  });
+
+  it('goes to the next rung when the better one has no text', () => {
+    const track = (tlv: object) => resolveTrack(parseBoostPayload(webhookBody(tlv))!);
+    const link = V4VMUSIC_TLV.boost_link;
+    expect(track({ ...V4VMUSIC_TLV, remote_feed_guid: { toString: 0 }, remote_item_guid: 'i' }).trackKey).toBe(`link:${link}`);
+    expect(track({ ...V4VMUSIC_TLV, boost_link: { toString: 0 } }).trackSource).not.toBe('boost-link');
+  });
+});
+
 describe('isoWeekKey', () => {
   it('buckets by ISO week', () => {
     // 2026-08-29 is a Saturday in ISO week 35.

@@ -290,7 +290,7 @@ describe('the fields that a feed can do without', () => {
       expect(albumOf(built(r => set(r.album.credits[0], { roles }))).persons[0].roles.map(({ role }) => role)).toEqual(roles);
     }
     const result = build(request(r => set(r.tracks[1].credits![0], { roles: ['singer'] })));
-    expect(result.ok ? [] : result.errors).toEqual([{ field: 'tracks[1].credits[0].roles[0]', code: 'not_in_list', message: expect.stringMatching(/^Song 2: Credit 1: Role 1: .*vocalist/) }]);
+    expect(result.ok ? [] : result.errors).toEqual([{ field: 'tracks[1].credits[0].roles[0]', code: 'not_in_list', message: expect.stringMatching(/^Song 2: Credit 1: Role 1 cannot be "singer"\. Take one of these: band, vocalist, /) }]);
   });
 
   it.each([['02.vtt', 'text/vtt'], ['02.VTT?v=2', 'text/vtt'], ['02.json', 'application/json'], ['02.txt', 'text/plain'], ['02.html#a', 'text/html']])('know the type of the lyrics file %s', (file, type) => {

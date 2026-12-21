@@ -37,31 +37,35 @@ const MAX_ISSUES = 200;
 
 const join = (path: string, key: string) => (path ? `${path}.${key}` : key);
 
-/** The schema of a field, and the words before its message ("Song 3: Split 1: "). */
-function lookUp(schema: JsonSchema, path: string): { schema: JsonSchema; prefix: string } | null {
+/** The schema of a field, and its name for a person: "Song 3: Split 1: Percent". */
+function lookUp(schema: JsonSchema, path: string): { schema: JsonSchema; label: string } | null {
   let at = schema;
+  let label = schema.title;
   let prefix = '';
   for (const step of path.match(/[^.[\]]+/g) ?? []) {
     const next = at.items && /^\d+$/.test(step) ? at.items : at.properties?.[step];
     if (!next) return null;
-    if (next === at.items) prefix += `${next.title} ${Number(step) + 1}: `;
+    label = prefix + next.title;
+    if (next === at.items) {
+      label += ` ${Number(step) + 1}`;
+      prefix = `${label}: `;
+    }
     at = next;
   }
-  return { schema: at, prefix };
+  return { schema: at, label };
 }
 
 /** "Song 3: Audio file": the field as a person knows it. */
 export function fieldLabel(schema: JsonSchema, field: string): string {
-  const found = lookUp(schema, field);
-  return found ? found.prefix + found.schema.title : field;
+  return lookUp(schema, field)?.label ?? field;
 }
 
 /** The issue for a field with nothing in it, worded by the schema. */
 export function missingField(schema: JsonSchema, field: string): FieldIssue {
   const found = lookUp(schema, field);
   if (!found) return { field, code: 'missing', message: `${field} is missing.` };
-  const { title, description } = found.schema;
-  return { field, code: 'missing', message: `${found.prefix}${title} is missing.${description ? ` ${description}` : ''}` };
+  const { description } = found.schema;
+  return { field, code: 'missing', message: `${found.label} is missing.${description ? ` ${description}` : ''}` };
 }
 
 const typeName = (schema: JsonSchema): string => {
@@ -83,9 +87,10 @@ export function readShape(input: unknown, root: JsonSchema): { value: unknown; i
     if (issues.length < MAX_ISSUES) issues.push(issue);
   };
 
-  const read = (value: unknown, schema: JsonSchema, path: string, prefix: string): unknown => {
+  // `label` is the name of this value, `prefix` the words before the names of its parts.
+  const read = (value: unknown, schema: JsonSchema, path: string, label: string, prefix: string): unknown => {
     const refuse = (code: string, message: string): undefined => {
-      add({ field: path, code, message: `${prefix}${schema.title} ${message}` });
+      add({ field: path, code, message: `${label} ${message}` });
       return undefined;
     };
 
@@ -109,7 +114,7 @@ export function readShape(input: unknown, root: JsonSchema): { value: unknown; i
         const nullable = typeof child.type !== 'string';
         // null in a field that cannot be null means "nothing": the same as no field.
         const kept = present && (given[key] !== null || nullable)
-          ? read(given[key], child, childPath, prefix)
+          ? read(given[key], child, childPath, prefix + child.title, prefix)
           : undefined;
         if (kept !== undefined) out[key] = kept;
         else if (schema.required?.includes(key) && !issues.some(issue => issue.field === childPath)) add(missingField(root, childPath));
@@ -125,7 +130,8 @@ export function readShape(input: unknown, root: JsonSchema): { value: unknown; i
       if (value.length < (schema.minItems ?? 0)) refuse('missing', `must have ${schema.minItems} or more entries.`);
       return value.slice(0, schema.maxItems).map((item, i) => {
         const itemPath = `${path}[${i}]`;
-        const kept = item === null ? undefined : read(item, schema.items!, itemPath, `${prefix}${schema.items!.title} ${i + 1}: `);
+        const itemLabel = `${prefix}${schema.items!.title} ${i + 1}`;
+        const kept = item === null ? undefined : read(item, schema.items!, itemPath, itemLabel, `${itemLabel}: `);
         if (kept === undefined && !issues.some(issue => issue.field === itemPath)) add(missingField(root, itemPath));
         return kept;
       });
@@ -149,12 +155,12 @@ export function readShape(input: unknown, root: JsonSchema): { value: unknown; i
     if (schema.maxLength !== undefined && text.length > schema.maxLength) {
       return refuse('too_long', `can have ${schema.maxLength} characters at most. This one has ${text.length}.`);
     }
-    if (schema.enum && !schema.enum.includes(text)) return refuse('not_in_list', `must be one of these: ${schema.enum.join(', ')}.`);
+    if (schema.enum && !schema.enum.includes(text)) return refuse('not_in_list', `cannot be "${text}". Take one of these: ${schema.enum.join(', ')}.`);
     if (schema.pattern && !new RegExp(schema.pattern).test(text)) {
       return refuse('bad_format', `has the wrong form.${schema.description ? ` ${schema.description}` : ''}`);
     }
     return text;
   };
 
-  return { value: read(input, root, '', ''), issues };
+  return { value: read(input, root, '', root.title, ''), issues };
 }

@@ -1,15 +1,13 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { XMLValidator } from 'fast-xml-parser';
+import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { readFeedFormat } from '../../src/utils/feedFormat.js';
 import { readShape, type JsonSchema } from '../../src/utils/jsonShape.js';
-import { isPublisherFeed, parsePublisherRssFeed, parseRssFeed } from '../../src/utils/xmlParser.js';
 import { answeredByMethod, API_VERSION, readJson, refuse, refusedByLimit } from '../_utils/apiV1.js';
 import { guardFeedSubmission } from '../_utils/feedReachability.js';
 import { hasItunesBlock, notifyPodcastIndex } from '../_utils/feedUtils.js';
 import { OutsideCalls } from '../_utils/outsideCalls.js';
 import { getClientIp } from '../_utils/urlSafety.js';
 import { getFeedUrlError, normalizeFeedUrl } from '../_utils/urlValidation.js';
-import { extractPodcastMedium } from '../_utils/xmlUtils.js';
 
 /**
  * "These feeds are online": add new ones to Podcast Index and send a podping for each. No
@@ -24,8 +22,13 @@ import { extractPodcastMedium } from '../_utils/xmlUtils.js';
 const FEEDS_PER_HOUR = 60;
 const MAX_FEEDS = 10;
 const MAX_BODY_BYTES = 64_000;
-/** An MSP feed of 60 songs has about 100 kB. Each feed is parsed three times, so 4 MB would be work. */
+/** As for a hosted feed. A real compilation has 481 kB. */
 const MAX_FEED_BYTES = 1024 * 1024;
+/**
+ * The time that one call gets to read the XML of all its feeds. The thread does nothing else
+ * meanwhile, so no timeout can stop it: this is looked at before each feed.
+ */
+const READ_XML_MS = 2_000;
 const OUTSIDE_LIMITS = { maxRequests: 30, totalMs: 20_000, requestMs: 10_000, atOnce: 5 };
 
 /** A second call for a feed in this time sends nothing. For each server instance, like the call limits. */
@@ -53,17 +56,26 @@ interface FeedResult {
   message?: string;
 }
 
-/** The medium of a feed that MSP made and can read, or why it is not one. */
+/**
+ * Not the editor's parser: it is made for one's own feed. With a stranger's file of 1 MB
+ * (28,000 publishers, or one tag with 70,000 attributes) it held the thread for more than 20
+ * seconds. With no attributes, every file tried took less than one second.
+ */
+const parser = new XMLParser({ ignoreAttributes: true, parseTagValue: false });
+
+/** The medium of a feed that MSP made, or why it is not one. */
 function readMspFeed(xml: string): { medium: string } | { code: string; message: string } {
   const notAFeed = { code: 'not_a_feed', message: 'The file at this address is not a correct album, video or publisher feed. Upload the XML that MSP made, with no change.' };
-  const medium = extractPodcastMedium(xml)?.trim();
-  if (!medium || !['music', 'video', 'publisher'].includes(medium) || XMLValidator.validate(xml.trimStart()) !== true) return notAFeed;
+  // MSP never writes a DOCTYPE, the place where a file can define its own entities.
+  if (/<!DOCTYPE/i.test(xml.split('<rss', 1)[0])) return notAFeed;
   try {
-    const isPublisher = isPublisherFeed(xml);
-    const feed = isPublisher ? parsePublisherRssFeed(xml) : parseRssFeed(xml);
-    // What the editor reads must agree: the text found above can stand in a comment.
-    if (feed.medium !== medium || !feed.title.trim() || !feed.podcastGuid.trim()) return notAFeed;
-    if (readFeedFormat(feed.generator) === null) {
+    if (XMLValidator.validate(xml.trimStart()) !== true) return notAFeed;
+    const channel = parser.parse(xml)?.rss?.channel;
+    const medium: unknown = channel?.['podcast:medium'];
+    const isText = (value: unknown) => typeof value === 'string' && value !== '';
+    if (typeof medium !== 'string' || !['music', 'video', 'publisher'].includes(medium)) return notAFeed;
+    if (!isText(channel.title) || !isText(channel['podcast:guid'])) return notAFeed;
+    if (readFeedFormat(channel.generator) === null) {
       return { code: 'not_made_by_msp', message: 'MSP did not make this feed, so it sends nothing for it. Build the feed with MSP first.' };
     }
     return { medium };
@@ -72,7 +84,14 @@ function readMspFeed(xml: string): { medium: string } | { code: string; message:
   }
 }
 
-async function announce(rawUrl: string, outside: OutsideCalls, clientIp: string): Promise<FeedResult> {
+/** What the feeds of one call share. */
+interface Call {
+  outside: OutsideCalls;
+  clientIp: string;
+  readXmlMs: number;
+}
+
+async function announce(rawUrl: string, call: Call): Promise<FeedResult> {
   const feedUrl = normalizeFeedUrl(rawUrl);
   const refused = (code: string, message: string): FeedResult => ({ feedUrl, result: 'refused', code, message });
 
@@ -87,17 +106,20 @@ async function announce(rawUrl: string, outside: OutsideCalls, clientIp: string)
     return refused('bad_feed_address', 'This is not a complete web address. It starts with https://.');
   }
 
-  const answer = await outside.get(feedUrl, { Accept: 'application/rss+xml, application/xml, text/xml, */*' }, MAX_FEED_BYTES);
+  const answer = await call.outside.get(feedUrl, { Accept: 'application/rss+xml, application/xml, text/xml, */*' }, MAX_FEED_BYTES);
   if (!answer?.response.ok) {
     return refused('not_online', 'MSP could not read a file at this address. Open the address in a browser. If the feed shows there, the bot protection of the host can block MSP, and then it can block podcast apps too.');
   }
   if (answer.truncated) return refused('too_large', 'The file at this address is too large for a feed.');
   const xml = new TextDecoder().decode(answer.bytes);
+  if (call.readXmlMs <= 0) return refused('too_slow', 'The other files of this call took too long to read. Call again for this feed alone.');
+  const start = performance.now();
   const feed = readMspFeed(xml);
+  call.readXmlMs -= performance.now() - start;
   if ('code' in feed) return refused(feed.code, feed.message);
 
   // Bot protection answers one request and blocks the next: the site asks twice before it submits.
-  const blocked = await guardFeedSubmission(feedUrl, { clientIp });
+  const blocked = await guardFeedSubmission(feedUrl, { clientIp: call.clientIp });
   if (blocked) return refused('blocked_by_host', blocked.error);
 
   // Nothing is awaited between the look and the mark, so two calls at once send one podping.
@@ -127,8 +149,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const feedUrls = [...new Set((value as { feedUrls: string[] }).feedUrls)];
   if (refusedByLimit(req, res, 'published', FEEDS_PER_HOUR, feedUrls.length)) return;
 
-  const outside = new OutsideCalls(OUTSIDE_LIMITS);
-  const results = await Promise.all(feedUrls.map(feedUrl => announce(feedUrl, outside, getClientIp(req))));
+  const call: Call = { outside: new OutsideCalls(OUTSIDE_LIMITS), clientIp: getClientIp(req), readXmlMs: READ_XML_MS };
+  const results = await Promise.all(feedUrls.map(feedUrl => announce(feedUrl, call)));
   return res.status(200).json({ version: API_VERSION, results });
 }
 

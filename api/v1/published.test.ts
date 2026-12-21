@@ -103,6 +103,7 @@ describe('POST /api/v1/published', () => {
     ['a feed with no generator', albumXml.replace(/<generator>.*?<\/generator>/, ''), 'not_made_by_msp'],
     ['a feed of another medium', albumXml.replace('<podcast:medium>music<', '<podcast:medium>podcast<'), 'not_a_feed'],
     ['a medium that stands only in a comment', albumXml.replace('<podcast:medium>music</podcast:medium>', '').replace('<channel>', '<!-- <podcast:medium>video</podcast:medium> --><channel>'), 'not_a_feed'],
+    ['a feed with a DOCTYPE', albumXml.replace('<rss', '<!DOCTYPE rss [<!ENTITY a "b">]><rss'), 'not_a_feed'],
     ['a cut file', albumXml.slice(0, -40), 'not_a_feed'],
     ['a web page', '<!doctype html><html><p>MSP 2.0</html>', 'not_a_feed'],
     ['a file that is not there', undefined, 'not_online'],
@@ -114,6 +115,34 @@ describe('POST /api/v1/published', () => {
     expect(status).toBe(200);
     expect(body.results).toEqual([{ feedUrl: ALBUM, result: 'refused', code, message: expect.any(String) }]);
     expect(sent()).toEqual([]);
+  });
+
+  // The editor's parser took more than 20 s for each of these.
+  const fill = (length: number, part: (i: number) => string) => {
+    const parts: string[] = [];
+    for (let i = 0, size = 0; size < length; i++) size += parts[parts.push(part(i)) - 1].length;
+    return parts.join('');
+  };
+  it.each([
+    ['28,000 publishers', `<podcast:publisher>${fill(1_000_000, i => `<podcast:remoteItem feedGuid="${i.toString(36)}"/>`)}</podcast:publisher>`],
+    ['a tag with 70,000 attributes', `<a ${fill(500_000, i => `b${i.toString(36)}="" `)}>${fill(500_000, () => 'x<c/>')}</a>`]
+  ])('reads a hostile file with %s in a short time', async (_name, part) => {
+    serve({ [ALBUM]: albumXml.replace('</channel>', `${part}</channel>`) });
+    const start = performance.now();
+    const { body } = await call({ feedUrls: [ALBUM] });
+    expect(performance.now() - start).toBeLessThan(4000);
+    expect(body.results![0].result).toBe('sent');
+  });
+
+  it('stops to read when the files of one call take too long', async () => {
+    const urls = Array.from({ length: 4 }, (_, i) => `https://band.example.com/${i}.xml`);
+    serve(Object.fromEntries(urls.map(url => [url, albumXml])));
+    // Each look at the clock is 0.8 s later: two for each file.
+    let clock = 0;
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 800));
+    const { body } = await call({ feedUrls: urls });
+    now.mockRestore();
+    expect(body.results!.map(({ result, code }) => code ?? result)).toEqual(['sent', 'sent', 'sent', 'too_slow']);
   });
 
   it('has the guard of the site against a host that blocks the second request', async () => {

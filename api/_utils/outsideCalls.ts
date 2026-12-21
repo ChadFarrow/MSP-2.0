@@ -73,8 +73,9 @@ export class OutsideCalls {
 
   /** GET the first part of what is at `url`. Never throws; null when it could not be read. */
   async get(url: string, headers: Record<string, string>, maxBytes: number): Promise<OutsideAnswer | null> {
+    // One that waits gets the slot of the one that ends, so no third one can take it between.
     if (this.running >= this.limits.atOnce) await new Promise<void>(resolve => this.waiting.push(resolve));
-    this.running++;
+    else this.running++;
     try {
       const signal = AbortSignal.any([this.deadline, AbortSignal.timeout(this.limits.requestMs)]);
       signal.throwIfAborted();
@@ -89,8 +90,9 @@ export class OutsideCalls {
     } catch {
       return null;
     } finally {
-      this.running--;
-      this.waiting.shift()?.();
+      const next = this.waiting.shift();
+      if (next) next();
+      else this.running--;
     }
   }
 }

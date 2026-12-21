@@ -90,7 +90,7 @@ describe('POST /api/v1/build-feed', () => {
     }
   });
 
-  it('answers 422 with every mistake, and asks no host about a wrong request', async () => {
+  it('answers 422 with every mistake, and looks up no warnings for it', async () => {
     const { status, body } = await call('POST', request(r => {
       Object.assign(r.album, { title: null, coverUrl: 'cover.jpg' });
       Object.assign(r.tracks[1], { title: '' });
@@ -157,6 +157,12 @@ describe('the audio files', () => {
     const tag = id3Tag(400_000);
     serve({ [SONG_1]: audio(join(tag, cbrFrames(200)), tag.length + 3_200_000), [SONG_2]: audio(cbrFrames(200), 3_200_000) });
     expect(facts((await call('POST', request(noFacts))).body)[0]).toEqual([String(tag.length + 3_200_000), '00:03:20']);
+  });
+
+  it('reads them for a request with another mistake too, so one answer names everything', async () => {
+    const { body } = await call('POST', request(r => { noFacts(r); r.album.title = ''; r.tracks = [r.tracks[0]]; }));
+    expect(list(body.errors)).toEqual(['album.title missing', 'tracks[0].durationSeconds duration_not_read', 'tracks[0].lengthBytes size_not_read']);
+    expect(fetched()).toEqual([SONG_1]);
   });
 
   it('says what to send when it cannot read them', async () => {
@@ -251,6 +257,7 @@ describe('abuse', () => {
     });
     await call('POST', request(r => { noFacts(r); r.tracks = Array.from({ length: 40 }, (_, i) => ({ ...r.tracks[0], mp3Url: `https://target.example/${i}.mp3` })); }));
     expect(most).toBe(8);
+    expect(mockFetch).toHaveBeenCalledTimes(40);
     expect(pulled / 40).toBeLessThanOrEqual(7);
   });
 });

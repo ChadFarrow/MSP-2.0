@@ -36,9 +36,11 @@ Read before changing `api/v1/`, `src/utils/buildFeed*.ts`, `src/utils/jsonShape.
 
 Anyone can call these, so:
 
-- Every request to a caller's URL goes through `OutsideCalls` (`outsideCalls.ts`): `safeFetchFollow` with its private-address check on each hop, ports 80 and 443 only, no login in the URL, 150 requests and 25 s for a build (30 and 20 s for `published`), 8 at once, and 600 an hour to one host for all callers. Redirects count.
-- A file that cannot be read gives one answer, whatever the reason. Bytes, status codes and final URLs of other hosts never reach the caller; a size, a duration, a picture size and "this Lightning address answers" do.
-- `published` sends only for a feed that reads as an MSP album, video or publisher feed, and once in 5 minutes for one URL.
+- Every request to a caller's URL goes through `OutsideCalls` (`outsideCalls.ts`): `safeFetchFollow` with its private-address check on each hop, ports 80 and 443 only, no login in the URL, 150 requests and 25 s for a build (30 and 20 s for `published`), 8 at once, and 600 an hour to one host for all callers. Redirects count. The exception is the site's own guard (`guardFeedSubmission()`), which `published` runs for an MSP feed: two more reads, on any port, as `pubnotify` does.
+- The 600 an hour are for a host name. A caller can use them up for a host that many artists share, and then others get "could not read the size" on that server instance until the hour ends. Many names for one address get past it.
+- An audio file that cannot be read gives one answer, whatever the reason. Bytes and final URLs of other hosts never reach the caller; a size, a duration, a picture size and "this Lightning address answers" do. `blocked_by_host` also gives the status 401, 403 or 429, because the artist needs it.
+- **Never run the editor's parser (`parseRssFeed()`, or `createFeedXmlParser()`) on a stranger's file on the server.** It compares each publisher with every one before it, and `fast-xml-parser` does the same with attributes, so 1 MB held the thread for more than 20 s. `published` uses a parser without attributes, refuses a DOCTYPE, and reads XML for 2 s at most in one call.
+- `published` sends only for well-formed XML with an MSP generator, a title, a GUID and the medium `music`, `video` or `publisher`, and once in 5 minutes for one URL.
 - **All limits count per server instance** (`rateLimiter.ts`), so many callers or a cold start get more. A shared store is a later step.
 - Known and accepted: the generator tag can be forged, so `published` can announce any feed that copies it, as the public `pubnotify` and `podping` can today. The DNS answer can change between the check and the request, as everywhere in `safeFetch.ts`.
 

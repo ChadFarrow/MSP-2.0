@@ -40,6 +40,7 @@ export async function readAudioFile(outside: OutsideCalls, url: string): Promise
 /** Whether a picture loads, and its size: what the editor's link check asks of the browser. */
 export async function readImage(outside: OutsideCalls, url: string): Promise<LinkResult> {
   const answer = await outside.get(url, range(0, IMAGE_PART), IMAGE_PART);
+  if (!answer && outside.hitLimit) return { status: 'unknown', reason: 'timeout' };
   if (!answer || (answer.response.status !== 200 && answer.response.status !== 206)) return { status: 'broken' };
   const size = imageSize(answer.bytes);
   if (size) return { status: 'ok', ...size };
@@ -47,14 +48,15 @@ export async function readImage(outside: OutsideCalls, url: string): Promise<Lin
   return /^text\//i.test(answer.response.headers.get('content-type') ?? '') ? { status: 'broken' } : { status: 'ok' };
 }
 
-/** Whether a Lightning address can take a payment, by its LNURL-pay answer (LUD-16). */
-export async function lightningAddressAnswers(outside: OutsideCalls, address: string): Promise<boolean> {
+/** Whether a Lightning address can take a payment, by its LNURL-pay answer (LUD-16). null: a limit stopped the question. */
+export async function lightningAddressAnswers(outside: OutsideCalls, address: string): Promise<boolean | null> {
   const [user, domain] = address.toLowerCase().split('@');
   try {
     const url = new URL(`https://${domain}/.well-known/lnurlp/${encodeURIComponent(user)}`);
     // "name@example.com/other" has the form of an address, but names another path.
     if (url.host !== domain) return false;
     const answer = await outside.get(url.href, { Accept: 'application/json' }, LNURL_PART);
+    if (!answer && outside.hitLimit) return null;
     if (!answer?.response.ok) return false;
     return JSON.parse(new TextDecoder().decode(answer.bytes))?.tag === 'payRequest';
   } catch {

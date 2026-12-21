@@ -4,7 +4,7 @@
 import { stripXmlForbidden } from './xmlGenerator.js';
 
 export interface JsonSchema {
-  type: 'object' | 'array' | 'string' | 'integer' | 'number' | readonly ['string', 'null'];
+  type: 'object' | 'array' | 'string' | 'integer' | 'number' | 'boolean' | readonly ['string', 'null'];
   /** The name of the field in a message to a person. For an array item: the word before its number ("Song 3"). */
   title: string;
   /** What to send. It ends the message for a missing field, so write it as a full sentence. */
@@ -17,6 +17,8 @@ export interface JsonSchema {
   maxItems?: number;
   maxLength?: number;
   pattern?: string;
+  /** The only texts that fit. */
+  enum?: readonly string[];
   format?: 'uri';
   minimum?: number;
   maximum?: number;
@@ -35,14 +37,14 @@ const MAX_ISSUES = 200;
 
 const join = (path: string, key: string) => (path ? `${path}.${key}` : key);
 
-/** The schema of a field, and the words before its message ("Song 3: "). */
+/** The schema of a field, and the words before its message ("Song 3: Split 1: "). */
 function lookUp(schema: JsonSchema, path: string): { schema: JsonSchema; prefix: string } | null {
   let at = schema;
   let prefix = '';
   for (const step of path.match(/[^.[\]]+/g) ?? []) {
     const next = at.items && /^\d+$/.test(step) ? at.items : at.properties?.[step];
     if (!next) return null;
-    if (next === at.items) prefix = `${next.title} ${Number(step) + 1}: `;
+    if (next === at.items) prefix += `${next.title} ${Number(step) + 1}: `;
     at = next;
   }
   return { schema: at, prefix };
@@ -64,7 +66,7 @@ export function missingField(schema: JsonSchema, field: string): FieldIssue {
 
 const typeName = (schema: JsonSchema): string => {
   if (typeof schema.type !== 'string') return 'text or null';
-  return { object: 'an object', array: 'a list', string: 'text', integer: 'a whole number', number: 'a number' }[schema.type];
+  return { object: 'an object', array: 'a list', string: 'text', integer: 'a whole number', number: 'a number', boolean: 'true or false' }[schema.type];
 };
 
 /**
@@ -123,7 +125,7 @@ export function readShape(input: unknown, root: JsonSchema): { value: unknown; i
       if (value.length < (schema.minItems ?? 0)) refuse('missing', `must have ${schema.minItems} or more entries.`);
       return value.slice(0, schema.maxItems).map((item, i) => {
         const itemPath = `${path}[${i}]`;
-        const kept = item === null ? undefined : read(item, schema.items!, itemPath, `${schema.items!.title} ${i + 1}: `);
+        const kept = item === null ? undefined : read(item, schema.items!, itemPath, `${prefix}${schema.items!.title} ${i + 1}: `);
         if (kept === undefined && !issues.some(issue => issue.field === itemPath)) add(missingField(root, itemPath));
         return kept;
       });
@@ -138,6 +140,8 @@ export function readShape(input: unknown, root: JsonSchema): { value: unknown; i
       return value;
     }
 
+    if (schema.type === 'boolean') return typeof value === 'boolean' ? value : refuse('wrong_type', `must be ${typeName(schema)}.`);
+
     if (value === null) return null; // only a nullable type gets here with null
     if (typeof value !== 'string') return refuse('wrong_type', `must be ${typeName(schema)}.`);
     const text = stripXmlForbidden(value).trim();
@@ -145,6 +149,7 @@ export function readShape(input: unknown, root: JsonSchema): { value: unknown; i
     if (schema.maxLength !== undefined && text.length > schema.maxLength) {
       return refuse('too_long', `can have ${schema.maxLength} characters at most. This one has ${text.length}.`);
     }
+    if (schema.enum && !schema.enum.includes(text)) return refuse('not_in_list', `must be one of these: ${schema.enum.join(', ')}.`);
     if (schema.pattern && !new RegExp(schema.pattern).test(text)) {
       return refuse('bad_format', `has the wrong form.${schema.description ? ` ${schema.description}` : ''}`);
     }

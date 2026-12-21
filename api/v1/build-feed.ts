@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { buildFeeds, filesToRead, imagesOf, imageWarnings, readBuildFeedRequest } from '../../src/utils/buildFeed.js';
+import { buildFeeds, filesToRead, imagesOf, imageWarnings, lightningAddresses, readBuildFeedRequest } from '../../src/utils/buildFeed.js';
 import { BUILD_FEED_EXAMPLE, BUILD_FEED_SCHEMA, type BuildFeedDraft } from '../../src/utils/buildFeedRequest.js';
 import type { FieldIssue } from '../../src/utils/jsonShape.js';
 import type { LinkResult } from '../../src/utils/linkCheck.js';
@@ -28,17 +28,17 @@ async function readAll<T>(keys: string[], read: (key: string) => Promise<T>): Pr
   return new Map(await Promise.all(keys.map(async (key): Promise<[string, T]> => [key, await read(key)])));
 }
 
-async function lightningWarnings(outside: OutsideCalls, { artist, splits }: BuildFeedDraft): Promise<FieldIssue[]> {
-  const addresses = [
-    { field: 'artist.lightningAddress', address: artist?.lightningAddress },
-    ...(splits ?? []).map((split, i) => ({ field: `splits[${i}].lightningAddress`, address: split.lightningAddress }))
-  ];
-  const warnings = await Promise.all(addresses.map(async ({ field, address }): Promise<FieldIssue[]> =>
-    !address || await lightningAddressAnswers(outside, address) ? [] : [{
-      field, code: 'lightning_address_no_answer',
-      message: `The Lightning address ${address} did not answer. Check the spelling. If it is wrong, payments to it are lost.`
-    }]));
-  return warnings.flat();
+async function lightningWarnings(outside: OutsideCalls, draft: BuildFeedDraft): Promise<FieldIssue[]> {
+  // The same person can be in the splits of every song: ask once, and name the first place.
+  const places = new Map<string, string>();
+  for (const { field, address } of lightningAddresses(draft)) {
+    if (!places.has(address.toLowerCase())) places.set(address.toLowerCase(), field);
+  }
+  const answers = await readAll([...places.keys()], address => lightningAddressAnswers(outside, address));
+  return [...answers].filter(([, answered]) => answered === false).map(([address]) => ({
+    field: places.get(address)!, code: 'lightning_address_no_answer',
+    message: `The Lightning address ${address} did not answer. Check the spelling. If it is wrong, payments to it are lost.`
+  }));
 }
 
 async function guidWarnings({ album }: BuildFeedDraft): Promise<FieldIssue[]> {
@@ -84,9 +84,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     lightningWarnings(outside, request.draft),
     guidWarnings(request.draft)
   ]);
+  const unchecked: FieldIssue[] = outside.hitLimit ? [{
+    field: '', code: 'not_all_checked',
+    message: 'The feed is complete, but MSP did not check every picture and Lightning address: there were too many for one call, or a host was slow. Open each picture address in a browser, and read each Lightning address to the person.'
+  }] : [];
   return res.status(200).json({
     version: API_VERSION,
     ...feeds,
-    warnings: [...result.warnings, ...imageWarnings(album, artistFeed, Object.fromEntries(images)), ...lightning, ...guids]
+    warnings: [...result.warnings, ...imageWarnings(album, artistFeed, Object.fromEntries(images)), ...lightning, ...guids, ...unchecked]
   });
 }

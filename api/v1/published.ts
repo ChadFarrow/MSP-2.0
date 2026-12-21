@@ -48,6 +48,10 @@ interface FeedResult {
   feedUrl: string;
   /** sent: Podcast Index and the podping. already_sent: a repeat, nothing sent. refused: nothing sent. */
   result: 'sent' | 'already_sent' | 'refused';
+  /** What MSP found at the address, so that the caller can see whether it is the right feed, and the new file. */
+  title?: string;
+  guid?: string;
+  builtAt?: string | null;
   medium?: string;
   podcastIndexId?: number | null;
   code?: string;
@@ -74,8 +78,20 @@ function within<T>(ms: number, read: () => T): T | null {
   }
 }
 
-/** The medium of a feed that MSP made, or why it is not one. */
-function readMspFeed(xml: string): { medium: string } | { code: string; message: string } {
+interface MspFeed {
+  title: string;
+  guid: string;
+  /** The date in lastBuildDate. null: none, or not a date. */
+  builtAt: string | null;
+  medium: string;
+}
+
+/** Text from a file of someone else goes into the answer: cut it, and undo only what escapeXml() did. */
+const XML_ENTITIES: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'", '&amp;': '&' };
+const shortText = (xmlText: string) => xmlText.slice(0, 1000).replace(/&(?:lt|gt|quot|apos|amp);/g, entity => XML_ENTITIES[entity]).slice(0, 300);
+
+/** What MSP says about itself in a feed that it made, or why it is not one. */
+function readMspFeed(xml: string): MspFeed | { code: string; message: string } {
   const notAFeed = { code: 'not_a_feed', message: 'The file at this address is not a correct album, video or publisher feed. Upload the XML that MSP made, with no change.' };
   // MSP never writes one: it is the place where a file can define its own entities.
   if (/<!DOCTYPE/i.test(xml)) return notAFeed;
@@ -89,7 +105,11 @@ function readMspFeed(xml: string): { medium: string } | { code: string; message:
     if (readFeedFormat(channel.generator) === null) {
       return { code: 'not_made_by_msp', message: 'MSP did not make this feed, so it sends nothing for it. Build the feed with MSP first.' };
     }
-    return { medium };
+    const built = new Date(isText(channel.lastBuildDate) ? channel.lastBuildDate : NaN);
+    return {
+      title: shortText(channel.title), guid: shortText(channel['podcast:guid']), medium,
+      builtAt: Number.isNaN(built.getTime()) ? null : built.toISOString().replace('.000Z', 'Z')
+    };
   } catch {
     return notAFeed;
   }
@@ -131,19 +151,19 @@ async function announce(rawUrl: string, call: Call): Promise<FeedResult> {
 
   // Bot protection answers one request and blocks the next: the site asks twice before it submits.
   const blocked = await guardFeedSubmission(feedUrl, { clientIp: call.clientIp });
-  if (blocked) return refused('blocked_by_host', blocked.error);
+  if (blocked) return { ...refused('blocked_by_host', blocked.error), ...feed };
 
   // Nothing is awaited between the look and the mark, so two calls at once send one podping.
   const now = Date.now();
   for (const [sentKey, time] of sentAt) if (now - time >= REPEAT_MS) sentAt.delete(sentKey);
   if (sentAt.has(key)) {
-    return { feedUrl, result: 'already_sent', medium: feed.medium, message: 'MSP sent this feed a few minutes ago, so it sent nothing now. After a new change to the feed, wait 5 minutes and call again.' };
+    return { feedUrl, result: 'already_sent', ...feed, message: 'MSP sent this feed a few minutes ago, so it sent nothing now. After a new change to the feed, wait 5 minutes and call again.' };
   }
   sentAt.set(key, now);
 
   const { podcastIndexId, addResult } = await notifyPodcastIndex(feedUrl, { medium: feed.medium, register: !hasItunesBlock(xml) });
   return {
-    feedUrl, result: 'sent', medium: feed.medium, podcastIndexId,
+    feedUrl, result: 'sent', ...feed, podcastIndexId,
     ...(addResult ? { code: 'not_added', message: 'The podping is out, but Podcast Index did not confirm that it added the feed. Search for the album on podcastindex.org tomorrow. Not there? Then call again.' } : {})
   };
 }

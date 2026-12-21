@@ -53,6 +53,7 @@ async function readBytes(response: Response, maxBytes: number): Promise<{ bytes:
 export class OutsideCalls {
   private sent = 0;
   private running = 0;
+  private limited = false;
   private readonly waiting: (() => void)[] = [];
   private readonly deadline: AbortSignal;
   private readonly limits: OutsideLimits;
@@ -62,11 +63,18 @@ export class OutsideCalls {
     this.deadline = AbortSignal.timeout(limits.totalMs);
   }
 
+  /** True when a limit here stopped a request: then a null can say nothing about the file. */
+  get hitLimit(): boolean {
+    return this.limited || this.deadline.aborted;
+  }
+
   /** Default ports only: with any port, the answer would tell which ports of a host are open. */
   private allow(url: URL): boolean {
     if (url.port !== '' || url.username || url.password) return false;
-    if (this.sent >= this.limits.maxRequests) return false;
-    if (!checkRateLimit(`outside:${url.hostname}`, PER_HOST).allowed) return false;
+    if (this.sent >= this.limits.maxRequests || !checkRateLimit(`outside:${url.hostname}`, PER_HOST).allowed) {
+      this.limited = true;
+      return false;
+    }
     this.sent++;
     return true;
   }

@@ -6,18 +6,19 @@
 // is the way from a request field to those rules and back to the field, plus the checks
 // that only a caller with no screen needs. A new feed rule belongs in the editor's module.
 // docs/claude/build-feed-api.md.
-import type { Album, PublisherFeed, Track, ValueRecipient } from '../types/feed.js';
+import type { Album, Person, PersonGroup, PublisherFeed, Track, ValueRecipient } from '../types/feed.js';
 import {
   createEmptyAlbum, createEmptyPublisherFeed, createEmptyRemoteItem, createEmptyTrack,
-  createSupportRecipients, isCommunitySupport, SPLIT_TOTAL, withRecipientAdded
+  createSupportRecipients, DEFAULT_TRANSCRIPT_TYPE, isCommunitySupport, PERSON_ROLES, SPLIT_TOTAL, TRANSCRIPT_TYPES, withRecipientAdded
 } from '../types/feed.js';
 import { detectAddressType, isLightningAddress } from './addressUtils.js';
 import { getAudioMimeType, secondsToHHMMSS } from './audioUtils.js';
-import { BUILD_FEED_SCHEMA, type BuildFeedDraft } from './buildFeedRequest.js';
+import { BUILD_FEED_SCHEMA, type BuildFeedDraft, type CreditDraft, type SplitDraft } from './buildFeedRequest.js';
 import { formatRFC822Date } from './dateUtils.js';
 import { getSaveBlockers, getShouldFixIssues, isUuidGuid, linkIssues, urlIssues, type FeedIssue, type FeedSnapshot, type IssueCode } from './feedChecks.js';
 import { fieldLabel, missingField, readShape, type FieldIssue } from './jsonShape.js';
-import { collectLinkTargets, type LinkResult } from './linkCheck.js';
+import { collectLinkTargets, type LinkResult, type LinkTarget } from './linkCheck.js';
+import { CREATOR_REL, SUBJECT_REL } from './location.js';
 import { linkPublisher, sameGuid, urlKey } from './publisherParties.js';
 import { getFeedUrlError } from './urlValidation.js';
 import { generatePublisherRssFeed, generateRssFeed } from './xmlGenerator.js';
@@ -64,6 +65,12 @@ const uniqueWarnings = (issues: FieldIssue[]) => unique(issues, issue => `${issu
 
 type Address = { field: string; url: string | undefined; isFeed?: boolean };
 
+const creditAddresses = (path: string, credits: CreditDraft[] | undefined): Address[] => (credits ?? []).flatMap((credit, i) => [
+  { field: `${path}[${i}].website`, url: credit.website },
+  { field: `${path}[${i}].photoUrl`, url: credit.photoUrl }
+]);
+
+/** Every address that goes into a feed. One that is not here gets no check. */
 const webAddresses = ({ artist, album, otherAlbums, tracks }: BuildFeedDraft): Address[] => [
   { field: 'artist.website', url: artist?.website },
   { field: 'artist.photoUrl', url: artist?.photoUrl },
@@ -71,8 +78,23 @@ const webAddresses = ({ artist, album, otherAlbums, tracks }: BuildFeedDraft): A
   { field: 'album.feedUrl', url: album?.feedUrl, isFeed: true },
   { field: 'album.artistFeedUrl', url: album?.artistFeedUrl, isFeed: true },
   ...(otherAlbums ?? []).map((other, i) => ({ field: `otherAlbums[${i}].feedUrl`, url: other.feedUrl, isFeed: true })),
-  ...(tracks ?? []).map((track, i) => ({ field: `tracks[${i}].mp3Url`, url: track.mp3Url }))
+  ...(album?.funding ?? []).map((link, i) => ({ field: `album.funding[${i}].url`, url: link.url })),
+  ...(album?.extraImages ?? []).map((image, i) => ({ field: `album.extraImages[${i}].url`, url: image.url })),
+  ...creditAddresses('album.credits', album?.credits),
+  ...(tracks ?? []).flatMap((track, i) => [
+    { field: `tracks[${i}].mp3Url`, url: track.mp3Url },
+    { field: `tracks[${i}].artUrl`, url: track.artUrl },
+    { field: `tracks[${i}].lyricsUrl`, url: track.lyricsUrl },
+    ...creditAddresses(`tracks[${i}].credits`, track.credits)
+  ])
 ];
+
+/** Every Lightning address of the request, with its field. */
+export const lightningAddresses = ({ artist, splits, tracks }: BuildFeedDraft): { field: string; address: string }[] => [
+  { field: 'artist.lightningAddress', address: artist?.lightningAddress },
+  ...[{ path: 'splits', splits }, ...(tracks ?? []).map((track, i) => ({ path: `tracks[${i}].splits`, splits: track.splits }))]
+    .flatMap(list => (list.splits ?? []).map((split, i) => ({ field: `${list.path}[${i}].lightningAddress`, address: split.lightningAddress })))
+].filter((entry): entry is { field: string; address: string } => !!entry.address);
 
 function checkAddress({ field, url, isFeed }: Address, errors: FieldIssue[], warnings: FieldIssue[]): void {
   if (!url) return;
@@ -99,8 +121,8 @@ function checkAddress({ field, url, isFeed }: Address, errors: FieldIssue[], war
   }
 }
 
-function checkLightningAddress(field: string, address: string | undefined, errors: FieldIssue[]): void {
-  if (!address || isLightningAddress(address)) return;
+function checkLightningAddress(field: string, address: string, errors: FieldIssue[]): void {
+  if (isLightningAddress(address)) return;
   errors.push({
     field, code: 'bad_lightning_address',
     message: `${fieldLabel(BUILD_FEED_SCHEMA, field)} "${address.slice(0, 80)}" is not a Lightning address. It has the form name@example.com.`
@@ -115,8 +137,7 @@ export function readBuildFeedRequest(body: unknown): BuildFeedRequest {
   const warnings: FieldIssue[] = [];
 
   webAddresses(draft).forEach(address => checkAddress(address, errors, warnings));
-  checkLightningAddress('artist.lightningAddress', draft.artist?.lightningAddress, errors);
-  draft.splits?.forEach((split, i) => checkLightningAddress(`splits[${i}].lightningAddress`, split.lightningAddress, errors));
+  lightningAddresses(draft).forEach(({ field, address }) => checkLightningAddress(field, address, errors));
 
   if (draft.album?.artistFeedUrl) {
     if (draft.album.artistGuid === undefined) errors.push(missingField(BUILD_FEED_SCHEMA, 'album.artistGuid'));
@@ -157,9 +178,11 @@ interface Splits {
  * The recipients of a value block, by the editor's rule: the first payee brings 1% for
  * MSP 2.0 and 1% for Podcast Index, once. The named splits get their percent and the artist
  * gets the rest. A caller that names a support address itself sets its percent and does not
- * get a second one.
+ * get a second one. `song` is the index of a song with splits of its own.
  */
-function buildSplits(artist: BuildFeedDraft['artist'], draftSplits: BuildFeedDraft['splits']): Splits {
+function buildSplits(artist: BuildFeedDraft['artist'], draftSplits: SplitDraft[] | undefined, song?: number): Splits {
+  const path = song === undefined ? 'splits' : `tracks[${song}].splits`;
+  const prefix = song === undefined ? '' : `Song ${song + 1}: `;
   const errors: FieldIssue[] = [];
   const warnings: FieldIssue[] = [];
   const splits = (draftSplits ?? []).flatMap((split, i) =>
@@ -167,12 +190,12 @@ function buildSplits(artist: BuildFeedDraft['artist'], draftSplits: BuildFeedDra
 
   const seen = new Set<string>();
   for (const split of splits) {
-    const field = `splits[${split.i}].lightningAddress`;
+    const field = `${path}[${split.i}].lightningAddress`;
     if (artist?.lightningAddress && addressKey(split.address) === addressKey(artist.lightningAddress)) {
-      errors.push({ field, code: 'split_is_artist', message: `Split ${split.i + 1} is the address of the artist. Take it out: the artist gets the rest of the 100%.` });
+      errors.push({ field, code: 'split_is_artist', message: `${prefix}Split ${split.i + 1} is the address of the artist. Take it out: the artist gets the rest of the 100%.` });
     }
     const key = addressKey(supportOf(split)?.address ?? split.address);
-    if (seen.has(key)) errors.push({ field, code: 'split_twice', message: `Split ${split.i + 1} is an address that another split has too. Send one split with the total percent.` });
+    if (seen.has(key)) errors.push({ field, code: 'split_twice', message: `${prefix}Split ${split.i + 1} is an address that another split has too. Send one split with the total percent.` });
     seen.add(key);
   }
 
@@ -196,18 +219,34 @@ function buildSplits(artist: BuildFeedDraft['artist'], draftSplits: BuildFeedDra
   const support = recipients.filter(isCommunitySupport).reduce((sum, recipient) => sum + recipient.split, 0);
   if (total > SPLIT_TOTAL || (artist?.lightningAddress && total === SPLIT_TOTAL)) {
     errors.push({
-      field: 'splits', code: total > SPLIT_TOTAL ? 'splits_over_100' : 'splits_leave_nothing',
-      message: `The splits add up to ${total - support}%. MSP 2.0 and Podcast Index get ${support}% together` +
+      field: path, code: total > SPLIT_TOTAL ? 'splits_over_100' : 'splits_leave_nothing',
+      message: `${prefix}The splits add up to ${total - support}%. MSP 2.0 and Podcast Index get ${support}% together` +
         (artist?.lightningAddress ? `, and the artist gets the rest. So the other people can have ${Math.max(0, SPLIT_TOTAL - support - 1)}% at most.`
           : `, so the other people can have ${Math.max(0, SPLIT_TOTAL - support)}% at most.`)
     });
   } else if (!artist?.lightningAddress && total < SPLIT_TOTAL) {
     warnings.push({
-      field: 'splits', code: 'splits_under_100',
-      message: `The splits add up to ${total}% with MSP 2.0 and Podcast Index. Apps share each payment in proportion, so each person gets more than the percent here. Send the Lightning address of the artist to give the artist the rest.`
+      field: path, code: 'splits_under_100',
+      message: `${prefix}The splits add up to ${total}% with MSP 2.0 and Podcast Index. Apps share each payment in proportion, so each person gets more than the percent here. Send the Lightning address of the artist to give the artist the rest.`
     });
   }
   return { recipients, errors, warnings };
+}
+
+// --- The people and the lyrics -----------------------------------------------------
+
+const roleGroup = (role: string): PersonGroup =>
+  (Object.keys(PERSON_ROLES) as PersonGroup[]).find(group => PERSON_ROLES[group].some(known => known.value === role)) ?? 'music';
+
+const buildPersons = (credits: CreditDraft[] | undefined): Person[] => (credits ?? []).map(({ name, roles, website, photoUrl, npub }) => ({
+  name: name ?? '', href: website ?? '', img: photoUrl ?? '', npub: npub ?? '',
+  roles: (roles ?? []).flatMap(role => (role ? [{ group: roleGroup(role), role }] : []))
+}));
+
+/** The type of a lyrics file by the end of its address, or null. The labels of the editor's list name it: "WebVTT (.vtt)". */
+function lyricsType(url: string): string | null {
+  const [ending] = /\.\w+$/.exec(url.replace(/[?#].*$/, '')) ?? [];
+  return (ending && TRANSCRIPT_TYPES.find(({ label }) => label.endsWith(`(${ending.toLowerCase()})`))?.value) || null;
 }
 
 // --- The feeds --------------------------------------------------------------------
@@ -276,6 +315,7 @@ const TRACK_FIELDS: Partial<Record<IssueCode, string>> = {
   'track-missing-url': 'mp3Url',
   'track-missing-size': 'lengthBytes',
   'track-missing-duration': 'durationSeconds',
+  'recipient-split': 'splits',
   'guid-duplicate': 'guid'
 };
 
@@ -286,7 +326,7 @@ function atField(issue: FeedIssue, feed: FeedSnapshot): FieldIssue {
 
   const index = issue.trackId ? feed.album.tracks.findIndex(track => track.id === issue.trackId) : -1;
   if (index >= 0) {
-    const name = TRACK_FIELDS[issue.code] ?? (issue.code.startsWith('url-') ? 'mp3Url' : '');
+    const name = TRACK_FIELDS[issue.code];
     const field = `tracks[${index}]${name && `.${name}`}`;
     const song = `Song ${index + 1}: `;
     if (issue.code === 'track-missing-size') {
@@ -299,11 +339,8 @@ function atField(issue: FeedIssue, feed: FeedSnapshot): FieldIssue {
     return { field, code, message: song + issue.message };
   }
 
-  const field = issue.area === 'artwork'
-    ? (isArtist ? 'artist.photoUrl' : 'album.coverUrl')
-    : (isArtist ? ARTIST_FIELDS : ALBUM_FIELDS)[issue.code] ?? '';
+  const field = (isArtist ? ARTIST_FIELDS : ALBUM_FIELDS)[issue.code] ?? '';
   if (issue.code.startsWith('missing-') && field) return missingField(BUILD_FEED_SCHEMA, field);
-  if (issue.code === 'link-broken') return { field, code, message: 'MSP could not load the picture at this address. Check that the file is online. If it is not, apps cannot show it.' };
   return { field, code, message: issue.message };
 }
 
@@ -326,6 +363,7 @@ export function buildFeeds(
   const errors = [...request.errors];
   const warnings = [...request.warnings];
   const today = wholeSecond(now);
+  const albumSplits = buildSplits(artist, draft.splits);
 
   const tracks: Track[] = (draft.tracks ?? []).map((song, i) => {
     const at = `tracks[${i}]`;
@@ -343,6 +381,17 @@ export function buildFeeds(
     if (song.guid && albumDraft?.guid === null) {
       warnings.push({ field: `${at}.guid`, code: 'guid_in_new_album', message: `Song ${i + 1}: The album is new, but the song has a GUID. Is the GUID from another album? Then send null, or apps mix up the two songs.` });
     }
+    if (song.lyricsUrl && !lyricsType(song.lyricsUrl)) {
+      warnings.push({ field: `${at}.lyricsUrl`, code: 'lyrics_type_unknown', message: `Song ${i + 1}: MSP knows the type of a lyrics file by the end of its address, and this one has no known end. The feed says SubRip (.srt). Is it another type? Then rename the file, for example to end in .vtt.` });
+    }
+    const songSplits = song.splits && buildSplits(artist, song.splits, i);
+    if (songSplits) {
+      errors.push(...songSplits.errors);
+      warnings.push(...songSplits.warnings);
+      if (songSplits.recipients.length === 0 && albumSplits.recipients.length > 0) {
+        errors.push({ field: `${at}.splits`, code: 'no_payee', message: `Song ${i + 1}: With an empty list nobody gets a payment for this song. Send the Lightning address of the artist, or leave out the splits of the song to use the ones of the album.` });
+      }
+    }
     return {
       ...createEmptyTrack(i + 1),
       title: song.title ?? '',
@@ -352,7 +401,13 @@ export function buildFeeds(
       enclosureType: getAudioMimeType(song.mp3Url ?? ''),
       enclosureLength: bytes ? String(bytes) : '',
       enclosureLengthGuess: false,
-      duration: seconds ? secondsToHHMMSS(Math.round(seconds)) : ''
+      duration: seconds ? secondsToHHMMSS(Math.round(seconds)) : '',
+      description: song.description ?? '',
+      trackArtUrl: song.artUrl ?? '',
+      explicit: song.explicit ?? false,
+      ...(song.lyricsUrl ? { transcriptUrl: song.lyricsUrl, transcriptType: lyricsType(song.lyricsUrl) ?? DEFAULT_TRANSCRIPT_TYPE } : {}),
+      ...(song.credits ? { overridePersons: true, persons: buildPersons(song.credits) } : {}),
+      ...(songSplits ? { overrideValue: true, value: { ...createEmptyAlbum().value, recipients: songSplits.recipients } } : {})
     };
   });
   tracks.forEach((track, i) => {
@@ -362,7 +417,6 @@ export function buildFeeds(
     }
   });
 
-  const albumSplits = buildSplits(artist, draft.splits);
   const identities = checkFeedIdentities(draft);
   errors.push(...albumSplits.errors, ...identities.errors);
   warnings.push(...albumSplits.warnings);
@@ -391,6 +445,13 @@ export function buildFeeds(
     description: albumDraft?.description ?? '',
     imageUrl: albumDraft?.coverUrl ?? '',
     podcastGuid: albumDraft?.guid || emptyAlbum.podcastGuid,
+    artistNpub: artist?.npub,
+    explicit: albumDraft?.explicit ?? false,
+    keywords: albumDraft?.keywords ?? '',
+    locations: [{ text: albumDraft?.location ?? '', rel: CREATOR_REL }, { text: albumDraft?.locationAbout ?? '', rel: SUBJECT_REL }].filter(place => place.text),
+    funding: (albumDraft?.funding ?? []).map(({ url, text }) => ({ url: url ?? '', text: text ?? '' })),
+    podcastImages: (albumDraft?.extraImages ?? []).map(({ url, purpose, alt }) => ({ href: url ?? '', purpose, alt })),
+    persons: buildPersons(albumDraft?.credits),
     value: { ...emptyAlbum.value, recipients: albumSplits.recipients },
     tracks
   };
@@ -417,6 +478,8 @@ export function buildFeeds(
 
   for (const feed of snapshots(album, artistFeed)) {
     for (const issue of [...getSaveBlockers(feed, 'publish'), ...getShouldFixIssues(feed)]) {
+      // checkAddress() has asked the same rule about every address, and it knows the field.
+      if (issue.code.startsWith('url-')) continue;
       (isError(issue) ? errors : warnings).push(atField(issue, feed));
     }
   }
@@ -442,8 +505,20 @@ export function imagesOf(album: Album, artistFeed: PublisherFeed | null): string
   return [...new Set(snapshots(album, artistFeed).flatMap(collectLinkTargets).filter(target => target.kind === 'image').map(target => target.url))];
 }
 
-/** The editor's rules for a picture: square, and the size that apps want. */
+function imageField({ url, roles, trackIds }: LinkTarget, { feedType, album }: FeedSnapshot): string {
+  if (roles.includes('artwork')) return feedType === 'publisher' ? 'artist.photoUrl' : 'album.coverUrl';
+  if (roles.includes('trackArt')) return `tracks[${album.tracks.findIndex(track => track.id === trackIds[0])}].artUrl`;
+  return `album.extraImages[${(album.podcastImages ?? []).findIndex(image => image.href === url)}].url`;
+}
+
+/** The editor's rules for a picture: it loads, and a cover is square and of the size that apps want. */
 export function imageWarnings(album: Album, artistFeed: PublisherFeed | null, results: Record<string, LinkResult>): FieldIssue[] {
   return snapshots(album, artistFeed).flatMap(feed =>
-    linkIssues(collectLinkTargets(feed).filter(target => target.kind === 'image'), results, feed).map(issue => atField(issue, feed)));
+    collectLinkTargets(feed).filter(target => target.kind === 'image').flatMap(target =>
+      linkIssues([target], results, feed).map(issue => {
+        const field = imageField(target, feed);
+        const message = issue.code === 'link-broken' ? 'MSP could not load the picture at this address. Check that the file is online. If it is not, apps cannot show it.' : issue.message;
+        const [song] = /^tracks\[\d+\]/.exec(field) ?? [];
+        return { field, code: apiCode(issue.code), message: `${song ? `${fieldLabel(BUILD_FEED_SCHEMA, field)}: ` : ''}${message}` };
+      })));
 }

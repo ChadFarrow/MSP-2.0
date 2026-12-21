@@ -97,7 +97,8 @@ The agent does these steps:
 4. Answer 422: ask the person for only the parts that it names. Then call again.
 5. Answer 200: give the person the XML files, and read the warnings to them.
 6. Keep the JSON with all GUIDs and dates for the next time.
-7. When the person says that the files are online, call `published`.
+7. When the person says that the files are online, call `/api/v1/published`, as
+   "After the files are online" says.
 
 ### First the album
 
@@ -111,15 +112,18 @@ The person must give:
 
 Ask for these too. The feed works without them:
 
-- A Lightning address (looks like `name@example.com`). Without it listeners
-  cannot send money. A wallet app such as Alby or Wallet of Satoshi gives one.
-- Do other people get a part of the money? For each: a name, a Lightning
-  address and a whole percent. The artist gets the rest. MSP 2.0 and Podcast
-  Index get 1% each in every feed with a Lightning address: tell the person.
-  Do not add these two yourself.
+- The Lightning address of the artist or band (looks like `name@example.com`).
+  Without it listeners cannot send money. A wallet app such as Alby or Wallet of
+  Satoshi gives one.
+- Do other people get a part of the money (`splits`)? For each: a name, a
+  Lightning address and a whole percent of each payment. MSP 2.0 and Podcast
+  Index get 1% each in every feed with a Lightning address: tell the person, and
+  do not add these two yourself. The address of the artist gets the rest. So with
+  one person at 20, the artist gets 78.
 - An artist feed: one more file, which lists all albums of the artist. It needs
   a web address of its own, and a few sentences about the artist. A square
-  photo is good to have.
+  photo is good to have. Are older albums of the artist online? Then ask for the
+  addresses of their feeds, and put each one with its GUID in `otherAlbums`.
 - The website of the artist, the language of the album (a code such as `en`),
   and a contact email. Everyone can read the email in the feed.
 - Has the album, or an artist feed, been online before? Then read the GUIDs and
@@ -128,9 +132,11 @@ Ask for these too. The feed works without them:
 Say that these can go in too, and ask which ones the person wants:
 
 - `credits`: the people who made the album, each with a name and one or more
-  roles, such as `vocalist`, `songwriter` or `producer`. A website, a photo and
-  a Nostr key (`npub1…`) of each person can go with it.
-- `explicit`: does the album have explicit words?
+  roles. The usual roles are `band`, `vocalist`, `guitarist`, `bassist`,
+  `drummer`, `keyboardist`, `musician` (all other instruments), `songwriter`,
+  `composer`, `producer`, `audio engineer` and `cover art designer`. A website, a
+  photo and a Nostr key (`npub1…`) of each person can go with it.
+- `explicit`: does the album have explicit words? Without this field: no.
 - `keywords`: words that people search for.
 - `location`: where the artist is based, and `locationAbout`: a place that the
   music is about. Everyone can read them: a town, never a home address.
@@ -144,8 +150,8 @@ In the order of the album. The person must give for each song:
 
 - The title.
 - The web address of the MP3 file. It must be online before the build. MSP
-  reads the size and the length of the file itself. When it cannot, the answer
-  422 asks for `lengthBytes` or `durationSeconds`.
+  reads the size and the length of the file itself, so leave out `lengthBytes`
+  and `durationSeconds`. When it cannot read them, the answer 422 asks for them.
 
 Ask for these at each song. Without them the song uses what the album has:
 
@@ -161,7 +167,8 @@ These can go in too:
 
 - `lyricsUrl`: the web address of a lyrics file with times (`.srt` or `.vtt`).
 - `description`: a few words about the song.
-- `explicit`: does this song have explicit words?
+- `explicit`: does this song have explicit words? Without this field: no. When
+  one song has them, ask if the album gets the mark too.
 
 When all songs are alike, ask once: "Do all songs have the album cover, the same
 splits and the same credits?" Then ask only for what is different.

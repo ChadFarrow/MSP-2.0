@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import llmsTxt from '../public/llms.txt?raw';
 import { buildFeeds, readBuildFeedRequest } from './utils/buildFeed';
-import { BUILD_FEED_EXAMPLE } from './utils/buildFeedRequest';
+import { BUILD_FEED_EXAMPLE, BUILD_FEED_SCHEMA, CREDIT_ROLES } from './utils/buildFeedRequest';
 
 const SOURCE: Record<string, string> = import.meta.glob(
   ['/src/**/*.{ts,tsx}', '/api/**/*.ts', '!**/*.test.ts', '!**/*.test.tsx'],
@@ -82,6 +82,17 @@ describe('public/llms.txt', () => {
     expect(example).toEqual(BUILD_FEED_EXAMPLE);
     const result = buildFeeds(readBuildFeedRequest(example));
     expect(result).toMatchObject({ ok: true, warnings: [] });
+  });
+
+  it('names only roles that the API takes, and every field that a person can fill in', () => {
+    const [, roles] = /The usual roles are ([\s\S]*?)\. A website/.exec(llmsTxt) ?? [];
+    const named = [...roles.matchAll(/`([^`]+)`/g)].map(match => match[1]);
+    expect(named.length).toBeGreaterThan(5);
+    for (const role of named) expect(CREDIT_ROLES, `llms.txt names the role ${role}`).toContain(role);
+    const { artist, album, tracks } = BUILD_FEED_SCHEMA.properties!;
+    for (const field of [artist, album, tracks.items!].flatMap(part => Object.keys(part.properties!))) {
+      expect(llmsTxt, `llms.txt names ${field}`).toMatch(new RegExp(`\\b${field}\\b`));
+    }
   });
 
   it('names the fields of the answer that the API gives', () => {

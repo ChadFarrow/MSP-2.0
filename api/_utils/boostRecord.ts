@@ -205,9 +205,14 @@ const MESSAGE_TRACK_RE = /["“”]([^"“”]{1,200})["“”]\s+by\s+(.{1,200}
  * document, so there is nothing to gain from a full entity table.
  */
 export function decodeEntities(value: string): string {
+  // A number past the last code point names no character, and fromCodePoint throws on it.
+  // The text is a listener's, so it stays as written: a throw here would stop the
+  // rebuild of the whole week that holds the record.
+  const character = (reference: string, code: number) =>
+    code <= 0x10ffff ? String.fromCodePoint(code) : reference;
   return value
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(Number(dec)))
+    .replace(/&#x([0-9a-f]+);/gi, (reference, hex) => character(reference, parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (reference, dec) => character(reference, Number(dec)))
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
     .replace(/&lt;/g, '<')
@@ -334,7 +339,8 @@ export function isMspSplit(boost: ParsedBoost): boolean {
   // Trimmed and case-folded: the boosting app copies this string out of the feed's
   // value block, and a stray space would silently drop a genuine split from the chart.
   // Nothing else plausibly collides with "msp 2.0", so the tolerance is free.
-  return (boost.tlv.name ?? '').trim().toLowerCase() === MSP_SUPPORT_RECIPIENT_NAME.toLowerCase();
+  // asString: the TLV is any JSON the app wrote, so the name can be a number or an object.
+  return (asString(boost.tlv.name) ?? '').trim().toLowerCase() === MSP_SUPPORT_RECIPIENT_NAME.toLowerCase();
 }
 
 function extractFromMessage(message: string): { title: string; artist: string } | null {

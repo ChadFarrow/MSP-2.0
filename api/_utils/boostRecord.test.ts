@@ -125,6 +125,12 @@ describe('parseBoostPayload', () => {
 });
 
 describe('isMspSplit', () => {
+  it('reads a name that is not text as another recipient', () => {
+    for (const name of [7, { a: 1 }, ['MSP 2.0'], true, null]) {
+      expect(isMspSplit(parseBoostPayload(webhookBody({ ...V4VMUSIC_TLV, name }))!)).toBe(false);
+    }
+  });
+
   it('is true when the tlv recipient name is the MSP support recipient', () => {
     expect(isMspSplit(parseBoostPayload(webhookBody(V4VMUSIC_TLV))!)).toBe(true);
   });
@@ -183,6 +189,11 @@ describe('isHelipadTestBoost', () => {
 });
 
 describe('decodeEntities', () => {
+  it('decodes a character number, and leaves one that names no character as written', () => {
+    expect(decodeEntities('&#x1F3B5; &#233;')).toBe('🎵 é');
+    expect(decodeEntities('&#x110000; &#99999999999999999999; &#x10FFFF;')).toBe('&#x110000; &#99999999999999999999; \u{10FFFF}');
+  });
+
   it("decodes the entities feed titles actually carry", () => {
     // Real data: an album called "Various &amp; Assorted" reached the chart with the
     // entity intact, showing the artist their own title misspelled.

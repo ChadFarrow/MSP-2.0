@@ -1,0 +1,96 @@
+// The last page of the first release setup (/start): are the right files online, and
+// tell the music apps. Nothing here runs before the artist presses a button.
+import { apiFetch } from './api';
+import { formatRFC822Date } from './dateUtils';
+import type { StartDraft } from './startFeeds';
+import { normalizeFeedUrl } from './urlValidation';
+import { isGuardRefusal } from './verifyFeedUrl';
+import { parseRssFeed } from './xmlParser';
+
+export type StartFile = 'song' | 'artist';
+type Send = typeof apiFetch;
+
+export type FileCheck =
+  | { state: 'ok' }
+  /** Certain: this address does not have the file. The apps must not be told. */
+  | { state: 'wrong'; message: string }
+  /** MSP could not look. The file can be fine, so the artist may go on. */
+  | { state: 'unread'; message: string };
+
+const NAMES: Record<StartFile, string> = { song: 'your song file', artist: 'your artist page' };
+const NOT_A_FEED = 'There is something at this address, but not the file. Copy the address of the file itself, not of the page that shows it.';
+
+/** Compare a file that is online with the draft it was made from. */
+export function readFileCheck(xml: string, which: StartFile, draft: StartDraft): FileCheck {
+  const wrong = (message: string): FileCheck => ({ state: 'wrong', message });
+  let online;
+  try {
+    // Both feeds have their GUID and date in the same place of the channel.
+    online = parseRssFeed(xml);
+  } catch {
+    return wrong(NOT_A_FEED);
+  }
+  const guids: Record<StartFile, string> = { song: draft.songFeedGuid, artist: draft.artistFeedGuid };
+  const other: StartFile = which === 'song' ? 'artist' : 'song';
+  if (online.podcastGuid === guids[other]) return wrong(`This is ${NAMES[other]}. ${which === 'song' ? 'The song file' : 'The artist page'} must be here. Did the two files change places?`);
+  if (online.podcastGuid !== guids[which]) return wrong('This is another feed, not the file that you downloaded here.');
+  const date = Date.parse(online.lastBuildDate);
+  if (!Number.isFinite(date) || formatRFC822Date(new Date(date)) !== draft.changedAt) {
+    return wrong('This is an older copy. You changed an answer after you downloaded it. Download the file again and upload it over the old one. Did you do that already? Wait a few minutes, then check again.');
+  }
+  return { state: 'ok' };
+}
+
+/** The error codes of api/proxy-feed.ts that say for certain that the file is not there. */
+const CERTAIN: Record<string, string> = {
+  'not-found': 'There is no file at this address. Look at the file name and the folder, or upload the file again.',
+  'not-a-feed': NOT_A_FEED,
+  'unsafe-address': 'This address is not on the public internet.',
+  'invalid-url': 'This address does not work. Copy it again.'
+};
+const UNSURE: Record<string, string> = {
+  blocked: 'Your website did not let MSP read the file. The music apps can meet the same block. Look for "bot protection" in the settings of your website.',
+  timeout: 'Your website did not answer in time. Check again in a minute.',
+  'rate-limited': 'You checked many times in a short time. Wait some minutes, then check again.'
+};
+
+/** Read one of the two files from its address, as the music apps will. */
+export async function checkFile(url: string, which: StartFile, draft: StartDraft, send: Send = apiFetch): Promise<FileCheck> {
+  let code = '';
+  try {
+    // The proxy lets a browser keep its answer for a minute: too long after a new upload.
+    const response = await send(`/api/proxy-feed?url=${encodeURIComponent(normalizeFeedUrl(url))}`, { cache: 'no-store' });
+    if (response.ok) return readFileCheck(await response.text(), which, draft);
+    code = ((await response.json()) as { code?: string } | null)?.code ?? '';
+  } catch {
+    // No answer from MSP, or one that is no JSON: this says nothing about the file.
+  }
+  if (Object.hasOwn(CERTAIN, code)) return { state: 'wrong', message: CERTAIN[code] };
+  return { state: 'unread', message: Object.hasOwn(UNSURE, code) ? UNSURE[code] : 'MSP could not read the file now. Check again in a minute.' };
+}
+
+export type TellResult =
+  | { state: 'told' }
+  /** The server found the address blocked or empty. `force` sends it anyway. */
+  | { state: 'refused'; message: string }
+  | { state: 'failed'; message: string };
+
+/** Tell Podcast Index and the apps that listen to podping about one of the two feeds. */
+export async function tellApps(url: string, which: StartFile, draft: StartDraft, force: boolean, send: Send = apiFetch): Promise<TellResult> {
+  const params = new URLSearchParams({
+    url: normalizeFeedUrl(url),
+    guid: which === 'song' ? draft.songFeedGuid : draft.artistFeedGuid,
+    medium: which === 'song' ? 'music' : 'publisher'
+  });
+  if (force) params.set('force', '1');
+  const failed: TellResult = { state: 'failed', message: 'MSP could not send the message now. Try again in a minute.' };
+  try {
+    const response = await send(`/api/pubnotify?${params}`);
+    if (response.ok) return { state: 'told' };
+    const body = (await response.json()) as { error?: unknown } | null;
+    if (isGuardRefusal(body)) return { state: 'refused', message: body.error };
+    return typeof body?.error === 'string' ? { state: 'failed', message: body.error } : failed;
+  } catch {
+    return failed;
+  }
+}

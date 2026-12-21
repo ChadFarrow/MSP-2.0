@@ -113,6 +113,10 @@ describe('buildStartFeeds', () => {
     expect(track).toMatchObject({ enclosureLength: String(205 * 16000), enclosureLengthGuess: true });
   });
 
+  it('writes a typed length in full', () => {
+    expect(buildStartFeeds(complete({ duration: '3:25' })).songXml).toContain('<itunes:duration>00:03:25</itunes:duration>');
+  });
+
   it('uses the support link as the website when there is no website', () => {
     expect(buildStartFeeds(complete({ website: '', supportUrl: 'https://patreon.com/lanterns' })).album.link).toBe('https://patreon.com/lanterns');
   });
@@ -219,7 +223,7 @@ describe('stepProblems', () => {
 describe('startNotes', () => {
   it('has none for a complete draft', () => expect(startNotes(complete())).toEqual([]));
   it('names a guessed size, an http address and a missing website', () => {
-    expect(startNotes(complete({ fileSizeGuess: true, website: '', coverUrl: 'http://band.example/low-tide.jpg' }))).toHaveLength(3);
+    expect(startNotes(complete({ fileSize: '', website: '', coverUrl: 'http://band.example/low-tide.jpg' }))).toHaveLength(3);
   });
 });
 

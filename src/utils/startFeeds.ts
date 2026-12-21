@@ -10,7 +10,7 @@ import {
   type Album, type PublisherFeed, type ValueRecipient
 } from '../types/feed';
 import { isLightningAddress } from './addressUtils';
-import { ESTIMATED_BYTES_PER_SECOND, getAudioMimeType, hhmmssToSeconds } from './audioUtils';
+import { ESTIMATED_BYTES_PER_SECOND, getAudioMimeType, hhmmssToSeconds, secondsToHHMMSS } from './audioUtils';
 import { formatRFC822Date } from './dateUtils';
 import { feedFileName } from './downloadName';
 import { getShouldFixIssues, isUuidGuid, type IssueCode } from './feedChecks';
@@ -49,8 +49,8 @@ export interface StartDraft {
   coverUrl: string;
   songText: string;
   duration: string;
+  /** In bytes. Empty when nobody could read it: the feed then gets an estimate, marked as a guess. */
   fileSize: string;
-  fileSizeGuess: boolean;
   explicit: boolean;
   language: string;
   supportUrl: string;
@@ -96,7 +96,6 @@ export function createStartDraft(browserLanguage?: string, now = new Date()): St
     changedAt: date,
     artistName: '', artistText: '', photoUrl: '', website: '',
     songTitle: '', mp3Url: '', coverUrl: '', songText: '', duration: '', fileSize: '',
-    fileSizeGuess: false,
     explicit: false,
     language: feedLanguage(browserLanguage),
     supportUrl: '', lightningAddress: '',
@@ -130,7 +129,6 @@ export function readStartDraft(stored: unknown): StartDraft | null {
     publishedAt: text(publishedAt),
     changedAt: text(changedAt),
     step: START_STEPS.find(step => step === stored.step) ?? 'need',
-    fileSizeGuess: stored.fileSizeGuess === true,
     explicit: stored.explicit === true,
     place: stored.place === 'folder' || stored.place === 'later' ? stored.place : '',
     sharers: (Array.isArray(stored.sharers) ? stored.sharers : []).filter(isRecord).flatMap(({ id, name, address, percent }) =>
@@ -354,8 +352,8 @@ export function buildStartFeeds(draft: StartDraft): StartFeeds {
       enclosureUrl: mp3,
       enclosureType: getAudioMimeType(mp3),
       enclosureLength: draft.fileSize || String(seconds * ESTIMATED_BYTES_PER_SECOND),
-      enclosureLengthGuess: !draft.fileSize || draft.fileSizeGuess,
-      duration: draft.duration,
+      enclosureLengthGuess: !draft.fileSize,
+      duration: secondsToHHMMSS(seconds),
       explicit: draft.explicit
     }],
     sourceFileName: names.song

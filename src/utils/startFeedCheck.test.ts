@@ -72,6 +72,8 @@ describe('tellApps', () => {
   it('is not sure when Podcast Index did not take the feed', async () => {
     const send = async () => json(200, { success: true, podcastIndexId: null, addResult: { httpStatus: 400, description: 'Bad feed' } });
     expect(await tellApps(URLS.song, 'song', draft, false, send)).toEqual({ state: 'told', sure: false });
+    const silent = async () => json(200, { success: true, podcastIndexId: null, addResult: { httpStatus: 200, status: 'false', description: null } });
+    expect(await tellApps(URLS.song, 'song', draft, false, silent)).toEqual({ state: 'told', sure: false });
   });
   it('tells a refusal of the address from a failure', async () => {
     const refusal = { error: 'The feed host refused our crawler.', reachability: { ok: false, status: 403, looksLikeFeed: false, reason: 'blocked' } };

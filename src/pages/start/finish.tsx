@@ -26,7 +26,7 @@ export function CheckStep({ draft, update, errors, attempt }: StepProps) {
   const names = startFileNames(draft);
   const urls = startFeedUrls(draft);
   const notes = useMemo(() => startNotes(draft), [draft]);
-  const none = <span className="start-none">None</span>;
+  const none = <span>None</span>;
   const download = (which: StartFile) => {
     if (!attempt()) return;
     const feeds = buildStartFeeds(draft);
@@ -178,6 +178,13 @@ export function OnlineStep({ draft, update, errors, attempt }: StepProps) {
     setBusy(null);
   };
 
+  /** After an unsure send. The files are the same, so the old results would still count: clear them. */
+  const checkAgain = () => {
+    setFound({ subject: '', checks: {} });
+    update({ told: { song: 'no', artist: 'no' } });
+    void check();
+  };
+
   const tell = async () => {
     setBusy('tell');
     setAnswer(null);
@@ -189,7 +196,9 @@ export function OnlineStep({ draft, update, errors, attempt }: StepProps) {
       const result = await tellApps(urls[which], which, draft, force);
       if (result.state !== 'told') {
         const about = which === 'song' ? 'Your song was not sent.' : songTold ? 'Your song was sent, but your artist page was not.' : 'Your artist page was not sent.';
-        setAnswer({ subject, refused: result.state === 'refused' ? which : null, message: `${about} ${result.message}` });
+        // The server reads the file once more, so its answer can differ from the check above it.
+        const again = result.state === 'refused' && checks[which]?.state === 'ok' ? ' The check worked, but MSP reads the file again before it sends it, and that failed.' : '';
+        setAnswer({ subject, refused: result.state === 'refused' ? which : null, message: `${about}${again} ${result.message}` });
         break;
       }
       if (which === 'song') songTold = true;
@@ -210,8 +219,8 @@ export function OnlineStep({ draft, update, errors, attempt }: StepProps) {
         </p>
         {!sure && (
           <div className="start-unsure">
-            <p>Look for your song in a music app tomorrow. If it is not there, look for "bot protection" in the settings of your website, or ask your website host. Then check your files again here.</p>
-            <button type="button" className="btn btn-primary" onClick={() => update({ told: { song: 'no', artist: 'no' } })}>Check my files again</button>
+            <p>Look for your song in a music app tomorrow. If it is not there, the website may block the apps: look for "bot protection" in its settings, or ask your website host. Then check your files again here.</p>
+            <button type="button" className="btn btn-primary" onClick={checkAgain}>Check my files again</button>
           </div>
         )}
         <h2>Keep these two addresses</h2>
@@ -222,6 +231,7 @@ export function OnlineStep({ draft, update, errors, attempt }: StepProps) {
         <p>These pages are for your first song only. A new start here makes a new artist page. Do not upload it over this one: this song would lose its artist page.</p>
         <h2>Do you want to add more?</h2>
         <p>Lyrics, credits and more are in the editor. After a change there, download the file and upload it over the old one.</p>
+        <p>For your next song, use the editor too: make the song there, and add it to your artist page.</p>
         <EditorButton draft={draft} />
       </>
     );

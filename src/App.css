@@ -14,6 +14,7 @@
 
   --accent-primary: #8b5cf6;
   --accent-secondary: #a78bfa;
+  --link-text: var(--accent-secondary);
   --accent-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   --accent-bg-subtle: rgba(139, 92, 246, 0.1);
   --accent-bg-light: rgba(139, 92, 246, 0.05);
@@ -24,6 +25,8 @@
   --success: #10b981;
   --warning: #f59e0b;
   --error: #ef4444;
+  --error-text: var(--error);
+  --success-text: var(--success);
   --warning-bg: rgba(245, 158, 11, 0.1);
   --error-bg: rgba(239, 68, 68, 0.1);
 
@@ -54,6 +57,7 @@
 
   --accent-primary: #8b5cf6;
   --accent-secondary: #a78bfa;
+  --link-text: #6d28d9;
   --accent-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   --accent-bg-subtle: rgba(139, 92, 246, 0.15);
   --accent-bg-light: rgba(139, 92, 246, 0.08);
@@ -64,6 +68,9 @@
   --success: #10b981;
   --warning: #f59e0b;
   --error: #ef4444;
+  /* --error, --success and --accent-secondary are too light to read as text on white. */
+  --error-text: #b91c1c;
+  --success-text: #047857;
   --warning-bg: rgba(245, 158, 11, 0.15);
   --error-bg: rgba(239, 68, 68, 0.15);
 

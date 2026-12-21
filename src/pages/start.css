@@ -1,9 +1,8 @@
 /* The first release setup (src/pages/StartPage.tsx). Uses the app tokens from App.css. */
-/* The app's --error, --success and purple are too light to read as text on white. */
-.start-page { --start-link: var(--accent-secondary); --start-error: var(--error); --start-ok: var(--success); }
-[data-theme="light"] .start-page { --start-link: #6d28d9; --start-error: #b91c1c; --start-ok: #047857; }
 .start-page { min-height: 100vh; background: var(--bg-primary); color: var(--text-secondary); }
-.start-page a { color: var(--start-link); }
+/* index.css asks for dark controls in both themes: an empty checkbox is then black on white, as if it were checked. */
+[data-theme="light"] .start-page { color-scheme: light; }
+.start-page a { color: var(--link-text); }
 .start-header { display: flex; align-items: center; gap: .75rem; padding: .75rem 1.25rem; border-bottom: 1px solid var(--border-color); }
 .start-header img { border-radius: 8px; }
 .start-header a { margin-left: auto; padding: .25rem 0; }
@@ -37,12 +36,12 @@
 .start-field .form-input, .start-field .form-textarea, .start-field .form-select { width: 100%; min-height: 44px; font: inherit; }
 .start-field [aria-invalid="true"] { border-color: var(--error); }
 .start-hint { font-size: .9rem; }
-.start-error { color: var(--start-error); font-size: .9rem; }
-.start-ok { color: var(--start-ok); font-size: .9rem; }
+.start-error { color: var(--error-text); font-size: .9rem; }
+.start-ok { color: var(--success-text); font-size: .9rem; }
 .start-note { padding: .5rem .75rem; border: 1px solid var(--warning); border-radius: var(--radius-md); background: var(--warning-bg); color: var(--text-primary); font-size: .9rem; }
 .start-check { display: flex; align-items: center; gap: .6rem; min-height: 32px; color: var(--text-primary); cursor: pointer; }
 .start-check input { flex: none; width: 18px; height: 18px; accent-color: var(--accent-primary); }
-.start-link { padding: .25rem 0; border: 0; background: none; color: var(--start-link); font: inherit; text-decoration: underline; cursor: pointer; }
+.start-link { padding: .25rem 0; border: 0; background: none; color: var(--link-text); font: inherit; text-decoration: underline; cursor: pointer; }
 
 .start-preview { display: grid; justify-items: start; gap: .5rem; margin: -.5rem 0 1.25rem; }
 .start-preview .start-field { width: 100%; margin: 0; }
@@ -70,7 +69,6 @@
 .start-answer dt { color: var(--text-primary); }
 .start-answer dd { min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
 .start-answer-edit a { display: inline-block; min-height: 24px; padding: 0 .25rem; }
-.start-none { opacity: .8; }
 .start-choice { margin-bottom: 1rem; border: 0; }
 .start-inset { margin: .25rem 0 .75rem 1.75rem; }
 .start-inset .start-field { margin-bottom: .5rem; }

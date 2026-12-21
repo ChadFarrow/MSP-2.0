@@ -164,6 +164,11 @@ describe('editDraft', () => {
       const draft = complete({ told });
       expect(editDraft(draft, change, new Date('2027-01-01')).changedAt).toBe(draft.changedAt);
     });
+  it('leaves the files alone when the size could not be read: they hold the same guess', () => {
+    const draft = complete({ told, fileSize: '' });
+    expect(editDraft(draft, { fileSize: UNREAD_SIZE }, new Date('2027-01-01'))).toEqual({ ...draft, fileSize: UNREAD_SIZE });
+    expect(editDraft(draft, { fileSize: '3280000' }, new Date('2027-01-01')).changedAt).not.toBe(draft.changedAt);
+  });
   it('forgets the announcement of a feed whose address changes', () => {
     expect(editDraft(complete({ told, place: 'later' }), { songFeedUrl: 'https://cdn.example/9.xml' }).told).toEqual({ song: 'no', artist: 'unsure' });
   });

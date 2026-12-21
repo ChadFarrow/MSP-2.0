@@ -2,7 +2,6 @@
 // tell the music apps. Nothing here runs before the artist presses a button.
 import { apiFetch } from './api';
 import { formatRFC822Date } from './dateUtils';
-import { describeAddResult, type PodcastIndexAddResult } from './hostedFeed';
 import type { StartDraft } from './startFeeds';
 import { normalizeFeedUrl } from './urlValidation';
 import { isGuardRefusal } from './verifyFeedUrl';
@@ -89,8 +88,8 @@ export async function tellApps(url: string, which: StartFile, draft: StartDraft,
   try {
     const response = await send(`/api/pubnotify?${params}`);
     if (response.status === 429) return { state: 'failed', message: 'You sent this many times in a short time. Wait an hour, then try again.' };
-    const body = (await response.json()) as { addResult?: PodcastIndexAddResult | null } | null;
-    if (response.ok) return { state: 'told', sure: !force && !describeAddResult(body?.addResult) };
+    const body = (await response.json()) as { addResult?: unknown } | null;
+    if (response.ok) return { state: 'told', sure: !force && !body?.addResult };
     // The words of the server are for people who know what a feed is.
     if (isGuardRefusal(body)) return { state: 'refused', message: body.reachability.reason === 'not-found' ? CERTAIN['not-found'] : UNSURE.blocked };
     return failed;

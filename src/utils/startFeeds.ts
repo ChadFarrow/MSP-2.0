@@ -155,7 +155,9 @@ export function editDraft(draft: StartDraft, change: Partial<StartDraft>, now = 
   const changed = (Object.keys(change) as (keyof StartDraft)[]).filter(field => change[field] !== draft[field]);
   if (changed.length === 0) return draft;
   const next = { ...draft, ...change };
-  if (changed.some(field => !NOT_IN_FILES.includes(field))) {
+  // An unread size leaves the guess in the file as it was.
+  const inFiles = changed.filter(field => !NOT_IN_FILES.includes(field) && !(field === 'fileSize' && !draft.fileSize && next.fileSize === UNREAD_SIZE));
+  if (inFiles.length > 0) {
     return { ...next, changedAt: formatRFC822Date(now), told: { song: 'no', artist: 'no' } };
   }
   if (changed.includes('songFeedUrl')) next.told = { ...next.told, song: 'no' };

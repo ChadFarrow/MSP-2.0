@@ -26,6 +26,8 @@
 .start-page code { font-size: .9em; color: var(--text-primary); overflow-wrap: anywhere; }
 .start-lead { font-size: 1.05rem; }
 
+.start-apps { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: 0 0 1.25rem; padding: 0; list-style: none; }
+.start-apps a { display: inline-block; min-height: 24px; }
 .start-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
 .start-card { padding: 1rem 1.1rem; border: 1px solid var(--border-color); border-radius: var(--radius-lg); background: var(--bg-secondary); }
 .start-card .start-field { margin: .9rem 0 0; }

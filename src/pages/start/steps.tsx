@@ -8,10 +8,23 @@ import { useSettled } from './useSettled';
 
 const R2_GUIDE = 'https://github.com/ChadFarrow/MSP-2.0/blob/master/docs/hosting/cloudflare-r2.md';
 
+/** Apps for music with Value 4 Value payments, in the order that Chad gave them. */
+const MUSIC_APPS = [
+  { name: 'StableKraft', url: 'https://stablekraft.app' },
+  { name: 'Boost Me Bitch', url: 'https://www.boostmebitch.com' },
+  { name: 'V4V Music', url: 'https://v4vmusic.com' },
+  { name: 'podtunes', url: 'https://podtunes.app' },
+  { name: 'Fountain', url: 'https://fountain.fm' }
+];
+
 export function NeedStep() {
   return (
     <>
-      <p className="start-lead">These pages put one song in music apps such as Fountain and Podverse. You need two things, and both must be online already:</p>
+      <p className="start-lead">These pages put one song in music apps where listeners can support you directly:</p>
+      <ul className="start-apps">
+        {MUSIC_APPS.map(({ name, url }) => <li key={url}><a href={url} target="_blank" rel="noopener noreferrer">{name}</a></li>)}
+      </ul>
+      <p>You need two things, and both must be online already:</p>
       <div className="start-cards">
         <section className="start-card">
           <h2>One MP3</h2>

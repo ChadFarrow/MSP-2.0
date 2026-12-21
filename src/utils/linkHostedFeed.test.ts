@@ -48,6 +48,14 @@ describe('linkHostedFeed', () => {
     await expect(linkHostedFeed(GUID, 'wrong', GUID)).rejects.toThrow('Invalid edit token');
   });
 
+  it('takes an id with the .xml of the feed URL, and refuses one that is not a feed id', async () => {
+    feeds[GUID] = { xml: xml(GUID) };
+    expect((await linkHostedFeed(` ${GUID}.xml `, TOKEN, GUID)).feedId).toBe(GUID);
+    calls = [];
+    await expect(linkHostedFeed('my-album', TOKEN, 'my-album')).rejects.toThrow('This Feed ID is not valid');
+    expect(calls).toEqual([]);
+  });
+
   it('refuses a wrong token and an unknown feed', async () => {
     await expect(linkHostedFeed(GUID, TOKEN, GUID)).rejects.toThrow('Feed not found');
     feeds[GUID] = { xml: xml(GUID) };

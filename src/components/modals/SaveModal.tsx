@@ -391,11 +391,16 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     setMessage(null);
 
     try {
-      const newInfo = await linkHostedFeed(restoreFeedId.trim(), restoreToken.trim(), currentFeedGuid);
+      const newInfo = await linkHostedFeed(restoreFeedId, restoreToken.trim(), currentFeedGuid);
       saveHostedFeedInfo(currentFeedGuid, newInfo);
       if (newInfo.feedId === currentFeedGuid) setHostedInfo(newInfo);
       else setLegacyHostedInfo(newInfo);
-      setIsDraft(newInfo.isDraft === true);
+      // A box that the person ticked stays ticked. Else it shows what MSP says, and the
+      // next upload doesn't send it: the draft state can be unknown here.
+      if (!(draftChosen && isDraft)) {
+        setIsDraft(newInfo.isDraft === true);
+        setDraftChosen(false);
+      }
       setHostedUrl(buildHostedUrl(currentFeedGuid));
       setShowRestore(false);
       setRestoreFeedId('');
@@ -1385,6 +1390,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                 <input
                   type="checkbox"
                   checked={isDraft}
+                  disabled={restoreLoading}
                   // Changing draft mode changes what an upload would do, so offer it again.
                   onChange={(e) => { setIsDraft(e.target.checked); setDraftChosen(true); setPublished(null); }}
                   style={{ width: '16px', height: '16px' }}

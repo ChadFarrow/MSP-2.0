@@ -3,6 +3,7 @@
 // uploads it, because the editor can be older than the feed on MSP, or a different feed.
 import { apiFetch } from './api';
 import { buildHostedUrl, type HostedFeedInfo } from './hostedFeed';
+import { isUuidGuid } from './feedChecks';
 import { fetchCatalogFeedXml, sameGuid } from './publisherControl';
 import { parseRssFeed } from './xmlParser';
 
@@ -18,7 +19,10 @@ async function checkEditToken(feedId: string, editToken: string): Promise<{ isDr
 }
 
 /** The record to save for `currentGuid`. Throws a message for the person when the token or the feed is not right. */
-export async function linkHostedFeed(feedId: string, editToken: string, currentGuid: string): Promise<HostedFeedInfo> {
+export async function linkHostedFeed(typedId: string, editToken: string, currentGuid: string): Promise<HostedFeedInfo> {
+  const feedId = typedId.trim().replace(/\.xml$/i, '');
+  // The server answers 400 to such an id too, before it looks at the token.
+  if (!isUuidGuid(feedId)) throw new Error('This Feed ID is not valid. It is the last part of the feed URL, without ".xml".');
   const { isDraft } = await checkEditToken(feedId, editToken);
 
   // An old MSP feed can have a feed id that is not its GUID, so ask the feed itself. A

@@ -1,5 +1,6 @@
 import type { Funding } from '../types/feed';
 import { FIELD_INFO } from '../data/fieldInfo';
+import { editFirstFunding } from '../utils/funding';
 import { InfoIcon } from './InfoIcon';
 
 interface FundingFieldsProps {
@@ -15,10 +16,8 @@ export function FundingFields({
   placeholderUrl = 'https://patreon.com/yourshow',
   placeholderText = 'Support the show!'
 }: FundingFieldsProps) {
-  const currentFunding = funding?.[0] || { url: '', text: '' };
   // These fields show the first link. The feed's other links stay as they are.
-  const updateFirst = (changed: Partial<Funding>) =>
-    onUpdate([{ url: currentFunding.url || '', text: currentFunding.text || '', ...changed }, ...(funding?.slice(1) ?? [])]);
+  const currentFunding = funding?.[0] || { url: '', text: '' };
 
   return (
     <div className="form-grid">
@@ -29,7 +28,7 @@ export function FundingFields({
           className="form-input"
           placeholder={placeholderUrl}
           value={currentFunding.url || ''}
-          onChange={e => updateFirst({ url: e.target.value })}
+          onChange={e => onUpdate(editFirstFunding(funding, { url: e.target.value }))}
         />
       </div>
       <div className="form-group">
@@ -40,7 +39,7 @@ export function FundingFields({
           placeholder={placeholderText}
           maxLength={128}
           value={currentFunding.text || ''}
-          onChange={e => updateFirst({ text: e.target.value })}
+          onChange={e => onUpdate(editFirstFunding(funding, { text: e.target.value }))}
         />
       </div>
     </div>

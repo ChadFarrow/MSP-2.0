@@ -27,6 +27,7 @@ Read before changing hosted feeds, Podcast Index or podping calls, domains or em
 - `backupFeed()` copies the feed before PUT, DELETE and restore (10 kept). `isDraft` skips PI and podping; a PUT without it keeps the stored state.
 - **`list()` returns at most 1,000 blobs.** To read a whole prefix use `listAll()` (`api/_utils/blobList.ts`): with 10 backups per feed, `feeds/` passes one page before 100 feeds. A plain `list()` is right only for the few blobs of one feed.
 - GET returns the bytes itself (a redirect to the blob fails CORS) as `application/xml` (inline in browsers), `s-maxage=30` (`HOSTED_FEED_EDGE_TTL_S`), with `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'none'; sandbox`. Keep both: user bytes on the origin whose localStorage holds edit tokens and the email session.
+- **The GUID of a deleted feed is free again after 90 s** (`DELETED_FEED_WAIT_MS`; a create before that gets a 503 with `Retry-After`). The blob CDN can serve a deleted meta file for 60 s more, so a new feed's requests would be checked against the earlier record. `list()` has no such delay, and a delete saves a backup first, so the newest backup gives the time. The SDK's `useCache: false` works for private blobs only. Pin: `api/hosted/create-after-delete.test.ts`, whose store serves old copies as the CDN does.
 - Known risk, unfixed: blob reads pass a CDN with a 60 s floor, and meta rewrites (PUT, PATCH, `auth/verify`) and `addFeedToAccount` read, modify and write. Two changes to one blob within a minute can lose the first.
 
 ## Client save

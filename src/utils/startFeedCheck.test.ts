@@ -87,9 +87,9 @@ describe('tellApps', () => {
   });
   it('tells a refusal of the address from a failure', async () => {
     const refusal = { error: 'The feed host refused our crawler.', reachability: { ok: false, status: 403, looksLikeFeed: false, reason: 'blocked' } };
-    expect(await tellApps(URLS.song, 'song', draft, false, async () => json(400, refusal))).toMatchObject({ state: 'refused', message: expect.stringContaining('did not let MSP read') });
+    expect(await tellApps(URLS.song, 'song', draft, false, async () => json(400, refusal))).toMatchObject({ state: 'refused', missing: false, message: expect.stringContaining('did not let MSP read') });
     const gone = { ...refusal, reachability: { ...refusal.reachability, status: 404, reason: 'not-found' } };
-    expect(await tellApps(URLS.song, 'song', draft, false, async () => json(400, gone))).toMatchObject({ state: 'refused', message: expect.stringContaining('no file at this address') });
+    expect(await tellApps(URLS.song, 'song', draft, false, async () => json(400, gone))).toMatchObject({ state: 'refused', missing: true, message: expect.stringContaining('no file at this address') });
     expect(await tellApps(URLS.song, 'song', draft, false, async () => json(429, { error: 'Too many. Try again later.' })))
       .toMatchObject({ state: 'failed', message: expect.stringContaining('many times') });
     expect((await tellApps(URLS.song, 'song', draft, false, async () => { throw new TypeError('offline'); })).state).toBe('failed');

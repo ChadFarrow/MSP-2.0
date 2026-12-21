@@ -103,7 +103,7 @@ export function CheckStep({ draft, update, errors, attempt }: StepProps) {
           </button>
         ))}
       </div>
-      <p className="start-hint">If you change an answer after this, download both files again.</p>
+      <p className="start-hint">If you change an answer after this, download both files again. The files keep their names. If your browser adds a number to a name, take the number out before you upload the file.</p>
     </>
   );
 }
@@ -116,7 +116,7 @@ function openInEditor(draft: StartDraft): boolean {
   const urls = startFeedUrls(draft);
   const before = albumStorage.load();
   if (!albumStorage.save(album)) return false;
-  if (!publisherStorage.save({ ...publisher, sourceUrl: urls.artist || undefined }) || !feedTypeStorage.save('album')) {
+  if (!feedTypeStorage.save('album') || !publisherStorage.save({ ...publisher, sourceUrl: urls.artist || undefined })) {
     if (before) albumStorage.save(before);
     else albumStorage.clear();
     return false;
@@ -203,8 +203,9 @@ export function OnlineStep({ draft, update, errors, attempt }: StepProps) {
     for (const which of FILES) {
       if (draft.told[which] !== 'no') continue;
       let result = await tellApps(urls[which], which, draft, said?.refused === which);
-      // MSP could not read this file in the check, and the button said "anyway". Forced only when the server cannot read it either.
-      if (result.state === 'refused' && checks[which]?.state === 'unread') result = await tellApps(urls[which], which, draft, true);
+      // MSP could not read this file in the check, and the button said "anyway". A file that is not there is another matter.
+      const unread = checks[which]?.state === 'unread';
+      if (unread && result.state === 'refused' && !result.missing) result = await tellApps(urls[which], which, draft, true);
       if (result.state !== 'told') {
         const about = which === 'song' ? 'Your song was not sent.' : songTold ? 'Your song was sent, but your artist page was not.' : 'Your artist page was not sent.';
         // The server reads the file once more, so its answer can differ from the check above it.
@@ -214,7 +215,7 @@ export function OnlineStep({ draft, update, errors, attempt }: StepProps) {
       }
       if (which === 'song') songTold = true;
       // An answer or address that changed meanwhile is another file, and the apps do not know that one.
-      update(now => (subjectOf(now) === subject ? { told: { ...now.told, [which]: result.sure ? 'yes' : 'unsure' } } : {}));
+      update(now => (subjectOf(now) === subject ? { told: { ...now.told, [which]: result.sure && !unread ? 'yes' : 'unsure' } } : {}));
     }
     setBusy(null);
   };
@@ -277,7 +278,8 @@ export function OnlineStep({ draft, update, errors, attempt }: StepProps) {
         {draft.place === 'folder' ? 'Not the right addresses, or do you need the files again?' : 'Do you need the files again?'} <a href="#check">Go back one page</a>.
       </p>
       <div className="start-downloads">
-        <button type="button" className={`btn ${canTell ? 'btn-secondary' : 'btn-primary'}`} disabled={busy !== null} onClick={() => void check()}>
+        {/* A submit button, so that Enter in an address field presses it. */}
+        <button type="submit" className={`btn ${canTell ? 'btn-secondary' : 'btn-primary'}`} disabled={busy !== null} onClick={() => void check()}>
           {busy === 'check' ? 'Reading both files…' : 'Check my files'}
         </button>
         {canTell && (

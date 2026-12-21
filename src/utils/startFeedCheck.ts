@@ -73,7 +73,7 @@ export type TellResult =
   /** `sure` is false when the address was forced, or when Podcast Index did not take the feed. */
   | { state: 'told'; sure: boolean }
   /** The server found the address blocked or empty. `force` sends it anyway. */
-  | { state: 'refused'; message: string }
+  | { state: 'refused'; missing: boolean; message: string }
   | { state: 'failed'; message: string };
 
 /** Tell Podcast Index and the apps that listen to podping about one of the two feeds. */
@@ -92,7 +92,10 @@ export async function tellApps(url: string, which: StartFile, draft: StartDraft,
     // A new feed has no id yet: Podcast Index queues it and answers with `status` true. That is a success.
     if (response.ok) return { state: 'told', sure: !force && (!body?.addResult || String(body.addResult.status) === 'true') };
     // The words of the server are for people who know what a feed is.
-    if (isGuardRefusal(body)) return { state: 'refused', message: body.reachability.reason === 'not-found' ? CERTAIN['not-found'] : UNSURE.blocked };
+    if (isGuardRefusal(body)) {
+      const missing = body.reachability.reason === 'not-found';
+      return { state: 'refused', missing, message: missing ? CERTAIN['not-found'] : UNSURE.blocked };
+    }
     return failed;
   } catch {
     return failed;

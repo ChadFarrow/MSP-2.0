@@ -364,7 +364,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // If the request explicitly sets isDraft, use that; otherwise fall back to existing value
         const effectiveIsDraft = isDraft !== undefined ? (isDraft === true) : (existingIsDraft === true);
 
-        const updatedMeta: FeedMetadata = {
+        // The only write of the record in this request, and before the notice below, which
+        // can take over a minute. A write after it would put this copy back over what
+        // happened meanwhile: a new owner, a delete, another person's new feed. So a new
+        // Podcast Index id goes to the caller only, and the feed list looks it up.
+        await writeMetadata(feedId as string, {
           editTokenHash: storedHash,
           createdAt,
           lastUpdated: Date.now().toString(),
@@ -375,8 +379,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           emailLinkedAt,
           podcastIndexId: existingPodcastIndexId,
           ...(effectiveIsDraft && { isDraft: true })
-        };
-        await writeMetadata(feedId as string, updatedMeta);
+        });
 
         // Notify Podcast Index and get PI ID (may update existing ID)
         // Skip PI/podping when in draft mode
@@ -392,12 +395,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           // Only explain a failure when we ended up with no id at all — a feed that
           // was already registered keeps its existing id and needs no explanation.
           if (!podcastIndexId) addResult = piResult.addResult;
-        }
-
-        // The feed is saved and announced. Without the id the feed list looks it up.
-        if (podcastIndexId !== existingPodcastIndexId) {
-          await writeMetadata(feedId as string, { ...updatedMeta, podcastIndexId })
-            .catch(err => console.warn('Failed to store the Podcast Index id:', err));
         }
 
         return res.status(200).json({
@@ -436,7 +433,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // No identity: a check of the token alone, for a browser that restores its record
         // of the feed. Nothing is written.
         if (!authHeader && !emailSessionHeader) {
-          return res.status(200).json({ success: true, isDraft: metadata.isDraft === true });
+          return res.status(200).json({ tokenValid: true, isDraft: metadata.isDraft === true });
         }
 
         // Determine which identity to attach. Email session takes precedence when present.

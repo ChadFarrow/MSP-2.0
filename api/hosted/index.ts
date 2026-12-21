@@ -192,28 +192,30 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // Store metadata separately (Vercel Blob doesn't support custom metadata), before
     // anything slow: a feed without this record cannot be updated or created again.
-    const metadata = {
-      editTokenHash,
-      createdAt: Date.now().toString(),
-      title: (typeof title === 'string' ? title : 'Untitled Feed').slice(0, 200),
-      ownerPubkey,
-      linkedAt,
-      ownerEmailHash,
-      emailLinkedAt,
-      ...(isDraft === true && { isDraft: true })
-    };
-    const writeMetadata = (podcastIndexId?: number) =>
-      put(metaPath, JSON.stringify({ ...metadata, podcastIndexId }), {
+    // Never write it again after the notice below: this copy would replace what happened
+    // meanwhile (a linked account, a delete, another person's new feed). The Podcast Index
+    // id goes to the caller only, and the feed list looks it up.
+    try {
+      await put(metaPath, JSON.stringify({
+        editTokenHash,
+        createdAt: Date.now().toString(),
+        title: (typeof title === 'string' ? title : 'Untitled Feed').slice(0, 200),
+        ownerPubkey,
+        linkedAt,
+        ownerEmailHash,
+        emailLinkedAt,
+        ...(isDraft === true && { isDraft: true })
+      }), {
         access: 'public',
         contentType: 'application/json',
         addRandomSuffix: false,
         allowOverwrite: true
       });
-    try {
-      await writeMetadata();
     } catch (error) {
-      // Take back the XML this request wrote, or the next try gets the 409 above.
-      await del(blob.url).catch(() => { /* the first error says more */ });
+      // Take back what this request wrote, or the next try gets the 409 above. The record
+      // too: the store can hold it although the answer was lost. Both are ours, because
+      // the XML write above fails on a feed that exists.
+      await del([blob.url, metaPath]).catch(() => { /* the first error says more */ });
       throw error;
     }
 
@@ -229,12 +231,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       ? null
       : await notifyPodcastIndex(stableUrl, { medium, register: !hasItunesBlock(xml) });
     const podcastIndexId = piResult ? piResult.podcastIndexId : undefined;
-
-    // The feed is saved and announced. Without the id the feed list looks it up.
-    if (podcastIndexId) {
-      await writeMetadata(podcastIndexId)
-        .catch(err => console.warn('Failed to store the Podcast Index id:', err));
-    }
 
     // Index the new feed to the email account so it appears in "My Feeds"
     if (ownerEmailHash) {

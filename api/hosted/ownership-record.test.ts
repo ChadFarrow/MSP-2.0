@@ -17,15 +17,18 @@ vi.mock('@vercel/blob', () => ({
     store.set(path, body);
     return { url: `https://blob.test/${path}` };
   }),
-  del: vi.fn(async (url: string) => {
-    const path = url.replace('https://blob.test/', '');
-    deleted.push(path);
-    store.delete(path);
+  del: vi.fn(async (urls: string | string[]) => {
+    for (const url of [urls].flat()) {
+      const path = url.replace('https://blob.test/', '');
+      deleted.push(path);
+      store.delete(path);
+    }
   })
 }));
 
 // What the store held while Podcast Index was asked: that call can take a minute.
 let whileNotifying: Map<string, string> | null = null;
+let duringNotice: (() => Promise<unknown>) | null = null;
 let failNotify = false;
 let foundId: number | undefined;
 vi.mock('../_utils/feedUtils.js', async (importOriginal) => ({
@@ -33,6 +36,9 @@ vi.mock('../_utils/feedUtils.js', async (importOriginal) => ({
   notifyPodcastIndex: vi.fn(async () => {
     whileNotifying = new Map(store);
     if (failNotify) throw new Error('timed out');
+    const act = duringNotice;
+    duringNotice = null;
+    await act?.();
     return { podcastIndexId: foundId };
   })
 }));
@@ -59,12 +65,20 @@ const call = async (handler: Handler, request: Partial<VercelRequest>) => {
   await handler({ headers: {}, query: {}, ...request } as VercelRequest, res as unknown as VercelResponse);
   return out;
 };
-const create = (headers: Record<string, string> = {}) =>
-  call(createHandler, { method: 'POST', headers, body: { xml: xml('New'), title: 'New', podcastGuid: FEED, editToken: TOKEN } });
+const create = (headers: Record<string, string> = {}, editToken = TOKEN) =>
+  call(createHandler, { method: 'POST', headers, body: { xml: xml('New'), title: 'New', podcastGuid: FEED, editToken } });
 const update = (title = 'Second') => {
   // A backup is named after the millisecond it is made in
   vi.setSystemTime(Date.now() + 1000);
   return call(feedHandler, { method: 'PUT', query: { feedId: FEED }, headers: { 'x-edit-token': TOKEN }, body: { xml: xml(title), title } });
+};
+const link = () => call(feedHandler, {
+  method: 'PATCH', query: { feedId: FEED },
+  headers: { 'x-edit-token': TOKEN, 'x-email-session': `Bearer ${signSession(emailHash('artist@example.com'))}` }
+});
+const remove = () => {
+  vi.setSystemTime(Date.now() + 1000);
+  return call(feedHandler, { method: 'DELETE', query: { feedId: FEED }, headers: { 'x-edit-token': TOKEN } });
 };
 const meta = (from: Map<string, string> = store) => JSON.parse(from.get(META_PATH) ?? 'null');
 
@@ -80,6 +94,7 @@ beforeEach(() => {
   failPut = () => false;
   failNotify = false;
   whileNotifying = null;
+  duringNotice = null;
   foundId = 7;
   vi.stubEnv('MSP_EMAIL_HASH_KEY', 'k'.repeat(32));
   vi.stubEnv('MSP_SESSION_SECRET', 's'.repeat(32));
@@ -103,7 +118,7 @@ describe('updating a hosted feed', () => {
     expect((await update()).status).toBe(200);
     expect(deleted.filter(path => path === XML_PATH || path === META_PATH)).toEqual([]);
     expect(store.get(XML_PATH)).toContain('Second');
-    expect(meta()).toMatchObject({ title: 'Second', ownerEmailHash: 'owner', podcastIndexId: 7 });
+    expect(meta()).toMatchObject({ title: 'Second', ownerEmailHash: 'owner' });
   });
 
   it('has the new feed and its owner stored while Podcast Index is asked', async () => {
@@ -129,24 +144,18 @@ describe('updating a hosted feed', () => {
     expect(meta()).toMatchObject({ title: 'First', ownerEmailHash: 'owner' });
   });
 
-  it('keeps the Podcast Index id it had, and is saved when a new id cannot be stored', async () => {
+  it('keeps the Podcast Index id it had, and gives a new one to the caller', async () => {
     hosted({ podcastIndexId: 5 });
     foundId = undefined;
     expect((await update()).body).toMatchObject({ success: true, podcastIndexId: 5 });
     expect(meta().podcastIndexId).toBe(5);
-
     foundId = 9;
-    failPut = path => path === META_PATH && whileNotifying !== null;
-    whileNotifying = null;
     expect((await update()).body).toMatchObject({ success: true, podcastIndexId: 9 });
-    expect(meta().podcastIndexId).toBe(5);
   });
 
   it('links an account without deleting the record', async () => {
     hosted({ ownerEmailHash: undefined });
-    const session = signSession(emailHash('artist@example.com'));
-    const result = await call(feedHandler, { method: 'PATCH', query: { feedId: FEED }, headers: { 'x-edit-token': TOKEN, 'x-email-session': `Bearer ${session}` } });
-    expect(result.status).toBe(200);
+    expect((await link()).status).toBe(200);
     expect(meta().ownerEmailHash).toBe(emailHash('artist@example.com'));
     expect(deleted).toEqual([]);
   });
@@ -158,7 +167,7 @@ describe('checking an edit token', () => {
   it('says that the token is right, and writes nothing', async () => {
     hosted({ isDraft: true });
     const before = new Map(store);
-    expect(await check(TOKEN)).toEqual({ status: 200, body: { success: true, isDraft: true } });
+    expect(await check(TOKEN)).toEqual({ status: 200, body: { tokenValid: true, isDraft: true } });
     expect(store).toEqual(before);
   });
 
@@ -174,7 +183,10 @@ describe('creating a hosted feed', () => {
     const session = signSession(emailHash('artist@example.com'));
     expect((await create({ 'x-email-session': `Bearer ${session}` })).status).toBe(201);
     expect(meta(whileNotifying!)).toMatchObject({ editTokenHash: hashToken(TOKEN), ownerEmailHash: emailHash('artist@example.com') });
-    expect(meta().podcastIndexId).toBe(7);
+  });
+
+  it('gives the Podcast Index id to the caller', async () => {
+    expect((await create()).body).toMatchObject({ podcastIndexId: 7 });
   });
 
   it('leaves nothing behind when the record cannot be stored, so the next try works', async () => {
@@ -202,4 +214,34 @@ describe('creating a hosted feed', () => {
     expect((await create()).status).toBe(201);
     expect(meta().ownerEmailHash).toBeUndefined();
   });
+});
+
+// The notice can take over a minute, and other requests go on meanwhile.
+describe('what happens to a feed while its save waits for Podcast Index', () => {
+  const saves = { create: () => create(), update: () => { hosted({ ownerEmailHash: undefined }); return update(); } };
+
+  for (const [name, save] of Object.entries(saves)) {
+    it(`keeps an account that is linked during the ${name}`, async () => {
+      duringNotice = async () => expect((await link()).status).toBe(200);
+      await save();
+      expect(meta().ownerEmailHash).toBe(emailHash('artist@example.com'));
+    });
+
+    it(`leaves nothing of a feed that is deleted during the ${name}`, async () => {
+      duringNotice = async () => expect((await remove()).status).toBe(200);
+      await save();
+      expect(store.has(XML_PATH)).toBe(false);
+      expect(store.has(META_PATH)).toBe(false);
+    });
+
+    it(`leaves a new feed to its new owner when the old one is deleted during the ${name}`, async () => {
+      const newToken = 'n'.repeat(40);
+      duringNotice = async () => {
+        await remove();
+        expect((await create({}, newToken)).status).toBe(201);
+      };
+      await save();
+      expect(meta().editTokenHash).toBe(hashToken(newToken));
+    });
+  }
 });

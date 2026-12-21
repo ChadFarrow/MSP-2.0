@@ -14,10 +14,10 @@
 // of Longy's Wavlake artist page; the URL in those tags still names Wavlake.
 // And "Into the Valueverse 1" names Nathan Abbott's publisher feed, which MSP
 // must never overwrite on another artist's behalf.
-import { publisherParties, sameGuid } from './publisherParties';
-import { normalizeRel, roleTokens, sameRoles } from './publisherRole';
-import type { Album, RemoteItem } from '../types/feed';
-import { fetchFeedFromUrl, parseRssFeed } from './xmlParser';
+import { publisherParties, sameGuid } from './publisherParties.js';
+import { normalizeRel, roleTokens, sameRoles } from './publisherRole.js';
+import type { Album, RemoteItem } from '../types/feed.js';
+import { fetchFeedFromUrl, parseRssFeed } from './xmlParser.js';
 
 export interface PlatformHost {
   domain: string;

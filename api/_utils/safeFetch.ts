@@ -18,6 +18,7 @@ type SafetyFailure = Extract<UrlSafetyResult, { ok: false }>;
 export type SafeFetchResult =
   | { ok: true; response: Response; finalUrl: string }
   | { ok: false; kind: 'unsafe'; hop: number; safety: SafetyFailure; reason: string }
+  | { ok: false; kind: 'refused'; reason: string }
   | { ok: false; kind: 'no-location'; status: number; reason: string }
   | { ok: false; kind: 'too-many-redirects'; reason: string };
 
@@ -32,6 +33,12 @@ export interface SafeFetchOptions {
    */
   startAlreadyChecked?: boolean;
   maxRedirects?: number;
+  /**
+   * The caller's own rule for every request of the walk, the first one included.
+   * Asked before the DNS lookup; `false` ends the walk with nothing sent. A redirect
+   * could otherwise lead past a rule that only looked at the first URL.
+   */
+  allowHop?: (url: URL) => boolean;
 }
 
 /**
@@ -49,6 +56,10 @@ export async function safeFetchFollow(
   let current = startUrl;
 
   for (let hop = 0; hop <= max; hop++) {
+    if (options.allowHop && !options.allowHop(new URL(current))) {
+      return { ok: false, kind: 'refused', reason: 'Request not allowed' };
+    }
+
     if (hop > 0 || !options.startAlreadyChecked) {
       const safety = await assertPublicHttpUrl(current);
       if (!safety.ok) {

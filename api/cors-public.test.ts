@@ -20,6 +20,9 @@ const ENDPOINTS: Array<{ name: string; load: () => Promise<{ default: Handler }>
   { name: 'auth/magic-link', load: () => import('./auth/magic-link.js'), wrongMethod: 'GET' },
   { name: 'auth/verify', load: () => import('./auth/verify.js'), wrongMethod: 'GET' },
   { name: 'hosted (index)', load: () => import('./hosted/index.js'), wrongMethod: 'DELETE' },
+  // Not for the plugin: any page or program may call /api/v1.
+  { name: 'v1/build-feed', load: () => import('./v1/build-feed.js'), wrongMethod: 'PUT' },
+  { name: 'v1/published', load: () => import('./v1/published.js'), wrongMethod: 'GET' },
 ];
 
 function mock(method: string, query: Record<string, string> = {}) {

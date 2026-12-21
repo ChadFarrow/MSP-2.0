@@ -8,6 +8,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import llmsTxt from '../public/llms.txt?raw';
+import { buildFeeds, readBuildFeedRequest } from './utils/buildFeed';
+import { BUILD_FEED_EXAMPLE } from './utils/buildFeedRequest';
 
 const SOURCE: Record<string, string> = import.meta.glob(
   ['/src/**/*.{ts,tsx}', '/api/**/*.ts', '!**/*.test.ts', '!**/*.test.tsx'],
@@ -72,5 +74,20 @@ describe('public/llms.txt', () => {
       const used = new RegExp(`(kinds?:\\s*\\[?|KIND\\s*=\\s*)${kind}\\b`).test(ALL_SOURCE);
       expect(used, `llms.txt names kind ${kind}`).toBe(true);
     }
+  });
+
+  it('has a request for a feed that the API builds, the same as its own example', () => {
+    const [, json] = /```json\n([\s\S]*?)```/.exec(llmsTxt) ?? [];
+    const example: unknown = JSON.parse(json);
+    expect(example).toEqual(BUILD_FEED_EXAMPLE);
+    const result = buildFeeds(readBuildFeedRequest(example));
+    expect(result).toMatchObject({ ok: true, warnings: [] });
+  });
+
+  it('names the fields of the answer that the API gives', () => {
+    const result = buildFeeds(readBuildFeedRequest(BUILD_FEED_EXAMPLE));
+    if (!result.ok) throw new Error('the example is wrong');
+    const names = [...Object.keys(result.feeds), ...Object.keys(result.feeds.tracks[0]), ...Object.keys(result.feeds.albumFeed)];
+    for (const name of names) expect(llmsTxt, `llms.txt names ${name}`).toContain(`\`${name}\``);
   });
 });

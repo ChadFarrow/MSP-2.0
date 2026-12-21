@@ -4,7 +4,7 @@
 //   …/photo.jpg/!!/b:<base64 of [["resize",660],["max"],["we"]]>/meta:….jpg
 // The same address with a larger number is a larger picture, so an address
 // copied from the artist's page can be brought up to what apps want.
-import { ARTWORK_MIN_PX, ARTWORK_MAX_PX } from './artworkSize';
+import { ARTWORK_MIN_PX, ARTWORK_MAX_PX } from './artworkSize.js';
 
 const HOST = 'images.zoogletools.com';
 // The size step, and the ":" of its prefix, percent-encoded or not.

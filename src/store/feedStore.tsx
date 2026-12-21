@@ -2,7 +2,7 @@
 import { createContext, useContext, useReducer, useEffect } from 'react';
 import type { ReactNode } from 'react';
 import type { Album, Track, Person, PersonRole, ValueRecipient, Funding, PublisherFeed, RemoteItem, FeedType } from '../types/feed';
-import { createEmptyAlbum, createEmptyTrack, createEmptyPerson, createEmptyPersonRole, createEmptyRecipient, createEmptyFunding, createEmptyPublisherFeed, createEmptyRemoteItem, createEmptyVideoAlbum, createSupportRecipients, isCommunitySupport, hasUserRecipients, fillPersonalSplitDefault, rebalancePersonalForSupport } from '../types/feed';
+import { createEmptyAlbum, createEmptyTrack, createEmptyPerson, createEmptyPersonRole, createEmptyRecipient, createEmptyFunding, createEmptyPublisherFeed, createEmptyRemoteItem, createEmptyVideoAlbum, createSupportRecipients, withRecipientAdded, isCommunitySupport, hasUserRecipients, fillPersonalSplitDefault, rebalancePersonalForSupport } from '../types/feed';
 import { albumStorage, videoStorage, publisherStorage, feedTypeStorage, knownFeedsStorage } from '../utils/storage';
 import { rememberOpenedFeed, rememberReplacedFeed, type KnownFeed } from '../utils/knownFeeds';
 import { newTrackPubDate, nextTrackNumber, ordersByTrackNumber, renumberTracks, resequenceTrackDates, sortByTrackNumber, trackOrderIssue } from '../utils/trackOrder';
@@ -292,17 +292,7 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
     case 'ADD_RECIPIENT': {
       const newRecipient = action.payload || createEmptyRecipient();
       const currentRecipients = activeAlbum.value.recipients;
-      // Filter out empty placeholder recipients when adding a real one
-      const filteredRecipients = newRecipient.address
-        ? currentRecipients.filter(r => r.address)
-        : currentRecipients;
-      // Auto-add support recipients if this is the first user recipient
-      const shouldAddSupport = newRecipient.address &&
-        !isCommunitySupport(newRecipient) &&
-        !hasUserRecipients(currentRecipients);
-      const newRecipients = shouldAddSupport
-        ? [...filteredRecipients, newRecipient, ...createSupportRecipients(filteredRecipients)]
-        : [...filteredRecipients, newRecipient];
+      const newRecipients = withRecipientAdded(currentRecipients, newRecipient);
       return updateActiveFeed(state, {
         ...activeAlbum,
         value: {
@@ -627,17 +617,7 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
         const value = track.value || { type: 'lightning' as const, method: 'keysend' as const, recipients: [] };
         const newRecipient = action.payload.recipient || createEmptyRecipient();
         const currentRecipients = value.recipients;
-        // Filter out empty placeholder recipients when adding a real one
-        const filteredRecipients = newRecipient.address
-          ? currentRecipients.filter(r => r.address)
-          : currentRecipients;
-        // Auto-add support recipients if this is the first user recipient
-        const shouldAddSupport = newRecipient.address &&
-          !isCommunitySupport(newRecipient) &&
-          !hasUserRecipients(currentRecipients);
-        const newRecipients = shouldAddSupport
-          ? [...filteredRecipients, newRecipient, ...createSupportRecipients(filteredRecipients)]
-          : [...filteredRecipients, newRecipient];
+        const newRecipients = withRecipientAdded(currentRecipients, newRecipient);
         tracks[action.payload.trackIndex] = {
           ...track,
           value: {
@@ -813,17 +793,7 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
       if (!state.publisherFeed) return state;
       const newRecipient = action.payload || createEmptyRecipient();
       const currentRecipients = state.publisherFeed.value.recipients;
-      // Filter out empty placeholder recipients when adding a real one
-      const filteredRecipients = newRecipient.address
-        ? currentRecipients.filter(r => r.address)
-        : currentRecipients;
-      // Auto-add support recipients if this is the first user recipient
-      const shouldAddSupport = newRecipient.address &&
-        !isCommunitySupport(newRecipient) &&
-        !hasUserRecipients(currentRecipients);
-      const newRecipients = shouldAddSupport
-        ? [...filteredRecipients, newRecipient, ...createSupportRecipients(filteredRecipients)]
-        : [...filteredRecipients, newRecipient];
+      const newRecipients = withRecipientAdded(currentRecipients, newRecipient);
       return {
         ...state,
         publisherFeed: {

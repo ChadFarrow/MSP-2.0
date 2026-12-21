@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { checkRateLimit, __resetRateLimiterForTests } from './rateLimiter';
+import { checkRateLimit, __bucketCountForTests, __resetRateLimiterForTests } from './rateLimiter';
 
 describe('checkRateLimit', () => {
   beforeEach(() => {
@@ -10,6 +10,15 @@ describe('checkRateLimit', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('forgets the keys whose time is over, and keeps the others', () => {
+    for (let i = 0; i < 500; i++) checkRateLimit(`outside:h${i}.example.com`, { limit: 1, windowMs: 3600_000 });
+    vi.advanceTimersByTime(1800_000);
+    checkRateLimit('late', { limit: 1, windowMs: 3600_000 });
+    vi.advanceTimersByTime(1800_000);
+    expect(checkRateLimit('late', { limit: 1, windowMs: 3600_000 }).allowed).toBe(false);
+    expect(__bucketCountForTests()).toBe(1);
   });
 
   it('allows the first request from an IP', () => {

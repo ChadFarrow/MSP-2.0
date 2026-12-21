@@ -20,7 +20,7 @@
 // - `beta: true` shows an 'action' entry only while Beta Features are on, as a
 //   beta field is hidden otherwise.
 
-import type { Album, FeedType, PublisherFeed } from '../types/feed';
+import type { Album, FeedType, PublisherFeed } from '../types/feed.js';
 
 export interface FeedUpdate {
   /** The feed format this change starts. Unique, ascending, never reused. */

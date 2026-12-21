@@ -1,5 +1,5 @@
-import type { Album, PublisherReference } from '../types/feed';
-import { normalizeFeedUrl } from './urlValidation';
+import type { Album, PublisherReference } from '../types/feed.js';
+import { normalizeFeedUrl } from './urlValidation.js';
 
 // An album can name more than one publisher feed: the artist and the label
 // that released it, or two artists. Each party is one

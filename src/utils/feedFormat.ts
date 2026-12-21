@@ -1,5 +1,5 @@
-import { FEED_UPDATES, type FeedUpdate } from '../data/feedUpdates';
-import type { Album, FeedType, PublisherFeed } from '../types/feed';
+import { FEED_UPDATES, type FeedUpdate } from '../data/feedUpdates.js';
+import type { Album, FeedType, PublisherFeed } from '../types/feed.js';
 
 // The feed format version stamp and the "what changed since this feed" list.
 // The entries live in src/data/feedUpdates.ts; docs/claude/feed-updates.md.

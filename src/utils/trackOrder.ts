@@ -9,9 +9,9 @@
 // The generator emits the list verbatim, so these helpers keep "position in the editor list"
 // and "pubDate" agreeing for a video feed.
 
-import type { Track } from '../types/feed';
-import { isVideoMedium } from '../types/feed';
-import { formatRFC822Date } from './dateUtils';
+import type { Track } from '../types/feed.js';
+import { isVideoMedium } from '../types/feed.js';
+import { formatRFC822Date } from './dateUtils.js';
 
 // Gap between consecutive tracks when we have to invent dates.
 export const TRACK_DATE_STEP_MS = 60_000;

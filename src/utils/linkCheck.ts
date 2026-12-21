@@ -2,10 +2,10 @@
 //
 // Pure: the probing itself is injected (mediaProbe.ts in the browser, a fake
 // in tests), so the pool and the bookkeeping are unit-tested in node.
-import type { FeedSnapshot } from './feedChecks';
-import type { PodcastImage } from '../types/feed';
-import { isVideoUrl } from './videoUtils';
-import { editsAlternateVersions } from './alternateEnclosure';
+import type { FeedSnapshot } from './feedChecks.js';
+import type { PodcastImage } from '../types/feed.js';
+import { isVideoUrl } from './videoUtils.js';
+import { editsAlternateVersions } from './alternateEnclosure.js';
 
 export type LinkKind = 'audio' | 'video' | 'image';
 export type LinkRole = 'enclosure' | 'alternate' | 'artwork' | 'trackArt' | 'extraImage';

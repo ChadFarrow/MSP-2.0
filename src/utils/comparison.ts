@@ -1,5 +1,5 @@
 // Shared comparison utilities for MSP 2.0
-import type { ValueBlock, Person, PersonRole } from '../types/feed';
+import type { ValueBlock, Person, PersonRole } from '../types/feed.js';
 
 /**
  * Compare two value blocks by index for strict equality

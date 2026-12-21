@@ -5,8 +5,8 @@
 // level locations only; item level ones round-trip through the passthrough.
 // The lookup goes through MSP's /api/place-search, never straight to
 // OpenStreetMap: see api/_utils/placeSearch.ts for its usage rules.
-import type { PodcastLocation } from '../types/feed';
-import { apiFetch } from './api';
+import type { PodcastLocation } from '../types/feed.js';
+import { apiFetch } from './api.js';
 
 /** Aggregators may truncate a longer node value. */
 export const MAX_LOCATION_TEXT = 128;

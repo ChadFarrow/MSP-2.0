@@ -3,6 +3,7 @@ import type { Album, Person, PersonGroup, PersonRole, PublisherFeed, FeedType, T
 import { migratePersonGroup } from '../types/feed';
 import { migrateStoredAlternateEnclosures, migrateStoredLocations } from './xmlParser';
 import { parseKnownFeeds, type KnownFeed } from './knownFeeds';
+import { readStartDraft, type StartDraft } from './startFeeds';
 import type { NostrUser } from '../types/nostr';
 
 // Storage keys
@@ -16,7 +17,8 @@ export const STORAGE_KEYS = {
   HOSTED_PREFIX: 'msp2-hosted-',
   PENDING_HOSTED: 'msp2-pending-hosted',
   EMAIL_SESSION: 'msp2-email-session',
-  WELCOME_SEEN: 'msp2-welcome-seen'
+  WELCOME_SEEN: 'msp2-welcome-seen',
+  START_DRAFT: 'msp2-start-draft'
 } as const;
 
 // Migration helper: convert old person format to new format
@@ -205,6 +207,13 @@ export const nostrUserStorage = {
   load: (): NostrUser | null => getItem<NostrUser>(STORAGE_KEYS.NOSTR_USER),
   save: (user: NostrUser): boolean => setItem(STORAGE_KEYS.NOSTR_USER, user),
   clear: (): boolean => removeItem(STORAGE_KEYS.NOSTR_USER)
+};
+
+// The answers of the first release setup (/start), apart from the editor's drafts
+export const startDraftStorage = {
+  load: (): StartDraft | null => readStartDraft(getItem<unknown>(STORAGE_KEYS.START_DRAFT)),
+  save: (draft: StartDraft): boolean => setItem(STORAGE_KEYS.START_DRAFT, draft),
+  clear: (): boolean => removeItem(STORAGE_KEYS.START_DRAFT)
 };
 
 // First-visit welcome modal (WelcomeModal.tsx). Shown once per browser.

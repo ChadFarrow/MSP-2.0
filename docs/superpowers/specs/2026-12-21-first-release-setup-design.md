@@ -1,7 +1,7 @@
 # First release setup (`/start`): design
 
 **Date:** 2026-12-21
-**Status:** Waiting for Chad's approval. Nothing is built.
+**Status:** Approved by Chad on 2026-12-21. The plan is `docs/superpowers/plans/2026-12-21-first-release-setup.md`.
 
 ## Why
 

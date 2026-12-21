@@ -176,8 +176,8 @@ function combine(plain: Walk | Error, ranged: Walk | Error, timeoutMs: number): 
   if (failed) {
     // The guard refuses on 'not-found', and one 404 beside a 5xx or a timeout is a
     // host in trouble rather than a missing file.
-    const unconfirmed = failed.verdict === 'not-found' && (walks.length < 2 || walks[1].verdict !== 'not-found');
-    return { outcome: failed.outcome, verdict: unconfirmed ? 'server-error' : failed.verdict };
+    const bothMissing = walks.length === 2 && walks.every((w) => w.verdict === 'not-found');
+    return { outcome: failed.outcome, verdict: failed.verdict === 'not-found' && !bothMissing ? 'server-error' : failed.verdict };
   }
 
   // Both probes threw.

@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { readFeedFormat } from '../../src/utils/feedFormat.js';
@@ -24,10 +25,7 @@ const MAX_FEEDS = 10;
 const MAX_BODY_BYTES = 64_000;
 /** As for a hosted feed. A real compilation has 481 kB. */
 const MAX_FEED_BYTES = 1024 * 1024;
-/**
- * The time that one call gets to read the XML of all its feeds. The thread does nothing else
- * meanwhile, so no timeout can stop it: this is looked at before each feed.
- */
+/** The time that one call gets to read the XML of all its feeds together. A real feed takes about 0.02 s. */
 const READ_XML_MS = 2_000;
 const OUTSIDE_LIMITS = { maxRequests: 30, totalMs: 20_000, requestMs: 10_000, atOnce: 5 };
 
@@ -57,17 +55,30 @@ interface FeedResult {
 }
 
 /**
- * Not the editor's parser: it is made for one's own feed. With a stranger's file of 1 MB
- * (28,000 publishers, or one tag with 70,000 attributes) it held the thread for more than 20
- * seconds. With no attributes, every file tried took less than one second.
+ * Not the editor's parser: it is made for one's own feed. A stranger's file of 1 MB can be
+ * built so that a parser compares or copies everything again for each tag, and holds the
+ * thread for more than 20 seconds. The three ways found are off here: the editor's compare of
+ * publishers, attributes, and the path of the tag (`jPath`).
  */
-const parser = new XMLParser({ ignoreAttributes: true, parseTagValue: false });
+const parser = new XMLParser({ ignoreAttributes: true, parseTagValue: false, processEntities: false, jPath: false });
+
+/**
+ * Run `read`, but not longer than `ms`: for a way that nobody found yet. A timer cannot fire
+ * while the thread is held, so Node has to stop it from outside, which only node:vm can do.
+ */
+function within<T>(ms: number, read: () => T): T | null {
+  try {
+    return runInNewContext('read()', { read }, { timeout: Math.max(1, Math.ceil(ms)) });
+  } catch {
+    return null;
+  }
+}
 
 /** The medium of a feed that MSP made, or why it is not one. */
 function readMspFeed(xml: string): { medium: string } | { code: string; message: string } {
   const notAFeed = { code: 'not_a_feed', message: 'The file at this address is not a correct album, video or publisher feed. Upload the XML that MSP made, with no change.' };
-  // MSP never writes a DOCTYPE, the place where a file can define its own entities.
-  if (/<!DOCTYPE/i.test(xml.split('<rss', 1)[0])) return notAFeed;
+  // MSP never writes one: it is the place where a file can define its own entities.
+  if (/<!DOCTYPE/i.test(xml)) return notAFeed;
   try {
     if (XMLValidator.validate(xml.trimStart()) !== true) return notAFeed;
     const channel = parser.parse(xml)?.rss?.channel;
@@ -112,10 +123,10 @@ async function announce(rawUrl: string, call: Call): Promise<FeedResult> {
   }
   if (answer.truncated) return refused('too_large', 'The file at this address is too large for a feed.');
   const xml = new TextDecoder().decode(answer.bytes);
-  if (call.readXmlMs <= 0) return refused('too_slow', 'The other files of this call took too long to read. Call again for this feed alone.');
   const start = performance.now();
-  const feed = readMspFeed(xml);
+  const feed = call.readXmlMs > 0 ? within(call.readXmlMs, () => readMspFeed(xml)) : null;
   call.readXmlMs -= performance.now() - start;
+  if (!feed) return refused('too_slow', 'MSP needed too long to read the files of this call. Call again for this feed alone.');
   if ('code' in feed) return refused(feed.code, feed.message);
 
   // Bot protection answers one request and blocks the next: the site asks twice before it submits.

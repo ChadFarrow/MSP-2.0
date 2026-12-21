@@ -5,6 +5,15 @@ import { BUILD_FEED_EXAMPLE } from '../../src/utils/buildFeedRequest';
 
 const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
+// A file with HANG in it stands for one that holds the parser in a way that nobody found yet.
+vi.mock('fast-xml-parser', async importOriginal => {
+  const original = await importOriginal<typeof import('fast-xml-parser')>();
+  const validate = (xml: string) => {
+    while (xml.includes('HANG'));
+    return original.XMLValidator.validate(xml);
+  };
+  return { ...original, XMLValidator: { validate } };
+});
 vi.mock('node:dns/promises', () => ({ lookup: async () => [{ address: '93.184.216.34', family: 4 }] }));
 
 interface Result { feedUrl: string; result: string; medium?: string; podcastIndexId?: number | null; code?: string; message?: string }
@@ -104,6 +113,7 @@ describe('POST /api/v1/published', () => {
     ['a feed of another medium', albumXml.replace('<podcast:medium>music<', '<podcast:medium>podcast<'), 'not_a_feed'],
     ['a medium that stands only in a comment', albumXml.replace('<podcast:medium>music</podcast:medium>', '').replace('<channel>', '<!-- <podcast:medium>video</podcast:medium> --><channel>'), 'not_a_feed'],
     ['a feed with a DOCTYPE', albumXml.replace('<rss', '<!DOCTYPE rss [<!ENTITY a "b">]><rss'), 'not_a_feed'],
+    ['a feed with a DOCTYPE behind a comment', albumXml.replace('<rss', '<!-- <rss --><!DOCTYPE rss [<!ENTITY a "b">]><rss'), 'not_a_feed'],
     ['a cut file', albumXml.slice(0, -40), 'not_a_feed'],
     ['a web page', '<!doctype html><html><p>MSP 2.0</html>', 'not_a_feed'],
     ['a file that is not there', undefined, 'not_online'],
@@ -117,7 +127,8 @@ describe('POST /api/v1/published', () => {
     expect(sent()).toEqual([]);
   });
 
-  // The editor's parser took more than 20 s for each of these.
+  // Each of these held a parser for more than 20 s: the first two the editor's, the third any
+  // fast-xml-parser that has jPath on. READ_XML_MS would stop them, but as `too_slow`.
   const fill = (length: number, part: (i: number) => string) => {
     const parts: string[] = [];
     for (let i = 0, size = 0; size < length; i++) size += parts[parts.push(part(i)) - 1].length;
@@ -125,7 +136,8 @@ describe('POST /api/v1/published', () => {
   };
   it.each([
     ['28,000 publishers', `<podcast:publisher>${fill(1_000_000, i => `<podcast:remoteItem feedGuid="${i.toString(36)}"/>`)}</podcast:publisher>`],
-    ['a tag with 70,000 attributes', `<a ${fill(500_000, i => `b${i.toString(36)}="" `)}>${fill(500_000, () => 'x<c/>')}</a>`]
+    ['a tag with 70,000 attributes', `<a ${fill(500_000, i => `b${i.toString(36)}="" `)}>${fill(500_000, () => 'x<c/>')}</a>`],
+    ['a tag name of 250,000 letters', `<${'a'.repeat(250_000)}\u0100>${fill(500_000, () => '<a/>x')}</${'a'.repeat(250_000)}\u0100>`]
   ])('reads a hostile file with %s in a short time', async (_name, part) => {
     serve({ [ALBUM]: albumXml.replace('</channel>', `${part}</channel>`) });
     const start = performance.now();
@@ -134,15 +146,15 @@ describe('POST /api/v1/published', () => {
     expect(body.results![0].result).toBe('sent');
   });
 
-  it('stops to read when the files of one call take too long', async () => {
-    const urls = Array.from({ length: 4 }, (_, i) => `https://band.example.com/${i}.xml`);
-    serve(Object.fromEntries(urls.map(url => [url, albumXml])));
-    // Each look at the clock is 0.8 s later: two for each file.
-    let clock = 0;
-    const now = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 800));
-    const { body } = await call({ feedUrls: urls });
-    now.mockRestore();
-    expect(body.results!.map(({ result, code }) => code ?? result)).toEqual(['sent', 'sent', 'sent', 'too_slow']);
+  it('stops a file that holds the parser, and reads no more files of that call', async () => {
+    const other = 'https://band.example.com/other.xml';
+    serve({ [ALBUM]: albumXml.replace('</channel>', '<a>HANG</a></channel>'), [other]: albumXml });
+    const start = performance.now();
+    const { body } = await call({ feedUrls: [ALBUM, other] });
+    expect(performance.now() - start).toBeLessThan(4000);
+    expect(body.results!.map(({ code }) => code)).toEqual(['too_slow', 'too_slow']);
+    expect(sent()).toEqual([]);
+    expect((await call({ feedUrls: [other] })).body.results![0].result).toBe('sent');
   });
 
   it('has the guard of the site against a host that blocks the second request', async () => {

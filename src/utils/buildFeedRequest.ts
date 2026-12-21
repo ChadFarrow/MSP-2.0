@@ -30,7 +30,7 @@ export const BUILD_FEED_SCHEMA: JsonSchema = object('The request', ['artist', 'a
     title: text('Album title', 300, 'The name of the album.'),
     description: text('Album description', 10_000, 'A few sentences about the album.'),
     coverUrl: webAddress('Cover', `The web address of the album cover: a square JPG or PNG of ${ARTWORK_MIN_PX} to ${ARTWORK_MAX_PX} pixels.`),
-    language: { type: 'string', pattern: '^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$', title: 'Language', description: 'A language code, such as en, es or pt-BR. Without it: en.' },
+    language: { type: 'string', maxLength: 35, pattern: '^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$', title: 'Language', description: 'A language code, such as en, es or pt-BR. Without it: en.' },
     feedUrl: webAddress('Address of the album feed', 'The web address where the album feed will be online.'),
     artistFeedUrl: webAddress('Address of the artist feed', 'The web address where the artist feed will be online. With it MSP also builds the artist feed, which lists all albums.'),
     guid: guid('GUID of the album', 'Send null for a new album. For an album that has a feed, send the GUID of that feed.'),

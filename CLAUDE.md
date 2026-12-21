@@ -158,7 +158,7 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 - **A file size (`enclosureLength`) belongs to one URL**: set a track's URL with `SET_TRACK_ENCLOSURE_URL`, which drops the old size, and report a lookup with `SET_TRACK_MEASURED`. The guess mark (`enclosureLengthGuess`) never goes into the XML.
 - **Async writes dispatch by stable id, never by an array index captured before an `await`** — the user can reorder meanwhile.
 - **Experimental vs beta:** anything behind `showExperimental` never reaches production. Editor features users may try go behind `showBeta`, carry `<BetaTag />` and the `beta-field` class, and get an entry in `BETA_FEATURES` (`BetaBanner.tsx`). With beta off, hide the way to **add** beta data, never data a feed already has.
-- **Community support splits** (`COMMUNITY_SUPPORT_RECIPIENTS`, `isCommunitySupport()` in `src/types/feed.ts`): new feeds get them automatically when the first user address is added; imported feeds get an "Add Community Support" button instead. `isCommunitySupport()` also accepts the older `MSP 2.0` / `chadf@getalby.com` pair on purpose — dropping it would make old feeds look unsplit and add a second MSP split.
+- **Community support splits** (`COMMUNITY_SUPPORT_RECIPIENTS`, `isCommunitySupport()` in `src/types/feed.ts`): new feeds get them automatically when the first user address is added (`supportRecipientsToAdd()`: none when the block still has one, so an address typed again adds no second set); imported feeds get an "Add Community Support" button instead. `isCommunitySupport()` also accepts the older `MSP 2.0` / `chadf@getalby.com` pair on purpose — dropping it would make old feeds look unsplit and add a second MSP split.
 
 ## UI conventions
 

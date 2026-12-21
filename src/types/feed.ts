@@ -494,6 +494,12 @@ export const createSupportRecipients = (): ValueRecipient[] => [
   { name: 'Podcastindex.org', address: 'podcastindex@getalby.com', split: 1, type: 'lnaddress' },
 ];
 
+// The support splits that join a value block with its first personal payee. None when
+// the block already has one: the personal payee was cleared or removed and is being
+// entered again, and a second set would double the support share.
+export const supportRecipientsToAdd = (recipients: ValueRecipient[]): ValueRecipient[] =>
+  recipients.some(isCommunitySupport) ? [] : createSupportRecipients();
+
 // Legacy MSP 1.0 support node. Feeds created by the original musicsideproject.com
 // paid this Lightning *node* pubkey; on import we migrate it to the MSP 2.0
 // lnaddress identity (preserving the split) so support payments keep flowing.

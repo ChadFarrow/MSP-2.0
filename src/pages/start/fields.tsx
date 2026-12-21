@@ -51,7 +51,9 @@ export function TextField({ name, label, value, onChange, error, hint, optional,
             inputMode={kind}
             autoCapitalize={kind === 'text' ? undefined : 'off'}
             spellCheck={kind === 'text' ? undefined : false}
-            onChange={e => onChange(kind === 'url' ? normalizeFeedUrl(e.target.value) : e.target.value)}
+            onChange={e => onChange(e.target.value)}
+            // Not at each letter: a space typed in the middle would vanish and make another address.
+            onBlur={kind === 'url' ? e => onChange(normalizeFeedUrl(e.target.value)) : undefined}
           />
         )}
       {error && <p id={`${id}-error`} className="start-error">{error}</p>}
@@ -59,24 +61,30 @@ export function TextField({ name, label, value, onChange, error, hint, optional,
   );
 }
 
-/** The browser refuses http:// media on the https site, so a preview says nothing about the file. */
-export function PreviewBlocked({ url }: { url: string }) {
-  return window.location.protocol === 'https:' && /^http:\/\//i.test(url)
-    ? <p className="start-note">This address starts with http://, so it cannot be shown here. Use https:// if your website has it.</p>
-    : null;
+/** Under a song or picture that did not load: how to find out why. */
+export function LoadTrouble({ url, what }: { url: string; what: 'song' | 'picture' }) {
+  // The browser refuses http:// media on the https site, which says nothing about the file.
+  if (window.location.protocol === 'https:' && /^http:\/\//i.test(url)) {
+    return <p className="start-note">This address starts with http://, so MSP cannot open it here. Use https:// if your website has it.</p>;
+  }
+  return (
+    <p className="start-note">
+      No {what} loaded from this address. <a href={url} target="_blank" rel="noopener noreferrer">Open the address in a new tab</a>.
+      {what === 'song' ? ' If the song does not start there,' : ' If you do not see only the picture there,'} copy the address of the file itself.
+    </p>
+  );
 }
 
 /** Shows the picture at an address, and says what music apps will not like about it. */
 export function PicturePreview({ url: typed, alt, cover = false }: { url: string; alt: string; cover?: boolean }) {
-  const url = useSettled(typed);
+  const url = useSettled(normalizeFeedUrl(typed));
   const [seen, setSeen] = useState<{ url: string; width: number; height: number } | null>(null);
   if (!isWebAddress(url)) return null;
   const size = seen?.url === url ? seen : null;
   const broken = size?.width === 0;
   let note = '';
-  if (broken) note = 'No picture loaded from this address. Open the address in a new tab. Do you see only the picture?';
-  else if (cover && size && size.width !== size.height) note = `This picture is ${size.width} by ${size.height} pixels. Apps cut a picture that is not square.`;
-  else if (cover && size && (size.width < ARTWORK_MIN_PX || size.width > ARTWORK_MAX_PX)) {
+  if (cover && !broken && size && size.width !== size.height) note = `This picture is ${size.width} by ${size.height} pixels. Apps cut a picture that is not square.`;
+  else if (cover && !broken && size && (size.width < ARTWORK_MIN_PX || size.width > ARTWORK_MAX_PX)) {
     note = `This picture is ${size.width} by ${size.height} pixels. Apps want ${ARTWORK_MIN_PX} to ${ARTWORK_MAX_PX}.`;
   }
   return (
@@ -93,7 +101,7 @@ export function PicturePreview({ url: typed, alt, cover = false }: { url: string
         />
       )}
       {note && <p className="start-note">{note}</p>}
-      {broken && <PreviewBlocked url={url} />}
+      {broken && <LoadTrouble url={url} what="picture" />}
     </div>
   );
 }

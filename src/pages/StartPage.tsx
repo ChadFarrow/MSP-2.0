@@ -66,7 +66,8 @@ export function StartPage() {
   }, [draft]);
 
   const done = step === 'online' && draft.told.song !== 'no' && draft.told.artist !== 'no';
-  const title = done ? 'Done' : TITLES[step];
+  const sure = draft.told.song === 'yes' && draft.told.artist === 'yes';
+  const title = done ? (sure ? 'Done' : 'Sent, but not certain') : TITLES[step];
   const shown = useRef(title);
   useEffect(() => {
     document.title = `${title} - Your first song - MSP 2.0`;
@@ -95,7 +96,7 @@ export function StartPage() {
   };
 
   const startAgain = () => {
-    if (!window.confirm('Take out all your answers and start with a new song? The files that you downloaded stay as they are.')) return;
+    if (!window.confirm('Take out all your answers? A new start makes a new artist page. If you have one online already, do not upload the new one over it: your first song would lose its artist page.')) return;
     startDraftStorage.clear();
     const fresh = createStartDraft(navigator.language);
     firstDraft.current = fresh;

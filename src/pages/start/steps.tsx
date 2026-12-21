@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { hhmmssToSeconds, measureMediaSize, secondsToHHMMSS } from '../../utils/audioUtils';
+import { measureMediaSize, secondsToHHMMSS } from '../../utils/audioUtils';
 import { formatMegabytes } from '../../utils/enclosureSize';
-import { artistShare, isWebAddress, type Sharer } from '../../utils/startFeeds';
+import { artistShare, isWebAddress, songSeconds, startShares, UNREAD_SIZE, type Sharer } from '../../utils/startFeeds';
 import { normalizeFeedUrl } from '../../utils/urlValidation';
-import { PicturePreview, PreviewBlocked, TextField, type StepProps } from './fields';
+import { LoadTrouble, PicturePreview, TextField, type StepProps } from './fields';
 import { useSettled } from './useSettled';
 
 const R2_GUIDE = 'https://github.com/ChadFarrow/MSP-2.0/blob/master/docs/hosting/cloudflare-r2.md';
@@ -59,7 +59,7 @@ const SLOW_MS = 12_000;
 
 /** Plays the MP3, and reads its length and size into the draft. Asks for the length when it cannot. */
 function SongFile({ draft, update, errors }: StepProps) {
-  const url = useSettled(draft.mp3Url);
+  const url = useSettled(normalizeFeedUrl(draft.mp3Url));
   const [trouble, setTrouble] = useState<{ url: string; why: 'broken' | 'slow' } | null>(null);
   /** The address whose length the artist types. Kept, so that the field stays while they type. */
   const [typingFor, setTypingFor] = useState('');
@@ -78,13 +78,14 @@ function SongFile({ draft, update, errors }: StepProps) {
     if (!usable || sized) return;
     // It can land after the artist has pasted another address, or left this page.
     void measureMediaSize(url).then(bytes => {
-      if (bytes) update(now => (normalizeFeedUrl(now.mp3Url) === url && !now.fileSize ? { fileSize: String(bytes) } : {}));
+      update(now => (normalizeFeedUrl(now.mp3Url) === url && !now.fileSize ? { fileSize: bytes ? String(bytes) : UNREAD_SIZE } : {}));
     });
   }, [usable, sized, url, update]);
 
   if (!usable) return null;
-  const asks = typingFor === url || (!known && (why !== null || !!errors.duration));
-  const seconds = hhmmssToSeconds(draft.duration);
+  const seconds = songSeconds(draft.duration);
+  // A stored text that is no length must bring the field back, or nobody could correct it.
+  const asks = typingFor === url || (seconds === null && (known || why !== null || !!errors.duration));
   return (
     <div className="start-preview">
       <audio
@@ -102,19 +103,18 @@ function SongFile({ draft, update, errors }: StepProps) {
         onError={() => setTrouble({ url, why: 'broken' })}
       />
       <div aria-live="polite">
-        {why === 'broken' && <p className="start-note">The song did not play from this address. Open the address in a new tab. Does the song start?</p>}
-        {why === 'broken' && <PreviewBlocked url={url} />}
+        {why === 'broken' && <LoadTrouble url={url} what="song" />}
         {!known && !asks && <p className="start-hint">Reading the length…</p>}
         {seconds !== null && !asks && (
           <p className="start-hint">
-            {secondsToHHMMSS(seconds).replace(/^00:0?/, '')} long{draft.fileSize && `, ${formatMegabytes(draft.fileSize)}`}.{' '}
+            {secondsToHHMMSS(seconds).replace(/^00:0?/, '')} long{sized && draft.fileSize !== UNREAD_SIZE && `, ${formatMegabytes(draft.fileSize)}`}.{' '}
             <button type="button" className="start-link" onClick={() => setTypingFor(url)}>Change the length</button>
           </p>
         )}
       </div>
       {asks && (
         <TextField name="duration" label="Length of the song" value={draft.duration} error={errors.duration} placeholder="3:25"
-          hint="Minutes and seconds. MSP could not read it from the file."
+          hint={why ? 'Minutes and seconds. MSP could not read it from the file.' : 'Minutes and seconds.'}
           onChange={duration => { setTypingFor(url); update({ duration }); }} />
       )}
     </div>
@@ -129,7 +129,7 @@ export function SongStep(props: StepProps) {
       <TextField name="mp3Url" label="Address of the MP3" kind="url" value={draft.mp3Url} error={errors.mp3Url}
         placeholder="https://yourwebsite.com/music/song.mp3"
         // The length and the size belong to one file.
-        onChange={mp3Url => update(now => (now.mp3Url === mp3Url ? {} : { mp3Url, duration: '', fileSize: '' }))} />
+        onChange={mp3Url => update(now => ({ mp3Url, ...(normalizeFeedUrl(now.mp3Url) === normalizeFeedUrl(mp3Url) ? {} : { duration: '', fileSize: '' }) }))} />
       <SongFile {...props} />
       <TextField name="coverUrl" label="Address of the cover" kind="url" value={draft.coverUrl} error={errors.coverUrl}
         placeholder="https://yourwebsite.com/music/cover.jpg" onChange={coverUrl => update({ coverUrl })} />
@@ -149,6 +149,21 @@ export function SupportStep({ draft, update, errors }: StepProps) {
     update(now => ({ sharers: now.sharers.map(sharer => (sharer.id === id ? { ...sharer, ...part } : sharer)) }));
   const paid = !!draft.lightningAddress.trim();
   const share = artistShare(draft);
+  const shares = [
+    ...startShares(draft).filter(({ percent }) => percent > 0).map(({ name, percent }) => `${percent}% to ${name || 'a person with no name yet'}`),
+    '1% to MSP 2.0'
+  ].join(', ');
+  // The pressed button can be gone after the change, so say where the keyboard goes on.
+  const focusLater = (id: string) => window.requestAnimationFrame(() => document.getElementById(id)?.focus());
+  const addPerson = () => {
+    const id = crypto.randomUUID();
+    update(now => ({ sharers: [...now.sharers, { id, name: '', address: '', percent: '' }] }));
+    focusLater(`start-sharer-${id}-name`);
+  };
+  const takeOut = (id: string) => {
+    update(now => ({ sharers: now.sharers.filter(sharer => sharer.id !== id) }));
+    focusLater(paid ? 'start-add-person' : 'start-lightningAddress');
+  };
   return (
     <>
       <p className="start-lead">How can listeners support you? Use one, both or none. You can add them later.</p>
@@ -178,20 +193,18 @@ export function SupportStep({ draft, update, errors }: StepProps) {
                 error={errors[`sharer-${sharer.id}-address`]} onChange={address => change(sharer.id, { address })} />
               <TextField name={`sharer-${sharer.id}-percent`} label="Percent" kind="numeric" value={sharer.percent}
                 error={errors[`sharer-${sharer.id}-percent`]} onChange={percent => change(sharer.id, { percent })} />
-              <button type="button" className="btn btn-secondary btn-small"
-                onClick={() => update(now => ({ sharers: now.sharers.filter(({ id }) => id !== sharer.id) }))}>
+              <button type="button" className="btn btn-secondary btn-small" onClick={() => takeOut(sharer.id)}>
                 Take out {sharer.name.trim() || `person ${i + 1}`}
               </button>
             </fieldset>
           ))}
-          <button type="button" className="btn btn-secondary btn-small"
-            onClick={() => update(now => ({ sharers: [...now.sharers, { id: crypto.randomUUID(), name: '', address: '', percent: '' }] }))}>
+          <button id="start-add-person" type="button" className="btn btn-secondary btn-small" onClick={addPerson}>
             {draft.sharers.length > 0 ? 'Add another person' : 'Share with other people'}
           </button>
           {paid && (
             <>
               <p className="start-result" aria-live="polite">
-                Of each payment, <strong>{share > 0 ? `${share}% goes to you` : 'nothing is left for you'}</strong>, 1% to MSP 2.0 and 1% to Podcast Index.
+                Of each payment, <strong>{share > 0 ? `${share}% goes to you` : 'nothing is left for you'}</strong>, {shares} and 1% to Podcast Index.
               </p>
               <p className="start-hint">The two small parts keep this free tool and the song index running. You can change them in the editor.</p>
             </>

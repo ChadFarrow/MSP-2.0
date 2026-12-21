@@ -1,8 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { LANGUAGES } from '../../types/feed';
+import { secondsToHHMMSS } from '../../utils/audioUtils';
 import { checkFile, tellApps, type FileCheck, type StartFile } from '../../utils/startFeedCheck';
-import { artistShare, buildStartFeeds, startFeedUrls, startFileNames, startNotes, type StartDraft, type StartStep } from '../../utils/startFeeds';
+import { hasEditorWork } from '../../utils/editorWork';
+import { artistShare, buildStartFeeds, startFeedUrls, startFileNames, startNotes, startShares, songSeconds, type StartDraft, type StartStep } from '../../utils/startFeeds';
 import { albumStorage, feedTypeStorage, pendingHostedStorage, publisherStorage, welcomeStorage } from '../../utils/storage';
+import { normalizeFeedUrl } from '../../utils/urlValidation';
 import { downloadXml } from '../../utils/xmlGenerator';
 import { TextField, type StepProps } from './fields';
 
@@ -32,16 +35,22 @@ export function CheckStep({ draft, update, errors, attempt }: StepProps) {
   return (
     <>
       <div className="start-song">
-        <img src={draft.coverUrl} alt="The cover of your song" className="start-picture" referrerPolicy="no-referrer" />
+        <img src={normalizeFeedUrl(draft.coverUrl)} alt="The cover of your song" className="start-picture" referrerPolicy="no-referrer" />
         <div>
           <h2>{draft.songTitle}</h2>
           <p>{draft.artistName}</p>
-          <audio controls preload="none" src={draft.mp3Url} aria-label="Your song" />
+          <audio controls preload="metadata" src={normalizeFeedUrl(draft.mp3Url)} aria-label="Your song" />
         </div>
       </div>
       <dl className="start-answers">
+        <Answer label="Artist name" step="you">{draft.artistName}</Answer>
         <Answer label="About you" step="you">{draft.artistText.trim() || none}</Answer>
+        <Answer label="Photo" step="you">{draft.photoUrl || none}</Answer>
         <Answer label="Website" step="you">{draft.website || none}</Answer>
+        <Answer label="Title" step="song">{draft.songTitle}</Answer>
+        <Answer label="MP3" step="song">{draft.mp3Url}</Answer>
+        <Answer label="Length" step="song">{secondsToHHMMSS(songSeconds(draft.duration) ?? 0).replace(/^00:0?/, '')}</Answer>
+        <Answer label="Cover" step="song">{draft.coverUrl}</Answer>
         <Answer label="About the song" step="song">{draft.songText}</Answer>
         <Answer label="Explicit words" step="song">{draft.explicit ? 'Yes' : 'No'}</Answer>
         <Answer label="Support link" step="support">{draft.supportUrl || none}</Answer>
@@ -49,7 +58,7 @@ export function CheckStep({ draft, update, errors, attempt }: StepProps) {
           {draft.lightningAddress.trim()
             ? [
               `You ${artistShare(draft)}%`,
-              ...draft.sharers.filter(sharer => sharer.name.trim()).map(sharer => `${sharer.name.trim()} ${sharer.percent.trim()}%`),
+              ...startShares(draft).map(({ name, percent }) => `${name} ${percent}%`),
               'MSP 2.0 1%', 'Podcast Index 1%'
             ].join(', ')
             : none}
@@ -112,19 +121,21 @@ function openInEditor(draft: StartDraft): boolean {
   return true;
 }
 
-/** The name of the work that the editor holds in this browser, or '' when it holds none. */
-function workInEditor(): string {
+/** What to ask before the editor's drafts are replaced, or null when they hold nothing. */
+function editorQuestion(draft: StartDraft): string | null {
   const album = albumStorage.load();
   const publisher = publisherStorage.load();
-  const started = album?.title?.trim() || (album?.tracks.some(track => track.title?.trim() || track.enclosureUrl?.trim()) ? 'an album with no title' : '');
-  return started || publisher?.title?.trim() || (publisher?.remoteItems?.length ? 'a publisher feed with no title' : '');
+  if (!hasEditorWork(album, publisher)) return null;
+  if (album?.podcastGuid === draft.songFeedGuid) return 'This song is in the editor already. If you changed it there, those changes are lost. Replace it?';
+  const name = album?.title?.trim() || publisher?.title?.trim();
+  return `The editor holds other work in this browser${name ? `: ${name}` : ''}. If you did not save it, it is lost. Replace it with your new song?`;
 }
 
 function EditorButton({ draft }: { draft: StartDraft }) {
   const [failed, setFailed] = useState(false);
   const open = () => {
-    const work = workInEditor();
-    if (work && !window.confirm(`The editor holds other work in this browser: ${work}. Your new song takes its place. Did you save that work, or do you not need it?`)) return;
+    const question = editorQuestion(draft);
+    if (question && !window.confirm(question)) return;
     setFailed(!openInEditor(draft));
   };
   return (
@@ -139,14 +150,19 @@ function Address({ url }: { url: string }) {
   return <a href={url} target="_blank" rel="noopener noreferrer" className="start-address">{url}</a>;
 }
 
+/** What a check or an announcement is about: these files at these addresses. */
+function subjectOf(draft: StartDraft): string {
+  const { song, artist } = startFeedUrls(draft);
+  return [draft.changedAt, song, artist].join(' ');
+}
+
 export function OnlineStep({ draft, update, errors, attempt }: StepProps) {
   const names = startFileNames(draft);
   const urls = startFeedUrls(draft);
-  // Results count for these files at these addresses only.
-  const subject = [draft.changedAt, urls.song, urls.artist].join(' ');
+  const subject = subjectOf(draft);
   const [found, setFound] = useState<{ subject: string; checks: Checks }>({ subject: '', checks: {} });
   const [busy, setBusy] = useState<'check' | 'tell' | null>(null);
-  const [answer, setAnswer] = useState<{ subject: string; refused: boolean; message: string } | null>(null);
+  const [answer, setAnswer] = useState<{ subject: string; refused: StartFile | null; message: string } | null>(null);
   const checks = found.subject === subject ? found.checks : {};
   const said = answer?.subject === subject ? answer : null;
   const results = FILES.map(which => checks[which]?.state);
@@ -165,16 +181,20 @@ export function OnlineStep({ draft, update, errors, attempt }: StepProps) {
   const tell = async () => {
     setBusy('tell');
     setAnswer(null);
+    let songTold = draft.told.song !== 'no';
     for (const which of FILES) {
       if (draft.told[which] !== 'no') continue;
-      const force = checks[which]?.state === 'unread' || !!said?.refused;
+      // Only for a file that MSP could not read, or that the server refused before this press.
+      const force = checks[which]?.state === 'unread' || said?.refused === which;
       const result = await tellApps(urls[which], which, draft, force);
       if (result.state !== 'told') {
-        setAnswer({ subject, refused: result.state === 'refused', message: result.message });
+        const about = which === 'song' ? 'Your song was not sent.' : songTold ? 'Your song was sent, but your artist page was not.' : 'Your artist page was not sent.';
+        setAnswer({ subject, refused: result.state === 'refused' ? which : null, message: `${about} ${result.message}` });
         break;
       }
-      // An answer that changed meanwhile made another file, and the apps do not know that one.
-      update(now => (now.changedAt === draft.changedAt ? { told: { ...now.told, [which]: force ? 'unsure' : 'yes' } } : {}));
+      if (which === 'song') songTold = true;
+      // An answer or address that changed meanwhile is another file, and the apps do not know that one.
+      update(now => (subjectOf(now) === subject ? { told: { ...now.told, [which]: result.sure ? 'yes' : 'unsure' } } : {}));
     }
     setBusy(null);
   };
@@ -186,13 +206,20 @@ export function OnlineStep({ draft, update, errors, attempt }: StepProps) {
         <p className="start-lead">
           {sure
             ? 'MSP told the music apps about your song. It can take some time before you see it there.'
-            : 'MSP told the music apps, but could not read your files first. If the apps cannot read them too, your song does not show up.'}
+            : 'MSP told the music apps, but is not sure that they can read your files.'}
         </p>
+        {!sure && (
+          <div className="start-unsure">
+            <p>Look for your song in a music app tomorrow. If it is not there, look for "bot protection" in the settings of your website, or ask your website host. Then check your files again here.</p>
+            <button type="button" className="btn btn-primary" onClick={() => update({ told: { song: 'no', artist: 'no' } })}>Check my files again</button>
+          </div>
+        )}
         <h2>Keep these two addresses</h2>
         <dl className="start-answers">
           {FILES.map(which => <div key={which} className="start-answer"><dt>{FILE_LABEL[which]}</dt><dd><Address url={urls[which]} /></dd></div>)}
         </dl>
         <p>Leave both files online, and do not rename them. You need your artist page again for your next release.</p>
+        <p>These pages are for your first song only. A new start here makes a new artist page. Do not upload it over this one: this song would lose its artist page.</p>
         <h2>Do you want to add more?</h2>
         <p>Lyrics, credits and more are in the editor. After a change there, download the file and upload it over the old one.</p>
         <EditorButton draft={draft} />

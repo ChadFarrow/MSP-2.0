@@ -30,7 +30,10 @@ export interface Sharer {
   percent: string;
 }
 
-/** Were the music apps told of a feed? `unsure`: yes, but MSP could not read the file first. */
+/** The size of a file that nobody could read. Not measured again: a late success would date the files again after their upload. */
+export const UNREAD_SIZE = 'unread';
+
+/** Were the music apps told of a feed? `unsure`: yes, but MSP could not read the file first, or Podcast Index did not take it. */
 export type Told = 'no' | 'yes' | 'unsure';
 
 export interface StartDraft {
@@ -52,7 +55,7 @@ export interface StartDraft {
   coverUrl: string;
   songText: string;
   duration: string;
-  /** In bytes. Empty when nobody could read it: the feed then gets an estimate, marked as a guess. */
+  /** In bytes, or UNREAD_SIZE. Without a number the feed gets an estimate, marked as a guess. */
   fileSize: string;
   explicit: boolean;
   language: string;
@@ -168,8 +171,21 @@ export interface StepProblem {
 
 const isBlankSharer = (sharer: Sharer): boolean => !(sharer.name + sharer.address + sharer.percent).trim();
 const givenSharers = (draft: StartDraft): Sharer[] => draft.sharers.filter(sharer => !isBlankSharer(sharer));
-const percentOf = (sharer: Sharer): number => Number(sharer.percent.trim() || NaN);
+/** "20" or "20 %" as a number, else NaN. */
+const percentOf = (sharer: Sharer): number => Number(/^\s*(\d+)\s*%?\s*$/.exec(sharer.percent)?.[1] ?? NaN);
 const addressKey = (address: string): string => address.trim().toLowerCase();
+/** A copied "lightning:" link is not the address itself. */
+const isPayAddress = (address: string): boolean => isLightningAddress(address) && !address.includes(':');
+
+/** The people who get a share, as the feed names them. */
+export const startShares = (draft: StartDraft): { name: string; percent: number }[] =>
+  givenSharers(draft).map(sharer => ({ name: sharer.name.trim(), percent: percentOf(sharer) || 0 }));
+
+/** The length of the song in seconds, or null when the text is no length. Only 3:25 or 1:03:25: "3.25" could mean anything. */
+export function songSeconds(duration: string): number | null {
+  const length = duration.trim();
+  return /^(?:\d{1,2}:)?\d{1,3}:[0-5]\d$/.test(length) ? hhmmssToSeconds(length) : null;
+}
 
 /** The percent of each payment that the artist gets: what the others leave. */
 export function artistShare(draft: StartDraft): number {
@@ -181,12 +197,13 @@ function addressProblem(value: string): string | null {
   const url = normalizeFeedUrl(value);
   if (/\s/.test(url)) return 'This address has a space in it. Rename the file without spaces, upload it again and use the new address.';
   if (!/^https?:\/\//i.test(url)) return 'This is not a web address. It must start with https://';
+  let parsed: URL;
   try {
-    new URL(url);
+    parsed = new URL(url);
   } catch {
     return 'This address is not complete.';
   }
-  return null;
+  return parsed.username || parsed.password ? 'This address has a user name or a password in it. The files are public, so use an address without them.' : null;
 }
 
 /** An address that a browser can open: worth a preview. */
@@ -232,7 +249,7 @@ export function stepProblems(draft: StartDraft, step: StartStep): StepProblem[] 
       need('songTitle', 'Type the title of the song.');
       need('mp3Url', 'Paste the address of your MP3.', addressProblem);
       // Asked only for a file: without one there is nothing to measure yet.
-      if (normalizeFeedUrl(draft.mp3Url) && !addressProblem(draft.mp3Url) && hhmmssToSeconds(draft.duration) === null) {
+      if (normalizeFeedUrl(draft.mp3Url) && !addressProblem(draft.mp3Url) && songSeconds(draft.duration) === null) {
         add('duration', 'Type how long the song is, for example 3:25.');
       }
       need('coverUrl', 'Paste the address of your cover.', addressProblem);
@@ -242,7 +259,7 @@ export function stepProblems(draft: StartDraft, step: StartStep): StepProblem[] 
       optional('supportUrl', addressProblem);
       const sharers = givenSharers(draft);
       const own = addressKey(draft.lightningAddress);
-      if (own && !isLightningAddress(own)) add('lightningAddress', 'This is not a Lightning address. It looks like an email address: name@wallet.com');
+      if (own && !isPayAddress(own)) add('lightningAddress', 'This is not a Lightning address. It looks like an email address: name@wallet.com');
       if (!own && sharers.length > 0) add('lightningAddress', 'Type your own Lightning address too, or take out the people below. A share needs a payment to share.');
       const seen = new Set<string>();
       let shared = 0;
@@ -250,7 +267,7 @@ export function stepProblems(draft: StartDraft, step: StartStep): StepProblem[] 
         const field = (name: string) => `sharer-${sharer.id}-${name}`;
         const address = addressKey(sharer.address);
         if (!sharer.name.trim()) add(field('name'), 'Type a name.');
-        if (!isLightningAddress(address)) add(field('address'), 'Type the Lightning address of this person. It looks like an email address.');
+        if (!isPayAddress(address)) add(field('address'), 'Type the Lightning address of this person. It looks like an email address.');
         else if (address === own) add(field('address'), 'This is your own address. You get the rest without a line here.');
         else if (COMMUNITY_SUPPORT_RECIPIENTS.some(support => support.address === address)) add(field('address'), 'This address gets its 1% already.');
         else if (seen.has(address)) add(field('address'), 'This address is in the list already. Use one line for each person.');
@@ -302,7 +319,7 @@ export function startFeedUrls(draft: StartDraft): { song: string; artist: string
 }
 
 const payee = (name: string, address: string, split: number): ValueRecipient =>
-  ({ name: name.trim(), address: address.trim(), split, type: 'lnaddress' });
+  ({ name: name.trim(), address: addressKey(address), split, type: 'lnaddress' });
 
 export interface StartFeeds {
   album: Album;
@@ -321,7 +338,8 @@ export function buildStartFeeds(draft: StartDraft): StartFeeds {
   const cover = normalizeFeedUrl(draft.coverUrl);
   const mp3 = normalizeFeedUrl(draft.mp3Url);
   const supportUrl = normalizeFeedUrl(draft.supportUrl);
-  const seconds = hhmmssToSeconds(draft.duration) ?? 0;
+  const seconds = songSeconds(draft.duration) ?? 0;
+  const measured = /^\d+$/.test(draft.fileSize);
   const sharers = draft.lightningAddress.trim() ? givenSharers(draft) : [];
   const recipients = (share: number, others: ValueRecipient[]): ValueRecipient[] =>
     draft.lightningAddress.trim() ? [payee(author, draft.lightningAddress, share), ...others, ...createSupportRecipients()] : [];
@@ -357,8 +375,8 @@ export function buildStartFeeds(draft: StartDraft): StartFeeds {
       pubDate: draft.publishedAt,
       enclosureUrl: mp3,
       enclosureType: getAudioMimeType(mp3),
-      enclosureLength: draft.fileSize || String(seconds * ESTIMATED_BYTES_PER_SECOND),
-      enclosureLengthGuess: !draft.fileSize,
+      enclosureLength: measured ? draft.fileSize : String(seconds * ESTIMATED_BYTES_PER_SECOND),
+      enclosureLengthGuess: !measured,
       duration: secondsToHHMMSS(seconds),
       explicit: draft.explicit
     }],

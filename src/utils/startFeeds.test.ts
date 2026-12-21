@@ -3,7 +3,7 @@ import { getSaveBlockers, getShouldFixIssues, type FeedSnapshot } from './feedCh
 import { parsePublisherRssFeed, parseRssFeed } from './xmlParser';
 import {
   artistShare, buildStartFeeds, createStartDraft, editDraft, furthestStep, readStartDraft,
-  startFeedUrls, startFileNames, startNotes, stepProblems, type StartDraft
+  startFeedUrls, startFileNames, startNotes, stepProblems, UNREAD_SIZE, type StartDraft
 } from './startFeeds';
 
 const START = new Date('2026-12-21T10:00:00.400Z');
@@ -87,6 +87,11 @@ describe('buildStartFeeds', () => {
     expect(splits(publisher.value.recipients)).toEqual([['The Paper Lanterns', 98], ['MSP 2.0', 1], ['Podcastindex.org', 1]]);
   });
 
+  it('writes payment addresses in lower case, as wallets give them', () => {
+    const draft = complete({ lightningAddress: 'Band@Wallet.example', sharers: [sharer({ address: 'MIA@wallet.example', percent: '20%' })] });
+    expect(buildStartFeeds(draft).album.value.recipients.slice(0, 2)).toMatchObject([{ address: 'band@wallet.example', split: 78 }, { address: 'mia@wallet.example', split: 20 }]);
+  });
+
   it('writes no payment block without a Lightning address', () => {
     const { songXml, artistXml } = buildStartFeeds(complete());
     expect(songXml + artistXml).not.toContain('podcast:value');
@@ -111,6 +116,7 @@ describe('buildStartFeeds', () => {
   it('estimates the size from the length when nobody could read it', () => {
     const track = buildStartFeeds(complete({ fileSize: '' })).album.tracks[0];
     expect(track).toMatchObject({ enclosureLength: String(205 * 16000), enclosureLengthGuess: true });
+    expect(buildStartFeeds(complete({ fileSize: UNREAD_SIZE })).album.tracks[0]).toMatchObject({ enclosureLength: String(205 * 16000), enclosureLengthGuess: true });
   });
 
   it('writes a typed length in full', () => {
@@ -179,6 +185,13 @@ describe('stepProblems', () => {
     expect(fields(complete({ duration: '0:00' }), 'song')).toEqual(['duration']);
     expect(fields(complete({ place: 'later' }), 'online')).toEqual(['songFeedUrl', 'artistFeedUrl']);
   });
+  it.each(['3.25', '3,25', '3m25s', '3 min 25', '3:', '3', 'x', '3:5', '3:75', '0:00'])('refuses %s as a length: it could mean 3 seconds', duration =>
+    expect(fields(complete({ duration }), 'song')).toEqual(['duration']));
+  it.each(['3:25', ' 03:25 ', '00:03:25', '1:03:25', '75:00'])('takes %s as a length', duration =>
+    expect(fields(complete({ duration }), 'song')).toEqual([]));
+  it('refuses an address with a password in it: the files are public', () => {
+    expect(fields(complete({ mp3Url: 'https://me:secret@band.example/song.mp3' }), 'song')).toEqual(['mp3Url']);
+  });
   it.each(['https://band.example/my song.mp3', 'band.example/song.mp3', 'C:\\music\\song.mp3', 'ftp://band.example/song.mp3', 'https://'])(
     'refuses the address %s', mp3Url => expect(fields(complete({ mp3Url }), 'song')).toEqual(['mp3Url']));
   it('refuses a file or an odd address as the folder', () => {
@@ -197,8 +210,8 @@ describe('stepProblems', () => {
     expect(problems({ address: 'mia' })).toEqual(['sharer-s1-address']);
     expect(problems({ address: 'BAND@wallet.example' })).toEqual(['sharer-s1-address']);
     expect(problems({ address: 'podcastindex@getalby.com' })).toEqual(['sharer-s1-address']);
-    for (const percent of ['', '0', '1.5', '-3', '98']) expect(problems({ percent })).toEqual(['sharer-s1-percent']);
-    expect(problems({ percent: '97' })).toEqual([]);
+    for (const percent of ['', '0', '1.5', '-3', '1e1', '0x10', '98']) expect(problems({ percent })).toEqual(['sharer-s1-percent']);
+    for (const percent of ['97', '20%', ' 20 % ']) expect(problems({ percent })).toEqual([]);
   });
   it('takes no notice of a row that is still empty', () => {
     const draft = complete({ lightningAddress: 'band@wallet.example', sharers: [sharer({ name: '', address: ' ', percent: '' })] });
@@ -215,8 +228,8 @@ describe('stepProblems', () => {
   it('does not lose the people when the artist takes out their own address', () => {
     expect(fields(complete({ sharers: [sharer()] }), 'support')).toEqual(['lightningAddress']);
   });
-  it('refuses a Lightning address that is none', () => {
-    expect(fields(complete({ lightningAddress: 'lnbc1xyz' }), 'support')).toEqual(['lightningAddress']);
+  it.each(['lnbc1xyz', 'lightning:you@wallet.example'])('refuses %s as a Lightning address', lightningAddress => {
+    expect(fields(complete({ lightningAddress }), 'support')).toEqual(['lightningAddress']);
   });
 });
 

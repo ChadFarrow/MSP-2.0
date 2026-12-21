@@ -63,17 +63,23 @@ describe('tellApps', () => {
 
   it('names each feed with its GUID and its medium', async () => {
     const send = vi.fn<typeof apiFetch>(async () => json(200, { success: true }));
-    expect(await tellApps(URLS.song, 'song', draft, false, send)).toEqual({ state: 'told' });
-    expect(await tellApps(URLS.artist, 'artist', draft, true, send)).toEqual({ state: 'told' });
+    expect(await tellApps(URLS.song, 'song', draft, false, send)).toEqual({ state: 'told', sure: true });
+    expect(await tellApps(URLS.artist, 'artist', draft, true, send)).toEqual({ state: 'told', sure: false });
     expect(send.mock.calls.map(([path]) => path.split('?')[0])).toEqual(['/api/pubnotify', '/api/pubnotify']);
     expect(paramsOf(send.mock.calls[0][0])).toEqual({ url: URLS.song, guid: draft.songFeedGuid, medium: 'music' });
     expect(paramsOf(send.mock.calls[1][0])).toEqual({ url: URLS.artist, guid: draft.artistFeedGuid, medium: 'publisher', force: '1' });
   });
+  it('is not sure when Podcast Index did not take the feed', async () => {
+    const send = async () => json(200, { success: true, podcastIndexId: null, addResult: { httpStatus: 400, description: 'Bad feed' } });
+    expect(await tellApps(URLS.song, 'song', draft, false, send)).toEqual({ state: 'told', sure: false });
+  });
   it('tells a refusal of the address from a failure', async () => {
-    const refusal = { error: 'The host blocks us.', reachability: { ok: false, status: 403, looksLikeFeed: false, reason: 'blocked' } };
-    expect(await tellApps(URLS.song, 'song', draft, false, async () => json(400, refusal))).toEqual({ state: 'refused', message: 'The host blocks us.' });
+    const refusal = { error: 'The feed host refused our crawler.', reachability: { ok: false, status: 403, looksLikeFeed: false, reason: 'blocked' } };
+    expect(await tellApps(URLS.song, 'song', draft, false, async () => json(400, refusal))).toMatchObject({ state: 'refused', message: expect.stringContaining('did not let MSP read') });
+    const gone = { ...refusal, reachability: { ...refusal.reachability, status: 404, reason: 'not-found' } };
+    expect(await tellApps(URLS.song, 'song', draft, false, async () => json(400, gone))).toMatchObject({ state: 'refused', message: expect.stringContaining('no file at this address') });
     expect(await tellApps(URLS.song, 'song', draft, false, async () => json(429, { error: 'Too many. Try again later.' })))
-      .toEqual({ state: 'failed', message: 'Too many. Try again later.' });
+      .toMatchObject({ state: 'failed', message: expect.stringContaining('many times') });
     expect((await tellApps(URLS.song, 'song', draft, false, async () => { throw new TypeError('offline'); })).state).toBe('failed');
     expect((await tellApps(URLS.song, 'song', draft, false, async () => new Response('<h1>', { status: 500 }))).state).toBe('failed');
   });

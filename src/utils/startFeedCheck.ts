@@ -2,6 +2,7 @@
 // tell the music apps. Nothing here runs before the artist presses a button.
 import { apiFetch } from './api';
 import { formatRFC822Date } from './dateUtils';
+import { describeAddResult, type PodcastIndexAddResult } from './hostedFeed';
 import type { StartDraft } from './startFeeds';
 import { normalizeFeedUrl } from './urlValidation';
 import { isGuardRefusal } from './verifyFeedUrl';
@@ -70,7 +71,8 @@ export async function checkFile(url: string, which: StartFile, draft: StartDraft
 }
 
 export type TellResult =
-  | { state: 'told' }
+  /** `sure` is false when the address was forced, or when Podcast Index did not take the feed. */
+  | { state: 'told'; sure: boolean }
   /** The server found the address blocked or empty. `force` sends it anyway. */
   | { state: 'refused'; message: string }
   | { state: 'failed'; message: string };
@@ -86,10 +88,12 @@ export async function tellApps(url: string, which: StartFile, draft: StartDraft,
   const failed: TellResult = { state: 'failed', message: 'MSP could not send the message now. Try again in a minute.' };
   try {
     const response = await send(`/api/pubnotify?${params}`);
-    if (response.ok) return { state: 'told' };
-    const body = (await response.json()) as { error?: unknown } | null;
-    if (isGuardRefusal(body)) return { state: 'refused', message: body.error };
-    return typeof body?.error === 'string' ? { state: 'failed', message: body.error } : failed;
+    if (response.status === 429) return { state: 'failed', message: 'You sent this many times in a short time. Wait an hour, then try again.' };
+    const body = (await response.json()) as { addResult?: PodcastIndexAddResult | null } | null;
+    if (response.ok) return { state: 'told', sure: !force && !describeAddResult(body?.addResult) };
+    // The words of the server are for people who know what a feed is.
+    if (isGuardRefusal(body)) return { state: 'refused', message: body.reachability.reason === 'not-found' ? CERTAIN['not-found'] : UNSURE.blocked };
+    return failed;
   } catch {
     return failed;
   }

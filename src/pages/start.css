@@ -1,7 +1,9 @@
 /* The first release setup (src/pages/StartPage.tsx). Uses the app tokens from App.css. */
+/* The app's --error, --success and purple are too light to read as text on white. */
+.start-page { --start-link: var(--accent-secondary); --start-error: var(--error); --start-ok: var(--success); }
+[data-theme="light"] .start-page { --start-link: #6d28d9; --start-error: #b91c1c; --start-ok: #047857; }
 .start-page { min-height: 100vh; background: var(--bg-primary); color: var(--text-secondary); }
-.start-page a { color: var(--accent-secondary); }
-[data-theme="light"] .start-page a { color: #6d28d9; }
+.start-page a { color: var(--start-link); }
 .start-header { display: flex; align-items: center; gap: .75rem; padding: .75rem 1.25rem; border-bottom: 1px solid var(--border-color); }
 .start-header img { border-radius: 8px; }
 .start-header a { margin-left: auto; padding: .25rem 0; }
@@ -35,15 +37,12 @@
 .start-field .form-input, .start-field .form-textarea, .start-field .form-select { width: 100%; min-height: 44px; font: inherit; }
 .start-field [aria-invalid="true"] { border-color: var(--error); }
 .start-hint { font-size: .9rem; }
-.start-error { color: #f87171; font-size: .9rem; }
-.start-ok { color: #34d399; font-size: .9rem; }
-[data-theme="light"] .start-error { color: #b91c1c; }
-[data-theme="light"] .start-ok { color: #047857; }
+.start-error { color: var(--start-error); font-size: .9rem; }
+.start-ok { color: var(--start-ok); font-size: .9rem; }
 .start-note { padding: .5rem .75rem; border: 1px solid var(--warning); border-radius: var(--radius-md); background: var(--warning-bg); color: var(--text-primary); font-size: .9rem; }
 .start-check { display: flex; align-items: center; gap: .6rem; min-height: 32px; color: var(--text-primary); cursor: pointer; }
 .start-check input { flex: none; width: 18px; height: 18px; accent-color: var(--accent-primary); }
-.start-link { padding: .25rem 0; border: 0; background: none; color: var(--accent-secondary); font: inherit; text-decoration: underline; cursor: pointer; }
-[data-theme="light"] .start-link { color: #6d28d9; }
+.start-link { padding: .25rem 0; border: 0; background: none; color: var(--start-link); font: inherit; text-decoration: underline; cursor: pointer; }
 
 .start-preview { display: grid; justify-items: start; gap: .5rem; margin: -.5rem 0 1.25rem; }
 .start-preview .start-field { width: 100%; margin: 0; }
@@ -77,6 +76,8 @@
 .start-inset .start-field { margin-bottom: .5rem; }
 .start-downloads { display: flex; flex-wrap: wrap; gap: .75rem; margin-bottom: .75rem; }
 .start-downloads .btn { min-height: 44px; overflow-wrap: anywhere; }
+.start-unsure { margin-bottom: 1.5rem; }
+.start-unsure p { margin-bottom: .75rem; }
 .start-file { margin-bottom: 1.25rem; }
 .start-file .start-field { margin-bottom: .35rem; }
 .start-address { display: inline-block; min-height: 24px; overflow-wrap: anywhere; }
@@ -90,8 +91,8 @@
 .start-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @media (max-width: 40rem) {
-  .start-page .start-steps li > * { display: none; }
-  .start-steps { margin-bottom: 1.25rem; }
+  /* "Step 2 of 6" stays, and page 5 links to every page. */
+  .start-page nav { display: none; }
   .start-answer { grid-template-columns: 1fr auto; }
   .start-answer dd:not(.start-answer-edit) { grid-row: 2; grid-column: 1 / -1; }
 }

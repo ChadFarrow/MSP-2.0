@@ -32,8 +32,13 @@ vi.mock('../_utils/feedUtils.js', async (importOriginal) => ({
   notifyPodcastIndex: vi.fn(async () => ({}))
 }));
 
+const sentLinks: string[] = [];
+vi.mock('../_utils/sendEmail.js', () => ({ sendMagicLinkEmail: vi.fn(async (_to: string, link: string) => { sentLinks.push(link); }) }));
+
 import createHandler from './index';
 import feedHandler from './[feedId]';
+import magicLinkHandler from '../auth/magic-link';
+import verifyHandler from '../auth/verify';
 
 const FEED = '11111111-2222-4333-8444-555555555555';
 const FIRST = 'a'.repeat(40);
@@ -58,11 +63,21 @@ const save = (editToken: string) =>
   call(feedHandler, { method: 'PUT', query: { feedId: FEED }, headers: { 'x-edit-token': editToken }, body: { xml: xml('Saved'), title: 'Saved' } });
 const remove = (editToken: string) =>
   call(feedHandler, { method: 'DELETE', query: { feedId: FEED }, headers: { 'x-edit-token': editToken } });
+// Ask for a claim link by email, and open the link that was sent.
+const askClaimLink = async (editToken: string) => {
+  await call(magicLinkHandler, { method: 'POST', body: { email: 'artist@example.com', purpose: 'claim', feedId: FEED, editToken } });
+  return new URL(sentLinks.at(-1) ?? 'https://no-link.test').searchParams.get('token');
+};
+const openLink = (token: string | null) => call(verifyHandler, { method: 'POST', body: { token } });
+const owner = () => JSON.parse(files.get(`feeds/${FEED}.meta.json`)?.body ?? '{}').ownerEmailHash;
 const wait = (ms: number) => vi.setSystemTime(Date.now() + ms);
 
 beforeEach(() => {
   files.clear();
   cdn.clear();
+  sentLinks.length = 0;
+  vi.stubEnv('MSP_EMAIL_HASH_KEY', 'k'.repeat(32));
+  vi.stubEnv('MSP_SESSION_SECRET', 's'.repeat(32));
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     const path = pathOf(url);
@@ -73,7 +88,7 @@ beforeEach(() => {
     return new Response(body);
   }));
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe('a new feed with the GUID of a deleted one', () => {
   beforeEach(async () => {
@@ -104,6 +119,32 @@ describe('a new feed with the GUID of a deleted one', () => {
     expect((await save(FIRST)).status).toBe(403);
     expect((await remove(FIRST)).status).toBe(403);
     expect((await save(SECOND)).status).toBe(200);
+  });
+});
+
+describe('an email link that claims a feed', () => {
+  it('makes the email account the owner of that feed', async () => {
+    await create(FIRST);
+    const link = await askClaimLink(FIRST);
+    wait(1000);
+    await save(FIRST);
+    expect((await openLink(link)).status).toBe(200);
+    expect(owner()).toBeTruthy();
+  });
+
+  it('is not good for a later feed with the same GUID', async () => {
+    await create(FIRST);
+    const link = await askClaimLink(FIRST);
+    await remove(FIRST);
+    wait(5 * 60_000);
+    expect((await create(SECOND)).status).toBe(201);
+
+    const answer = await openLink(link);
+    expect(answer.status).toBe(400);
+    expect(answer.body?.error).toMatch(/Request a new one/);
+    expect(owner()).toBeUndefined();
+    expect((await openLink(await askClaimLink(SECOND))).status).toBe(200);
+    expect(owner()).toBeTruthy();
   });
 });
 

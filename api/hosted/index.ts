@@ -17,8 +17,11 @@ import { parseEmailAuthHeader } from '../_utils/emailAuth.js';
 import { addFeedToAccount } from '../_utils/accountStore.js';
 import { listAll, type BlobFile } from '../_utils/blobList.js';
 
-/** How long the GUID of a deleted feed stays taken: the CDN's 60 s, and a margin for the delete itself. */
-const DELETED_FEED_WAIT_MS = 90_000;
+/**
+ * How long after the backup of a delete the GUID stays taken: the CDN's 60 s, and the 130 s
+ * that the delete itself can run at most (maxDuration in vercel.json).
+ */
+const DELETED_FEED_WAIT_MS = 190_000;
 
 // Generate a secure edit token
 function generateEditToken(): string {
@@ -170,7 +173,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const waitMs = Math.max(...backupTimes) + DELETED_FEED_WAIT_MS - Date.now();
     if (waitMs > 0) {
       res.setHeader('Retry-After', Math.ceil(waitMs / 1000).toString());
-      return res.status(503).json({ error: 'A feed with this GUID was deleted a moment ago. Wait two minutes, then save again.' });
+      return res.status(503).json({ error: 'A feed with this GUID was deleted a moment ago. Wait a few minutes, then save again.' });
     }
 
     // Use client-provided token or generate one

@@ -13,6 +13,7 @@ import {
 } from './nostrRelay';
 import { hasSigner, signEventWithTimeout, getPublicKeyWithTimeout } from './nostrSigner';
 import { parseNostrMusicEvent } from './nostrMusicConverter';
+import { isLightningAddress } from './addressUtils';
 
 // Re-export for backward compatibility
 export { DEFAULT_RELAYS, MUSIC_RELAYS };
@@ -461,20 +462,15 @@ function isValidHexPubkey(str: string): boolean {
   return /^[0-9a-fA-F]{64}$/.test(str);
 }
 
-// Check if a string is a valid lightning address (user@domain)
-function isValidLightningAddress(str: string): boolean {
-  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(str);
-}
-
 // Convert value recipients to zap tags (supports lightning addresses and hex pubkeys)
 function buildZapTags(recipients: ValueRecipient[], defaultRelay: string): string[][] {
   if (!recipients || recipients.length === 0) return [];
 
   return recipients
-    .filter(r => r.address && r.split > 0 && (isValidLightningAddress(r.address) || isValidHexPubkey(r.address)))
+    .filter(r => r.address && r.split > 0 && (isLightningAddress(r.address) || isValidHexPubkey(r.address)))
     .map(r => {
       // For lightning addresses, use simpler format without relay
-      if (isValidLightningAddress(r.address)) {
+      if (isLightningAddress(r.address)) {
         return ['zap', r.address, String(r.split)];
       }
       // For hex pubkeys, include relay

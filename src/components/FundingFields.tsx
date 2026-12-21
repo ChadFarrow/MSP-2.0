@@ -16,6 +16,9 @@ export function FundingFields({
   placeholderText = 'Support the show!'
 }: FundingFieldsProps) {
   const currentFunding = funding?.[0] || { url: '', text: '' };
+  // These fields show the first link. The feed's other links stay as they are.
+  const updateFirst = (changed: Partial<Funding>) =>
+    onUpdate([{ url: currentFunding.url || '', text: currentFunding.text || '', ...changed }, ...(funding?.slice(1) ?? [])]);
 
   return (
     <div className="form-grid">
@@ -26,7 +29,7 @@ export function FundingFields({
           className="form-input"
           placeholder={placeholderUrl}
           value={currentFunding.url || ''}
-          onChange={e => onUpdate([{ url: e.target.value, text: currentFunding.text || '' }])}
+          onChange={e => updateFirst({ url: e.target.value })}
         />
       </div>
       <div className="form-group">
@@ -37,7 +40,7 @@ export function FundingFields({
           placeholder={placeholderText}
           maxLength={128}
           value={currentFunding.text || ''}
-          onChange={e => onUpdate([{ url: currentFunding.url || '', text: e.target.value }])}
+          onChange={e => updateFirst({ text: e.target.value })}
         />
       </div>
     </div>

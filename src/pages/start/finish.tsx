@@ -4,7 +4,7 @@ import { secondsToHHMMSS } from '../../utils/audioUtils';
 import { checkFile, tellApps, type FileCheck, type StartFile } from '../../utils/startFeedCheck';
 import { hasEditorWork } from '../../utils/editorWork';
 import {
-  artistShare, buildStartFeeds, releaseSongs, releaseTitle, releaseWord, startFeedUrls, startFileNames, startNotes, startShares, songSeconds, takenFiles,
+  artistShare, buildStartFeeds, ownAddress, releaseSongs, releaseTitle, releaseWord, startFeedUrls, startFileNames, startNotes, startShares, songSeconds, takenFiles,
   type Sharer, type StartDraft, type StartSong, type StartStep
 } from '../../utils/startFeeds';
 import { albumStorage, feedTypeStorage, pendingHostedStorage, publisherStorage, welcomeStorage } from '../../utils/storage';
@@ -20,7 +20,7 @@ const lengthOf = (song: StartSong): string => secondsToHHMMSS(songSeconds(song.d
 function Shares({ own, sharers }: { own: string; sharers: Sharer[] }) {
   return (
     <ul className="start-payees">
-      <li>You {artistShare(sharers)}%: {own.trim()}</li>
+      <li>You {artistShare(sharers)}%: {own}</li>
       {startShares(sharers).map(({ name, address, percent }) => <li key={address}>{name} {percent}%: {address}</li>)}
       <li>MSP 2.0 1%, Podcast Index 1%</li>
     </ul>
@@ -45,7 +45,7 @@ export function CheckStep({ draft, update, errors, attempt }: StepProps) {
   const word = releaseWord(draft);
   const album = draft.kind === 'album';
   const songs = releaseSongs(draft);
-  const paid = !!draft.lightningAddress.trim();
+  const own = ownAddress(draft);
   const download = (which: StartFile) => {
     if (!attempt()) return;
     const feeds = buildStartFeeds(draft);
@@ -84,10 +84,10 @@ export function CheckStep({ draft, update, errors, attempt }: StepProps) {
         ))}
         <Answer label="Support link" step="support">{draft.supportUrl || none}</Answer>
         <Answer label="Lightning payments" step="support">
-          {paid ? <Shares own={draft.lightningAddress} sharers={draft.sharers} /> : none}
+          {own ? <Shares own={own} sharers={draft.sharers} /> : none}
         </Answer>
-        {album && paid && songs.map((song, i) => song.sharers && (
-          <Answer key={song.guid} label={`Payments for song ${i + 1}`} step="support"><Shares own={draft.lightningAddress} sharers={song.sharers} /></Answer>
+        {album && own && songs.map((song, i) => song.sharers && (
+          <Answer key={song.guid} label={`Payments for song ${i + 1}`} step="support"><Shares own={own} sharers={song.sharers} /></Answer>
         ))}
       </dl>
       <div className="start-field">

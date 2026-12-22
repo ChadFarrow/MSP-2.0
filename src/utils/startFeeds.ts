@@ -233,6 +233,8 @@ const ownSharers = (draft: StartDraft, song: StartSong): Sharer[] | null => (dra
 const percentOf = (sharer: Sharer): number => Number(/^\s*(\d+)\s*%?\s*$/.exec(sharer.percent)?.[1] ?? NaN);
 /** Without the invisible characters that a copy from a web page can bring: a wallet does not know that address. */
 const addressKey = (address: string): string => address.replace(/\p{Cf}/gu, '').trim().toLowerCase();
+/** The artist's address as the feed gets it. Empty means no payments: every page and the feed ask here, so that they agree. */
+export const ownAddress = (draft: Pick<StartDraft, 'lightningAddress'>): string => addressKey(draft.lightningAddress);
 /** A copied "lightning:" link is not the address itself. */
 const isPayAddress = (address: string): boolean => isLightningAddress(address) && !address.includes(':');
 
@@ -363,7 +365,7 @@ export function stepProblems(draft: StartDraft, step: StartStep): StepProblem[] 
     case 'support': {
       optional('supportUrl', addressProblem);
       const lists = [draft.sharers, ...releaseSongs(draft).map(song => ownSharers(draft, song) ?? [])].map(givenSharers);
-      const own = addressKey(draft.lightningAddress);
+      const own = ownAddress(draft);
       if (own && !isPayAddress(own)) add('lightningAddress', 'This is not a Lightning address. It looks like an email address: name@wallet.com');
       if (!own && lists.some(list => list.length > 0)) add('lightningAddress', 'Type your own Lightning address too, or take out the people below. A share needs a payment to share.');
       for (const list of lists) problems.push(...sharerProblems(list, own));
@@ -432,9 +434,9 @@ export function buildStartFeeds(draft: StartDraft): StartFeeds {
   const supportUrl = normalizeFeedUrl(draft.supportUrl);
   const songs = releaseSongs(draft);
   /** The artist gets what the others leave. No address, no payments. */
-  const recipients = (sharers: Sharer[]): ValueRecipient[] => (draft.lightningAddress.trim()
+  const recipients = (sharers: Sharer[]): ValueRecipient[] => (ownAddress(draft)
     ? [
-      payee(author, draft.lightningAddress, artistShare(sharers)),
+      payee(author, ownAddress(draft), artistShare(sharers)),
       ...givenSharers(sharers).map(sharer => payee(sharer.name, sharer.address, percentOf(sharer))),
       ...createSupportRecipients()
     ]
@@ -464,7 +466,7 @@ export function buildStartFeeds(draft: StartDraft): StartFeeds {
       const mp3 = normalizeFeedUrl(song.mp3Url);
       const seconds = songSeconds(song.duration) ?? 0;
       const measured = /^\d+$/.test(song.fileSize);
-      const own = draft.lightningAddress.trim() ? ownSharers(draft, song) : null;
+      const own = ownAddress(draft) ? ownSharers(draft, song) : null;
       return {
         ...createEmptyTrack(i + 1),
         title: song.title.trim(),

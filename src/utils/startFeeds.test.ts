@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getSaveBlockers, getShouldFixIssues, type FeedSnapshot } from './feedChecks';
 import { parsePublisherRssFeed, parseRssFeed } from './xmlParser';
 import {
-  artistShare, buildStartFeeds, createStartDraft, editDraft, furthestStep, readStartDraft,
+  artistShare, buildStartFeeds, createStartDraft, editDraft, furthestStep, ownAddress, readStartDraft,
   createStartSong, releaseSongs, startFeedUrls, startFileNames, startNotes, startShares, stepProblems, takenFiles, UNREAD_SIZE, withSong,
   type StartDraft, type StartSong
 } from './startFeeds';
@@ -231,6 +231,14 @@ describe('a pasted address', () => {
     expect(stepProblems(draft, 'support')).toEqual([]);
     expect(buildStartFeeds(draft).album.value.recipients.slice(0, 2).map(r => r.address)).toEqual(['band@wallet.example', 'mia@wallet.example']);
     expect(startShares(draft.sharers)[0].address).toBe('mia@wallet.example');
+  });
+  it.each(['\u200b', ' \u2060 '])('is no address when only invisible characters are left (%j): no payment is written', lightningAddress => {
+    const draft = album({ lightningAddress, songs: [lowTide({ sharers: [] }), highTide()] });
+    expect(ownAddress(draft)).toBe('');
+    expect(stepProblems(draft, 'support')).toEqual([]);
+    const { releaseXml, artistXml } = buildStartFeeds(draft);
+    expect(releaseXml + artistXml).not.toContain('podcast:value');
+    expect(fields({ ...draft, sharers: [sharer()] }, 'support')).toEqual(['lightningAddress']);
   });
   it.each(['https://band.example/music?', 'https://band.example/music#', 'https://band.example/music/?a=1'])('is no folder with a bare ? or # in it: %s', folderUrl =>
     expect(fields(complete({ folderUrl }), 'check')).toEqual(['folderUrl']));

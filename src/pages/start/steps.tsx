@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { measureMediaSize, secondsToHHMMSS } from '../../utils/audioUtils';
 import { formatMegabytes } from '../../utils/enclosureSize';
 import {
-  artistShare, createStartSong, isWebAddress, releaseSongs, releaseWord, songSeconds, startShares, UNREAD_SIZE, withSong,
+  artistShare, createStartSong, isWebAddress, ownAddress, releaseSongs, releaseWord, songSeconds, startShares, UNREAD_SIZE, withSong,
   type Sharer, type StartDraft, type StartSong
 } from '../../utils/startFeeds';
 import { normalizeFeedUrl } from '../../utils/urlValidation';
@@ -155,7 +155,7 @@ function SongFile({ song, name, update, errors }: SongProps) {
         {seconds !== null && !asks && (
           <p className="start-hint">
             {secondsToHHMMSS(seconds).replace(/^00:0?/, '')} long{sized && song.fileSize !== UNREAD_SIZE && `, ${formatMegabytes(song.fileSize)}`}.{' '}
-            <button type="button" className="start-link" onClick={() => { setTypingFor(url); focusLater(`start-song-${guid}-duration`); }}>Change the length</button>
+            <button type="button" className="start-link" onClick={() => { setTypingFor(url); focusLater(`start-song-${guid}-duration`); }}>Change the length<span className="start-sr">: {song.title.trim() || name}</span></button>
           </p>
         )}
       </div>
@@ -308,11 +308,13 @@ interface SharersProps {
   paid: boolean;
   /** Names the "add" button: one list for the release, and one for each song that has its own. */
   id: string;
+  /** The song that this list is for. Nothing for the list of the release. */
+  song?: string;
   children?: ReactNode;
 }
 
 /** The people who share a payment, and what is left for the artist. */
-function SharerList({ sharers, change, errors, paid, id, children }: SharersProps) {
+function SharerList({ sharers, change, errors, paid, id, song, children }: SharersProps) {
   const edit = (which: string, part: Partial<Sharer>) =>
     change(now => now.map(sharer => (sharer.id === which ? { ...sharer, ...part } : sharer)));
   const share = artistShare(sharers);
@@ -347,7 +349,7 @@ function SharerList({ sharers, change, errors, paid, id, children }: SharersProp
       ))}
       <div className="start-song-tools">
         <button id={`start-add-${id}`} type="button" className="btn btn-secondary btn-small" onClick={addPerson}>
-          {sharers.length > 0 ? 'Add another person' : 'Share with other people'}
+          {sharers.length > 0 ? 'Add another person' : 'Share with other people'}{song && <span className="start-sr">: {song}</span>}
         </button>
         {children}
       </div>
@@ -380,7 +382,7 @@ function SongShares({ song, name, draft, update, errors, paid }: SongProps & { p
       <h3>{label}</h3>
       {own
         ? (
-          <SharerList sharers={own} errors={errors} paid={paid} id={`song-${song.guid}`}
+          <SharerList sharers={own} errors={errors} paid={paid} id={`song-${song.guid}`} song={label}
             change={edit => update(now => withSong(now, song.guid, one => ({ sharers: edit(one.sharers ?? []) })))}>
             <button type="button" className="btn btn-secondary btn-small" onClick={close}>Use the shares of the album<span className="start-sr">: {label}</span></button>
           </SharerList>
@@ -397,7 +399,7 @@ function SongShares({ song, name, draft, update, errors, paid }: SongProps & { p
 
 export function SupportStep(props: StepProps) {
   const { draft, update, errors } = props;
-  const paid = !!draft.lightningAddress.trim();
+  const paid = !!ownAddress(draft);
   const songs = draft.kind === 'album' ? releaseSongs(draft) : [];
   const shared = draft.sharers.length > 0 || songs.some(song => song.sharers?.length);
   return (

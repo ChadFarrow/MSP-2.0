@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+> **Branch `drop-songs-preview` only (never merges):** a Vercel preview of PR #254. `api/` holds only `media-size` and `proxy-feed`, `index.html` has a content policy, and "Tell the music apps" is pretend (`dropOnline.ts`). Work on the page goes to `drop-songs`.
+
 Guidance for Claude Code in this repository. Keep this file short (well under 30k characters): it loads into every session. Long reference lives in `docs/claude/`; each file is named below with when to read it. Do not `@`-import those files — an import loads them too.
 
 ## Reporting Language

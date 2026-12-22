@@ -165,6 +165,7 @@ export function DropPage() {
 
   return (
     <div className="start-page" {...drop}>
+      <p className="drop-preview"><strong>Preview.</strong> The songs stay on your computer, and the music apps are never told. The ZIP file is real.</p>
       <header className="start-header">
         <img src={mspLogo} alt="" width={40} height={40} />
         <span className="start-brand">Drop your songs</span>

@@ -4,7 +4,7 @@ import type { LinkProbe } from './linkCheck';
 import { getAudioMimeType } from './audioUtils';
 import { fetchMediaSize } from './mediaSizeApi';
 import { startFeedUrls, type StartDraft } from './startFeeds';
-import { checkFile, tellApps, type FileCheck, type StartFile, type TellResult } from './startFeedCheck';
+import { checkFile, type FileCheck, type StartFile, type TellResult } from './startFeedCheck';
 
 export interface OnlineFile {
   url: string;
@@ -56,6 +56,10 @@ export async function checkOnline(draft: StartDraft, onResult: (url: string, res
   await Promise.all([worker(), worker(), worker(), worker()]);
 }
 
+type Send = (url: string, which: StartFile, draft: StartDraft, force: boolean) => Promise<TellResult>;
+/** Preview branch only: nobody is told. */
+const pretend: Send = async () => ({ state: 'told', sure: true });
+
 export interface Announced {
   told: StartDraft['told'];
   /** Set when one feed was not sent. */
@@ -66,7 +70,7 @@ export interface Announced {
  * Tell the apps of both feeds, the release first. `unread` holds the feeds that MSP could not
  * read in the check: the button said "anyway", so a server that also cannot read them is no surprise.
  */
-export async function announce(draft: StartDraft, unread: StartFile[], force: StartFile | null, send: typeof tellApps = tellApps): Promise<Announced> {
+export async function announce(draft: StartDraft, unread: StartFile[], force: StartFile | null, send: Send = pretend): Promise<Announced> {
   const urls = startFeedUrls(draft);
   const told = { ...draft.told };
   for (const which of ['release', 'artist'] as const) {

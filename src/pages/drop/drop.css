@@ -95,3 +95,6 @@
   .drop-app-top { align-items: flex-start; }
   .drop-app-cover { width: 7.5rem; }
 }
+
+/* Preview branch only. */
+.drop-preview { padding: .5rem 1.25rem; background: var(--warning-bg); border-bottom: 1px solid var(--warning); color: var(--text-primary); font-size: .9rem; }

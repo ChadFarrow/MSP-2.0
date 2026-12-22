@@ -95,6 +95,10 @@ export function OnlineStep({ draft, taken, download, setTold }: OnlineStepProps)
         <button type="button" className={`btn ${taken && !canTell ? 'btn-primary' : 'btn-secondary'}`} disabled={!taken || busy !== null} onClick={() => void check()}>
           {busy === 'check' ? `Checking ${done} of ${files.length}…` : done ? 'Check again' : 'Check my files'}
         </button>
+        {taken && !canTell && (
+          <p className="start-hint">Preview only: you do not have to upload anything. <button type="button" className="start-link" disabled={busy !== null}
+            onClick={() => setFound({ version, checks: Object.fromEntries(files.map(({ url }) => [url, { state: 'ok' as const }])) })}>Act as if everything is online</button></p>
+        )}
         {!taken && <p className="start-hint">First download and upload your folder.</p>}
         <div role="status">
           {done === files.length && busy !== 'check' && (
@@ -123,7 +127,7 @@ export function OnlineStep({ draft, taken, download, setTold }: OnlineStepProps)
         <h2>Tell the music apps</h2>
         <p>Your {draft.kind} is then on its way to StableKraft, Fountain, V4V Music and other apps.</p>
         <button type="button" className={`btn ${canTell ? 'btn-primary' : 'btn-secondary'}`} disabled={!canTell || busy !== null} onClick={() => void tell()}>
-          {busy === 'tell' ? 'Telling the music apps…' : canTell && (results.includes('unread') || said?.force) ? 'Tell the music apps anyway' : 'Tell the music apps'}
+          {busy === 'tell' ? 'Telling the music apps…' : canTell && (results.includes('unread') || said?.force) ? 'Tell the music apps anyway (pretend)' : 'Tell the music apps (pretend)'}
         </button>
         {!canTell && <p className="start-hint">You can do this when your files are online and right.</p>}
         {said && <p className="start-error" role="alert">{said.message}</p>}

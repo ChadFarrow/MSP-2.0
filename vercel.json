@@ -2,8 +2,7 @@
   "git": {
     "deploymentEnabled": {
       "**": false,
-      "master": true,
-      "ui-batch": true
+      "drop-songs-preview": true
     }
   },
   "redirects": [
@@ -56,25 +55,7 @@
       ]
     },
     {
-      "source": "/start",
-      "headers": [
-        {
-          "key": "X-Robots-Tag",
-          "value": "noindex"
-        }
-      ]
-    },
-    {
-      "source": "/drop",
-      "headers": [
-        {
-          "key": "X-Robots-Tag",
-          "value": "noindex"
-        }
-      ]
-    },
-    {
-      "source": "/start/r2",
+      "source": "/(.*)",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -82,25 +63,5 @@
         }
       ]
     }
-  ],
-  "crons": [
-    {
-      "path": "/api/boosts/rebuild",
-      "schedule": "0 5 * * *"
-    }
-  ],
-  "functions": {
-    "api/boosts/ingest.ts": {
-      "maxDuration": 60
-    },
-    "api/boosts/rebuild.ts": {
-      "maxDuration": 60
-    },
-    "api/hosted/*.ts": {
-      "maxDuration": 130
-    },
-    "api/pubnotify.ts": {
-      "maxDuration": 130
-    }
-  }
+  ]
 }

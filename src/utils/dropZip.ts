@@ -1,4 +1,4 @@
-// "Drop your songs" (/drop): the folder that the artist uploads, as one ZIP. The songs are copied as they are.
+// "Add your songs" (/add): the folder that the artist uploads, as one ZIP. The songs are copied as they are.
 import { MUSIC_FOLDER, mediaPaths, type DropRelease } from './dropRelease';
 import { buildStartFeeds, startFileNames, type StartDraft } from './startFeeds';
 

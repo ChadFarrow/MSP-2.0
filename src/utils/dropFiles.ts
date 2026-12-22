@@ -1,0 +1,157 @@
+// "Drop your songs" (/drop): reads the files that the artist gives. Nothing leaves the browser.
+import type { DropCover, DropRelease, DropSong } from './dropRelease';
+
+/** Per file. Cloudflare's free plan takes no bigger upload, and a phone would load it slowly. */
+export const MAX_FILE_BYTES = 100_000_000;
+
+const SONG = /\.(mp3|m4a|flac|ogg|opus)$/i;
+/** Uncompressed sound: huge. WAV by Chad's rule (2026-12-22); AIFF is the same thing from Apple. */
+const HUGE = /\.(wav|wave|aiff?|aifc)$/i;
+const PICTURE = /\.(jpe?g|png)$/i;
+export const SONG_TYPES = '.mp3,.m4a,.flac,.ogg,.opus,audio/mpeg,audio/mp4,audio/x-m4a,audio/flac,audio/ogg';
+export const PICTURE_TYPES = '.jpg,.jpeg,.png,image/jpeg,image/png';
+
+/** Every file of a drop, also those inside a dropped folder. The entries must be taken before the first await. */
+export async function droppedFiles(data: DataTransfer): Promise<File[]> {
+  const entries = [...data.items].map(item => item.webkitGetAsEntry?.()).filter((entry): entry is FileSystemEntry => !!entry);
+  const plain = [...data.files];
+  if (!entries.some(entry => entry.isDirectory)) return plain;
+  const walk = async (entry: FileSystemEntry): Promise<File[]> => {
+    if (entry.isFile) return [await new Promise<File>((ok, no) => (entry as FileSystemFileEntry).file(ok, no))];
+    const reader = (entry as FileSystemDirectoryEntry).createReader();
+    const all: FileSystemEntry[] = [];
+    // readEntries() gives at most 100 at a time.
+    for (;;) {
+      const some = await new Promise<FileSystemEntry[]>((ok, no) => reader.readEntries(ok, no));
+      if (some.length === 0) break;
+      all.push(...some);
+    }
+    return (await Promise.all(all.map(walk))).flat();
+  };
+  return (await Promise.all(entries.map(walk))).flat();
+}
+
+/** "03 kitchen_radio.mp3" -> 3 and "Kitchen radio". `count` tells "7 Rings" from a track number. */
+export function fromFileName(name: string, count: number): { no: number | null; title: string } {
+  const bare = name.replace(/\.\w+$/, '').replace(/_/g, ' ').trim();
+  const match = /^(\d{1,3})(\s*[.)-]\s*|\s+)(.+)$/.exec(bare);
+  const numbered = match && (match[1].startsWith('0') || /[.)-]/.test(match[2]) || Number(match[1]) <= count);
+  const title = (numbered ? match[3] : bare).trim();
+  return { no: numbered ? Number(match[1]) : null, title: title.charAt(0).toUpperCase() + title.slice(1) };
+}
+
+async function readCover(file: Blob, fromSong: boolean): Promise<DropCover | null> {
+  const url = URL.createObjectURL(file);
+  const image = new Image();
+  image.src = url;
+  try {
+    await image.decode();
+  } catch {
+    URL.revokeObjectURL(url);
+    return null;
+  }
+  return { file, url, width: image.naturalWidth, height: image.naturalHeight, fromSong };
+}
+
+/** The length of a file whose own data does not say it. 0 when the browser cannot play it. */
+const playedSeconds = (url: string): Promise<number> => new Promise(done => {
+  const audio = new Audio();
+  const timer = setTimeout(() => done(0), 8000);
+  const end = (seconds: number) => { clearTimeout(timer); done(Number.isFinite(seconds) ? seconds : 0); };
+  audio.onloadedmetadata = () => end(audio.duration);
+  audio.onerror = () => end(0);
+  audio.src = url;
+});
+
+const mostUsed = (values: (string | undefined)[]): string => {
+  const counts = new Map<string, number>();
+  for (const value of values.map(one => one?.trim())) if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+};
+
+export interface FoundFiles {
+  songs: DropSong[];
+  artist: string;
+  title: string;
+  cover: DropCover | null;
+  /** What MSP left out, and why. */
+  notes: string[];
+}
+
+const names = (files: { name: string }[]): string =>
+  files.slice(0, 3).map(file => file.name).join(', ') + (files.length > 3 ? ` and ${files.length - 3} more` : '');
+
+/** What the files say about themselves: titles, order, artist and cover. */
+export async function readFiles(given: File[], have: DropSong[]): Promise<FoundFiles> {
+  // .DS_Store and the "._" files of a Mac are not the artist's.
+  const files = given.filter(file => !file.name.startsWith('.') && !/^(thumbs\.db|desktop\.ini)$/i.test(file.name));
+  const huge = files.filter(file => HUGE.test(file.name));
+  const big = files.filter(file => (SONG.test(file.name) || PICTURE.test(file.name)) && file.size > MAX_FILE_BYTES);
+  const known = new Set(have.map(({ file }) => `${file.name} ${file.size}`));
+  let twice = 0;
+  const audio = files.filter(file => SONG.test(file.name) && !big.includes(file)).filter(file => {
+    const key = `${file.name} ${file.size}`;
+    const isNew = !known.has(key);
+    if (!isNew) twice += 1;
+    known.add(key);
+    return isNew;
+  });
+  const pictures = files.filter(file => PICTURE.test(file.name) && !big.includes(file));
+  const others = files.filter(file => ![SONG, HUGE, PICTURE].some(kind => kind.test(file.name)));
+
+  // When every name starts with a number, those are track numbers, however high.
+  const count = audio.length > 1 && audio.every(file => /^\d{1,3}\D/.test(file.name)) ? 999 : audio.length + have.length;
+  const { parseBlob } = await import('music-metadata');
+  const read = await Promise.all(audio.map(async file => {
+    const meta = await parseBlob(file, { duration: true }).catch(() => null);
+    const url = URL.createObjectURL(file);
+    const name = fromFileName(file.name, count);
+    const tag = meta?.common.title?.trim();
+    return {
+      no: meta?.common.trackNumber ?? name.no ?? Infinity,
+      disk: meta?.common.discNumber ?? 1,
+      artist: meta?.common.albumArtist || meta?.common.artist,
+      album: meta?.common.album,
+      picture: meta?.common.picture?.find(one => /^image\/(jpe?g|png)$/i.test(one.format)),
+      // A WAV with the name of an MP3.
+      disguised: /^(wave|aiff|aifc)/i.test(meta?.format.container ?? ''),
+      song: {
+        id: crypto.randomUUID(), title: tag || name.title, guessed: !tag, explicit: false,
+        seconds: meta?.format.duration || await playedSeconds(url), file, url
+      } satisfies DropSong
+    };
+  }));
+  huge.push(...read.filter(one => one.disguised).map(one => one.song.file));
+  const good = read.filter(one => !one.disguised && one.song.seconds > 0);
+  const bad = read.filter(one => !one.disguised && one.song.seconds <= 0);
+  for (const one of read) if (!good.includes(one)) URL.revokeObjectURL(one.song.url);
+  good.sort((a, b) => a.disk - b.disk || (a.no === b.no ? 0 : a.no - b.no) || a.song.file.name.localeCompare(b.song.file.name, undefined, { numeric: true }));
+
+  // A picture with a name like "cover" wins, then the biggest.
+  const isCover = (file: File) => /cover|front|folder|art/i.test(file.name);
+  const best = [...pictures].sort((a, b) => Number(isCover(b)) - Number(isCover(a)) || b.size - a.size)[0];
+  let cover = best ? await readCover(best, false) : null;
+  const picture = good.find(one => one.picture)?.picture;
+  if (!cover && picture) cover = await readCover(new Blob([new Uint8Array(picture.data)], { type: /png/i.test(picture.format) ? 'image/png' : 'image/jpeg' }), true);
+
+  const notes: string[] = [];
+  if (huge.length > 0) notes.push(`Left out: ${names(huge)}. MSP takes no WAV or AIFF files, because they are huge. Save the song as an MP3 or a FLAC, then drop it here.`);
+  if (big.length > 0) notes.push(`Left out: ${names(big)}. A file can be 100 MB at most. An MP3 is much smaller.`);
+  if (bad.length > 0) notes.push(`Left out: ${names(bad.map(one => one.song.file))}. MSP cannot read this as a song. Try an MP3.`);
+  if (others.length > 0) notes.push(`Left out: ${names(others)}. MSP takes songs (MP3, M4A, FLAC, OGG, Opus) and a cover (JPG or PNG).`);
+  if (twice > 0) notes.push(twice === 1 ? 'One song was in the list already.' : `${twice} songs were in the list already.`);
+  if (best && (!cover || cover.fromSong)) notes.push(`This picture does not open: ${best.name}.`);
+  else if (pictures.length > 1) notes.push(`You gave ${pictures.length} pictures. MSP uses ${best.name} as the cover.`);
+  return { songs: good.map(one => one.song), artist: mostUsed(good.map(one => one.artist)), title: mostUsed(good.map(one => one.album)), cover, notes };
+}
+
+/** New songs come after the present ones. What the artist typed stays. */
+export function withFound(r: DropRelease, found: FoundFiles): DropRelease {
+  return {
+    ...r,
+    songs: [...r.songs, ...found.songs],
+    artist: r.artist.trim() ? r.artist : found.artist,
+    title: r.title.trim() ? r.title : found.title,
+    cover: found.cover && (!r.cover || !found.cover.fromSong) ? found.cover : r.cover
+  };
+}

@@ -46,7 +46,7 @@ export function CheckStep({ draft, update, errors, attempt }: StepProps) {
       <dl className="start-answers">
         <Answer label="Artist name" step="you">{draft.artistName}</Answer>
         <Answer label="About you" step="you">{draft.artistText.trim() || none}</Answer>
-        <Answer label="Photo" step="you">{draft.photoUrl || none}</Answer>
+        <Answer label="Artist photo" step="you">{draft.photoUrl || none}</Answer>
         <Answer label="Website" step="you">{draft.website || none}</Answer>
         <Answer label="Title" step="song">{draft.songTitle}</Answer>
         <Answer label="MP3" step="song">{draft.mp3Url}</Answer>

@@ -62,9 +62,10 @@ export function YouStep({ draft, update, errors }: StepProps) {
         onChange={artistName => update({ artistName })} hint="The name that listeners see. A band name is fine." />
       <TextField name="artistText" label="A few words about you" optional multiline value={draft.artistText}
         onChange={artistText => update({ artistText })} />
-      <TextField name="photoUrl" label="Address of your photo" optional kind="url" value={draft.photoUrl} error={errors.photoUrl}
-        onChange={photoUrl => update({ photoUrl })} placeholder="https://yourwebsite.com/photo.jpg" hint="With no photo, apps show the cover of your song." />
-      <PicturePreview url={draft.photoUrl} alt="Your photo" />
+      <TextField name="photoUrl" label="Artist photo" optional kind="url" value={draft.photoUrl} error={errors.photoUrl}
+        onChange={photoUrl => update({ photoUrl })} placeholder="https://yourwebsite.com/artist-photo.jpg"
+        hint="A picture of you or your band, for your artist page. Paste its address. The cover of your music comes on the next page. With no photo, your artist page shows that cover." />
+      <PicturePreview url={draft.photoUrl} alt="Your artist photo" />
       <TextField name="website" label="Your website" optional kind="url" value={draft.website} error={errors.website}
         onChange={website => update({ website })} placeholder="https://yourwebsite.com" hint="Your page on a social network works too." />
     </>

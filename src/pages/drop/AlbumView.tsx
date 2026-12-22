@@ -8,6 +8,8 @@ export function AlbumView({ r }: { r: DropRelease }) {
   const [now, setNow] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
+  /** Only for a narrow screen, where the album stands above the form. */
+  const [open, setOpen] = useState(false);
   const current = r.songs.find(song => song.id === now);
   const url = current?.url;
 
@@ -29,7 +31,7 @@ export function AlbumView({ r }: { r: DropRelease }) {
   };
 
   return (
-    <div className="drop-app">
+    <div className={`drop-app${open ? ' drop-app-open' : ''}`}>
       <div className="drop-app-top">
         <div className="drop-app-cover">{r.cover ? <img src={r.cover.url} alt="The cover" /> : <span className="drop-no-cover">No cover yet</span>}</div>
         <div className="drop-app-words">
@@ -40,6 +42,7 @@ export function AlbumView({ r }: { r: DropRelease }) {
         </div>
       </div>
       {r.about.trim() && <p className="drop-app-about">{r.about.trim()}</p>}
+      <button type="button" className="btn btn-secondary drop-app-more" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide the songs' : 'Play the songs'}</button>
       <ol className="drop-app-songs">
         {r.songs.map((song, i) => {
           const isNow = song.id === now;

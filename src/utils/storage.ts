@@ -18,8 +18,7 @@ export const STORAGE_KEYS = {
   PENDING_HOSTED: 'msp2-pending-hosted',
   EMAIL_SESSION: 'msp2-email-session',
   WELCOME_SEEN: 'msp2-welcome-seen',
-  START_DRAFT: 'msp2-start-draft',
-  DROP_DRAFT: 'msp2-drop-draft'
+  START_DRAFT: 'msp2-start-draft'
 } as const;
 
 // Migration helper: convert old person format to new format
@@ -215,13 +214,6 @@ export const startDraftStorage = {
   load: (): StartDraft | null => readStartDraft(getItem<unknown>(STORAGE_KEYS.START_DRAFT)),
   save: (draft: StartDraft): boolean => setItem(STORAGE_KEYS.START_DRAFT, draft),
   clear: (): boolean => removeItem(STORAGE_KEYS.START_DRAFT)
-};
-
-// The release that "Add your songs" (/add) made last: its GUIDs, addresses and answers. The songs themselves are not kept.
-export const dropDraftStorage = {
-  load: (): StartDraft | null => readStartDraft(getItem<unknown>(STORAGE_KEYS.DROP_DRAFT)),
-  save: (draft: StartDraft): boolean => setItem(STORAGE_KEYS.DROP_DRAFT, draft),
-  clear: (): boolean => removeItem(STORAGE_KEYS.DROP_DRAFT)
 };
 
 // First-visit welcome modal (WelcomeModal.tsx). Shown once per browser.

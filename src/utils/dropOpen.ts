@@ -1,0 +1,88 @@
+// "Add your songs" (/add): opens the artist's music again, from the ZIP or from the unpacked folder.
+import { getAudioMimeType } from './audioUtils';
+import { CATALOG_FILE, readCatalog, type Music } from './dropCatalog';
+import { MAX_FILE_BYTES, PICTURE, readCover, SONG } from './dropFiles';
+import { MUSIC_FOLDER, releaseOf } from './dropRelease';
+
+/** A file with its path inside the ZIP or the folder that the artist gave. */
+export interface Given {
+  path: string;
+  file: File;
+}
+
+const mimeType = (name: string): string => (PICTURE.test(name) ? (/png$/i.test(name) ? 'image/png' : 'image/jpeg') : SONG.test(name) ? getAudioMimeType(name) : '');
+
+export const isZip = ({ path }: Given): boolean => /\.zip$/i.test(path);
+
+/**
+ * The files in a ZIP. MSP writes them uncompressed, so each is a slice of the ZIP and takes no memory.
+ * A ZIP that a computer packed again is compressed, which the browser undoes.
+ */
+export async function unzip(zip: Blob): Promise<Given[]> {
+  const end = new DataView(await zip.slice(Math.max(0, zip.size - 65_557)).arrayBuffer());
+  let at = end.byteLength - 22;
+  while (at >= 0 && end.getUint32(at, true) !== 0x06054b50) at -= 1;
+  if (at < 0) throw new Error('not a ZIP');
+  const count = end.getUint16(at + 10, true);
+  const size = end.getUint32(at + 12, true);
+  const start = end.getUint32(at + 16, true);
+  if (count === 0xffff || start === 0xffffffff) throw new Error('a ZIP64 file');
+  const list = new DataView(await zip.slice(start, start + size).arrayBuffer());
+  const files: Given[] = [];
+  let next = 0;
+  for (let i = 0; i < count; i += 1) {
+    if (list.getUint32(next, true) !== 0x02014b50) throw new Error('a damaged ZIP');
+    const method = list.getUint16(next + 10, true);
+    const packed = list.getUint32(next + 20, true);
+    const full = list.getUint32(next + 24, true);
+    const nameLength = list.getUint16(next + 28, true);
+    const offset = list.getUint32(next + 42, true);
+    const path = new TextDecoder().decode(new Uint8Array(list.buffer, next + 46, nameLength));
+    next += 46 + nameLength + list.getUint16(next + 30, true) + list.getUint16(next + 32, true);
+    if (path.endsWith('/') || path.startsWith('__MACOSX/')) continue;
+    const name = path.split('/').pop()!;
+    const wanted = SONG.test(name) || PICTURE.test(name) || name === CATALOG_FILE;
+    let data = new Blob([]);
+    if (wanted && full <= MAX_FILE_BYTES) {
+      const head = new DataView(await zip.slice(offset, offset + 30).arrayBuffer());
+      const from = offset + 30 + head.getUint16(26, true) + head.getUint16(28, true);
+      data = zip.slice(from, from + packed);
+      if (method === 8) data = await new Response(data.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
+      else if (method !== 0) throw new Error('a ZIP with a password or a rare format');
+      if (data.size !== full) throw new Error('a damaged ZIP');
+    }
+    files.push({ path, file: new File([data], name, { type: mimeType(name) }) });
+  }
+  return files;
+}
+
+export type Opened = { music: Music } | { problem: string };
+
+/** The music in these files, or null when they are not from MSP. */
+export async function openMusic(given: Given[]): Promise<Opened | null> {
+  const found = given.find(({ path }) => path.split('/').pop() === CATALOG_FILE);
+  if (!found) return null;
+  const catalog = found.file.size > 10_000_000 ? null : await found.file.text().then(text => readCatalog(JSON.parse(text))).catch(() => null);
+  if (!catalog) return { problem: 'MSP cannot read this copy of your music. Try an older ZIP file, if you have one.' };
+  const root = found.path.slice(0, -CATALOG_FILE.length);
+  const files = new Map(given.map(({ path, file }) => [path, file]));
+  const missing: string[] = [];
+  const fileAt = (url: string, bytes?: number): File | null => {
+    const path = root + url.slice(catalog.releases[0].folderUrl.length + 1);
+    const file = files.get(path);
+    if (file && (bytes === undefined || file.size === bytes)) return file.type ? file : new File([file], file.name, { type: mimeType(file.name) });
+    missing.push(path.split('/').slice(-2).join('/'));
+    return null;
+  };
+  const entries: Music['entries'] = [];
+  for (const base of catalog.releases) {
+    const songs = base.songs.map(song => fileAt(song.mp3Url, Number(song.fileSize)));
+    const picture = fileAt(base.coverUrl);
+    const cover = picture && await readCover(picture, false);
+    if (picture && !cover) missing.push(picture.name);
+    if (cover && songs.every(file => file !== null)) entries.push({ base, r: releaseOf(base, songs, cover) });
+  }
+  if (missing.length === 0) return { music: { entries, last: catalog, sample: catalog.sample } };
+  for (const { r } of entries) for (const { url } of [...r.songs, r.cover!]) URL.revokeObjectURL(url);
+  return { problem: `This copy is not complete. MSP does not find ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ` and ${missing.length - 3} more` : ''}. Open the whole ZIP file, or the whole folder ${MUSIC_FOLDER}.` };
+}

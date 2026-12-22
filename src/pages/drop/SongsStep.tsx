@@ -1,6 +1,6 @@
 import { LANGUAGES } from '../../types/feed';
 import { ARTWORK_MAX_PX, ARTWORK_MIN_PX } from '../../utils/artworkSize';
-import { PICTURE_TYPES, SONG_TYPES } from '../../utils/dropFiles';
+import { PICTURE_TYPES, SONG_TYPES, squareCover } from '../../utils/dropFiles';
 import { isAlbum, releaseName, releaseNoun, type DropCover, type DropRelease, type DropSong } from '../../utils/dropRelease';
 import { RequiredHint, RequiredMark, TextField } from '../start/fields';
 import { FileButton } from './FileButton';
@@ -11,10 +11,11 @@ export interface DropStepProps {
   set: (change: Partial<DropRelease>) => void;
 }
 
-function CoverNote({ cover }: { cover: DropCover | null }) {
+function CoverNote({ cover, setCover }: { cover: DropCover | null; setCover: (cover: DropCover) => void }) {
   if (!cover) return null;
   const { width, height } = cover;
-  if (width !== height) return <p className="start-note">This picture is {width} by {height} pixels. Apps cut a picture that is not square.</p>;
+  if (width !== height) return <p className="start-note">This picture is {width} by {height} pixels. Apps want a square one.{' '}
+      <button type="button" className="start-link" onClick={() => void squareCover(cover).then(square => { if (square) setCover(square); }, () => {})}>Cut it square for me</button></p>;
   if (width >= ARTWORK_MIN_PX && width <= ARTWORK_MAX_PX) return null;
   return (
     <p className="start-note">
@@ -62,20 +63,22 @@ function SongList({ r, set, errors }: DropStepProps & { errors: Record<string, s
 }
 
 interface SongsStepProps extends DropStepProps {
+  /** Are there other releases? Then the answers about the artist change there too. */
+  others: boolean;
   /** By the id of the field. Empty until the artist tries to go on. */
   errors: Record<string, string>;
   add: (files: File[]) => void;
 }
 
 /** Page 1: what MSP read from the files, to correct. */
-export function SongsStep({ r, set, errors, add }: SongsStepProps) {
+export function SongsStep({ r, set, errors, add, others }: SongsStepProps) {
   const noun = releaseNoun(r);
   return (
     <>
       <p>MSP filled this in from your files. Correct what is wrong.</p>
       <RequiredHint />
       <div className="drop-pair">
-        <TextField name="artist" label="Artist name" value={r.artist} error={errors.artist} onChange={artist => set({ artist })} />
+        <TextField name="artist" label="Artist name" hint={others ? 'The same in all your releases.' : undefined} value={r.artist} error={errors.artist} onChange={artist => set({ artist })} />
         {isAlbum(r) && <TextField name="title" label="Album title" value={r.title} error={errors.title} onChange={title => set({ title })} />}
       </div>
       <div className="start-field">
@@ -85,17 +88,19 @@ export function SongsStep({ r, set, errors, add }: SongsStepProps) {
           <FileButton id="start-cover" label={r.cover ? 'Choose another picture' : 'Choose a picture'} accept={PICTURE_TYPES} onFiles={add} />
         </div>
         {errors.cover && <p className="start-error">{errors.cover}</p>}
-        <CoverNote cover={r.cover} />
+        <CoverNote cover={r.cover} setCover={cover => set({ cover })} />
       </div>
       <div className="start-field">
         <span className="start-label">{plural(r.songs.length, 'song')}<RequiredMark /></span>
         <SongList r={r} set={set} errors={errors} />
-        <div className="drop-row"><FileButton label="Add songs" multiple accept={SONG_TYPES} onFiles={add} /><span className="start-hint">Or drag them anywhere on this page.</span></div>
+        {errors.songs && <p className="start-error">{errors.songs}</p>}
+        <div className="drop-row"><FileButton id="start-songs" label="Add songs" multiple accept={SONG_TYPES} onFiles={add} /><span className="start-hint">Or drag them anywhere on this page.</span></div>
       </div>
       <TextField name="about" label={`A few words about the ${noun}`} optional multiline value={r.about}
         placeholder={`${releaseName(r) || 'Your title'} by ${r.artist.trim() || 'your name'}`} onChange={about => set({ about })} />
       <details className="start-details">
         <summary>Let listeners support you (optional)</summary>
+        {others && <p>These two are for all your releases.</p>}
         <TextField name="supportUrl" label="A support link" optional kind="url" placeholder="https://" hint="Patreon, PayPal, Ko-fi, or your shop."
           value={r.supportUrl} error={errors.supportUrl} onChange={supportUrl => set({ supportUrl })} />
         <TextField name="lightningAddress" label="A Lightning address" optional kind="email" value={r.lightning} error={errors.lightningAddress}

@@ -1,23 +1,24 @@
 // "Add your songs" (/add): reads the files that the artist gives. Nothing leaves the browser.
+import { ARTWORK_MAX_PX } from './artworkSize';
 import type { DropCover, DropRelease, DropSong } from './dropRelease';
 
 /** Per file. Cloudflare's free plan takes no bigger upload, and a phone would load it slowly. */
 export const MAX_FILE_BYTES = 100_000_000;
 
-const SONG = /\.(mp3|m4a|flac|ogg|opus)$/i;
+export const SONG = /\.(mp3|m4a|flac|ogg|opus)$/i;
 /** Uncompressed sound: huge. WAV by Chad's rule (2026-12-22); AIFF is the same thing from Apple. */
 const HUGE = /\.(wav|wave|aiff?|aifc)$/i;
-const PICTURE = /\.(jpe?g|png)$/i;
+export const PICTURE = /\.(jpe?g|png)$/i;
 export const SONG_TYPES = '.mp3,.m4a,.flac,.ogg,.opus,audio/mpeg,audio/mp4,audio/x-m4a,audio/flac,audio/ogg';
 export const PICTURE_TYPES = '.jpg,.jpeg,.png,image/jpeg,image/png';
 
 /** Every file of a drop, also those inside a dropped folder. The entries must be taken before the first await. */
-export async function droppedFiles(data: DataTransfer): Promise<File[]> {
+export async function droppedFiles(data: DataTransfer): Promise<{ path: string; file: File }[]> {
   const entries = [...data.items].map(item => item.webkitGetAsEntry?.()).filter((entry): entry is FileSystemEntry => !!entry);
   const plain = [...data.files];
-  if (!entries.some(entry => entry.isDirectory)) return plain;
-  const walk = async (entry: FileSystemEntry): Promise<File[]> => {
-    if (entry.isFile) return [await new Promise<File>((ok, no) => (entry as FileSystemFileEntry).file(ok, no))];
+  if (!entries.some(entry => entry.isDirectory)) return plain.map(file => ({ path: file.name, file }));
+  const walk = async (entry: FileSystemEntry): Promise<{ path: string; file: File }[]> => {
+    if (entry.isFile) return [{ path: entry.fullPath, file: await new Promise<File>((ok, no) => (entry as FileSystemFileEntry).file(ok, no)) }];
     const reader = (entry as FileSystemDirectoryEntry).createReader();
     const all: FileSystemEntry[] = [];
     // readEntries() gives at most 100 at a time.
@@ -40,7 +41,7 @@ export function fromFileName(name: string, count: number): { no: number | null; 
   return { no: numbered ? Number(match[1]) : null, title: title.charAt(0).toUpperCase() + title.slice(1) };
 }
 
-async function readCover(file: Blob, fromSong: boolean): Promise<DropCover | null> {
+export async function readCover(file: Blob, fromSong: boolean): Promise<DropCover | null> {
   const url = URL.createObjectURL(file);
   const image = new Image();
   image.src = url;
@@ -50,7 +51,20 @@ async function readCover(file: Blob, fromSong: boolean): Promise<DropCover | nul
     URL.revokeObjectURL(url);
     return null;
   }
-  return { file, url, width: image.naturalWidth, height: image.naturalHeight, fromSong };
+  return { id: crypto.randomUUID().slice(0, 8), file, url, width: image.naturalWidth, height: image.naturalHeight, fromSong };
+}
+
+/** The middle of a picture that is not square, as a JPG. */
+export async function squareCover(cover: DropCover): Promise<DropCover | null> {
+  const side = Math.min(cover.width, cover.height, ARTWORK_MAX_PX);
+  const cut = Math.min(cover.width, cover.height);
+  const image = new Image();
+  image.src = cover.url;
+  await image.decode();
+  const canvas = Object.assign(document.createElement('canvas'), { width: side, height: side });
+  canvas.getContext('2d')?.drawImage(image, (cover.width - cut) / 2, (cover.height - cut) / 2, cut, cut, 0, 0, side, side);
+  const file = await new Promise<Blob | null>(done => canvas.toBlob(done, 'image/jpeg', 0.92));
+  return file && readCover(file, false);
 }
 
 /** The length of a file whose own data does not say it. 0 when the browser cannot play it. */

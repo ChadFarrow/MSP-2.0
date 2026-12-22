@@ -1,0 +1,59 @@
+import { useState } from 'react';
+import { artistPageUrl, type Catalog } from '../../utils/dropCatalog';
+import { releaseTitle, startFeedUrls } from '../../utils/startFeeds';
+
+/** The one app that says in public that a link with the GUID of an album works (boostmebitch.com/llms.txt). */
+const listenUrl = (guid: string): string => `https://boostmebitch.com/?album=${guid}`;
+
+function CopyButton({ text, label, about }: { text: string; label: string; about: string }) {
+  const [copied, setCopied] = useState<boolean | null>(null);
+  return (
+    <>
+      <button type="button" className="btn btn-secondary" aria-label={`${label}: ${about}`}
+        onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true), () => setCopied(false))}>{copied ? 'Copied' : label}</button>
+      <span role="status" className={copied === false ? 'start-error' : 'start-sr'}>{copied === null ? '' : copied ? 'Copied' : 'Copy it by hand from the address below.'}</span>
+    </>
+  );
+}
+
+/** The apps know everything: listen, share, and what comes next. */
+export function DoneStep({ catalog, checkAgain }: { catalog: Catalog; checkAgain: () => void }) {
+  const sure = catalog.told === 'yes' && catalog.releases.every(draft => draft.told.release === 'yes');
+  return (
+    <>
+      <p className="start-lead">{sure ? 'MSP told the music apps. The links below work as soon as the apps have read your files. That can take some time.' : 'MSP told the music apps, but is not sure that they can read your files.'}</p>
+      <p className="start-note">Preview: nobody was told, so these links find nothing.</p>
+      {!sure && (
+        <div className="start-unsure">
+          <p>Look for your music in a music app tomorrow. If it is not there, the website may block the apps: look for "bot protection" in its settings, or ask your website host. Then check your files again here.</p>
+          <button type="button" className="btn btn-primary" onClick={checkAgain}>Check my files again</button>
+        </div>
+      )}
+      <ul className="drop-releases">
+        {catalog.releases.map(draft => {
+          const title = releaseTitle(draft);
+          const url = listenUrl(draft.releaseFeedGuid);
+          return (
+            <li key={draft.releaseFeedGuid}>
+              <div className="drop-release-words"><h2>{title}</h2><p><code>{url}</code></p></div>
+              <div className="drop-row">
+                <a className={`btn ${sure ? 'btn-primary' : 'btn-secondary'}`} href={url} target="_blank" rel="noopener noreferrer" aria-label={`Listen to it: ${title}`}>Listen to it</a>
+                <CopyButton text={url} label="Copy the link for your fans" about={title} />
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="start-hint">The links open in BoostMeBitch, an open music app in the browser.</p>
+      <h2>For your next release</h2>
+      <p>Come back to this page, or open your ZIP file here on another computer. Then add the new songs. Leave your files online, and do not rename them.</p>
+      <details className="start-details">
+        <summary>The addresses that the apps use</summary>
+        <ul className="drop-plain">
+          {catalog.releases.map(draft => <li key={draft.releaseFeedGuid}>{releaseTitle(draft)}: <code>{startFeedUrls(draft).release}</code></li>)}
+          <li>Your artist page: <code>{artistPageUrl(catalog)}</code></li>
+        </ul>
+      </details>
+    </>
+  );
+}

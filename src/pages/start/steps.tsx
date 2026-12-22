@@ -6,8 +6,6 @@ import { normalizeFeedUrl } from '../../utils/urlValidation';
 import { LoadTrouble, PicturePreview, TextField, type StepProps } from './fields';
 import { useSettled } from './useSettled';
 
-const R2_GUIDE = 'https://github.com/ChadFarrow/MSP-2.0/blob/master/docs/hosting/cloudflare-r2.md';
-
 /** Apps for music with Value 4 Value payments, in the order that Chad gave them. */
 const MUSIC_APPS = [
   { name: 'StableKraft', url: 'https://stablekraft.app' },
@@ -20,7 +18,7 @@ const MUSIC_APPS = [
 export function NeedStep() {
   return (
     <>
-      <p className="start-lead">These pages put your song or album in music apps where listeners can support you directly:</p>
+      <p className="start-lead">This is a guide. It helps you put your song or album in music apps yourself, step by step. Listeners can support you directly in these apps:</p>
       <ul className="start-apps">
         {MUSIC_APPS.map(({ name, url }) => <li key={url}><a href={url} target="_blank" rel="noopener noreferrer">{name}</a></li>)}
       </ul>
@@ -41,11 +39,16 @@ export function NeedStep() {
         <p>Put them in one of these places, then come back. Your answers stay in this browser.</p>
         <ul>
           <li><strong>Your own website.</strong> Upload them with the file manager of your website.</li>
-          <li><strong>A site builder</strong> that you use already. Look for its files or media page. Ask if it takes XML files too.</li>
-          <li><strong>Storage that you own,</strong> such as Cloudflare R2. <a href={R2_GUIDE} target="_blank" rel="noopener noreferrer">Read the guide for R2</a>.</li>
-          <li><strong>A paid media plan.</strong> It takes the songs and the cover, but often not the two files that you get at the end.</li>
+          <li>
+            <strong>Storage that you own,</strong> such as Cloudflare R2. <a href="/start/r2">Read the guide for R2</a>.
+            <br />Others that work the same way:
+            <ul>
+              <li>DigitalOcean Spaces</li>
+              <li>Backblaze B2</li>
+            </ul>
+          </li>
         </ul>
-        <p>At the end you get two small files, which need a place too. The best place is one that takes all your files.</p>
+        <p><strong>Your RSS feed goes in the same place.</strong> Music apps read it to find your music. You get it at the end of these pages, as two small files to upload.</p>
       </details>
       <p>You need no account. MSP does not keep your music, and you can move everything to another place at any time.</p>
     </>

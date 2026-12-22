@@ -2,7 +2,8 @@
 
 This guide puts an MSP album feed (the RSS file, the MP3s and the album art) in your own
 Cloudflare R2 storage. You keep the files; MSP only builds the feed. Use it when you do not want
-to use **Host on MSP**.
+to use **Host on MSP**. The short version for artists is the page `/start/r2` (`src/pages/R2GuidePage.tsx`):
+change a step in both.
 
 > **Test status (2026-12-10).** An agent tested the whole path with Wrangler on a real bucket and
 > the `r2.dev` address: a two-track test album built by MSP's own feed generator, uploaded, read

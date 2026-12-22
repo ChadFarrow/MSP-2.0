@@ -57,6 +57,15 @@
 .start-details li, .start-todo li { margin-bottom: .4rem; }
 .start-todo { margin-bottom: 1.25rem; }
 
+.start-guide section { margin-top: 2.25rem; }
+.start-guide h2 { font-size: 1.3rem; }
+.start-guide :is(p, ol, ul, pre) { margin-bottom: .9rem; }
+.start-guide :is(ol, ul) { padding-left: 1.5rem; }
+.start-guide li { margin-bottom: .5rem; }
+.start-code { padding: .75rem 1rem; overflow-x: auto; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
+.start-shot { display: block; max-width: 100%; height: auto; border: 1px solid var(--border-color); border-radius: var(--radius-lg); }
+.start-shot-empty { padding: 2.5rem 1.25rem; border-style: dashed; text-align: center; font-size: .9rem; }
+
 .start-share > * { margin-bottom: .9rem; }
 .start-sharer { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); align-items: start; gap: .75rem; padding: .75rem 1rem 1rem; border: 1px solid var(--border-color); border-radius: var(--radius-lg); }
 .start-sharer legend { padding: 0 .4rem; }
@@ -87,7 +96,7 @@
 .start-page .start-nav a.btn { color: var(--text-primary); }
 .start-nav .btn-primary { margin-left: auto; }
 .start-footer { margin-top: 2rem; font-size: .9rem; }
-.start-page :is(a, button, summary, input):focus-visible { outline: 3px solid var(--accent-secondary); outline-offset: 2px; }
+.start-page :is(a, button, summary, input, pre):focus-visible { outline: 3px solid var(--accent-secondary); outline-offset: 2px; }
 .start-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @media (max-width: 40rem) {

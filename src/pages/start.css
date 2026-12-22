@@ -34,6 +34,7 @@
 
 .start-field { display: flex; flex-direction: column; gap: .35rem; margin-bottom: 1.25rem; }
 .start-label { color: var(--text-primary); font-weight: 600; }
+.start-required { color: var(--error-text); }
 .start-optional { color: var(--text-secondary); font-weight: 400; }
 .start-field .form-input, .start-field .form-textarea, .start-field .form-select { width: 100%; min-height: 44px; font: inherit; }
 .start-field [aria-invalid="true"] { border-color: var(--error); }

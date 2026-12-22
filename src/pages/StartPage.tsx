@@ -11,7 +11,7 @@ const mspLogo = '/msp-logo-192.png';
 
 const TITLES: Record<StartStep, string> = {
   need: 'What you need',
-  you: 'You',
+  you: 'Artist info',
   song: 'Your song',
   support: 'Support',
   check: 'Check and download',

@@ -7,7 +7,7 @@ import { artistShare, buildStartFeeds, startFeedUrls, startFileNames, startNotes
 import { albumStorage, feedTypeStorage, pendingHostedStorage, publisherStorage, welcomeStorage } from '../../utils/storage';
 import { normalizeFeedUrl } from '../../utils/urlValidation';
 import { downloadXml } from '../../utils/xmlGenerator';
-import { TextField, type StepProps } from './fields';
+import { RequiredMark, TextField, type StepProps } from './fields';
 
 const FILES: readonly StartFile[] = ['song', 'artist'];
 const FILE_LABEL: Record<StartFile, string> = { song: 'Your song', artist: 'Your artist page' };
@@ -73,12 +73,12 @@ export function CheckStep({ draft, update, errors, attempt }: StepProps) {
       </div>
       {notes.map(note => <p key={note} className="start-note">{note}</p>)}
 
-      <h2>Where will the two files be?</h2>
+      <h2>Where will the two files be?<RequiredMark /></h2>
       <p>You get two small files: one for the song, and one for your artist page, which lists your music. Both go online, in the same place if you can.</p>
       <fieldset className="start-choice" aria-describedby={errors.place && 'start-place-error'}>
         <legend className="start-sr">Do you know the folder of the two files?</legend>
         <label className="start-check">
-          <input id="start-place" type="radio" name="place" checked={draft.place === 'folder'} onChange={() => update({ place: 'folder' })} />
+          <input id="start-place" type="radio" name="place" required checked={draft.place === 'folder'} onChange={() => update({ place: 'folder' })} />
           I know the folder on my website
         </label>
         {draft.place === 'folder' && (
@@ -89,7 +89,7 @@ export function CheckStep({ draft, update, errors, attempt }: StepProps) {
           </div>
         )}
         <label className="start-check">
-          <input type="radio" name="place" checked={draft.place === 'later'} onChange={() => update({ place: 'later' })} />
+          <input type="radio" name="place" required checked={draft.place === 'later'} onChange={() => update({ place: 'later' })} />
           I only get the addresses after the upload
         </label>
         {errors.place && <p id="start-place-error" className="start-error">{errors.place}</p>}

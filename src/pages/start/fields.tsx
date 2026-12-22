@@ -15,6 +15,12 @@ export interface StepProps {
   attempt: () => boolean;
 }
 
+/** The red star of the editor. Hidden from screen readers, which hear "required" from the field itself. */
+export const RequiredMark = () => <span className="start-required" aria-hidden="true"> *</span>;
+
+/** What the star means, on the first pages that have one. */
+export const RequiredHint = () => <p className="start-hint">Fill in each field with a red star<RequiredMark />.</p>;
+
 interface TextFieldProps {
   /** The name of the answer, as in stepProblems(). */
   name: string;
@@ -34,12 +40,13 @@ export function TextField({ name, label, value, onChange, error, hint, optional,
   const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined;
   const shared = {
     id, value, placeholder,
+    'aria-required': !optional,
     'aria-invalid': !!error,
     'aria-describedby': described
   };
   return (
     <div className="start-field">
-      <label htmlFor={id} className="start-label">{label}{optional && <span className="start-optional"> (optional)</span>}</label>
+      <label htmlFor={id} className="start-label">{label}{optional ? <span className="start-optional"> (optional)</span> : <RequiredMark />}</label>
       {hint && <p id={`${id}-hint`} className="start-hint">{hint}</p>}
       {multiline
         ? <textarea {...shared} className="form-textarea" rows={3} onChange={e => onChange(e.target.value)} />

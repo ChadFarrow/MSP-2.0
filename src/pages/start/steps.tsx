@@ -3,7 +3,7 @@ import { measureMediaSize, secondsToHHMMSS } from '../../utils/audioUtils';
 import { formatMegabytes } from '../../utils/enclosureSize';
 import { artistShare, isWebAddress, songSeconds, startShares, UNREAD_SIZE, type Sharer } from '../../utils/startFeeds';
 import { normalizeFeedUrl } from '../../utils/urlValidation';
-import { LoadTrouble, PicturePreview, TextField, type StepProps } from './fields';
+import { LoadTrouble, PicturePreview, RequiredHint, TextField, type StepProps } from './fields';
 import { useSettled } from './useSettled';
 
 /** Apps for music with Value 4 Value payments, in the order that Chad gave them. */
@@ -58,6 +58,7 @@ export function NeedStep() {
 export function YouStep({ draft, update, errors }: StepProps) {
   return (
     <>
+      <RequiredHint />
       <TextField name="artistName" label="Artist name" value={draft.artistName} error={errors.artistName}
         onChange={artistName => update({ artistName })} hint="The name that listeners see. A band name is fine." />
       <TextField name="artistText" label="A few words about you" optional multiline value={draft.artistText}
@@ -142,6 +143,7 @@ export function SongStep(props: StepProps) {
   const { draft, update, errors } = props;
   return (
     <>
+      <RequiredHint />
       <TextField name="songTitle" label="Title" value={draft.songTitle} error={errors.songTitle} onChange={songTitle => update({ songTitle })} />
       <TextField name="mp3Url" label="Address of the MP3" kind="url" value={draft.mp3Url} error={errors.mp3Url}
         placeholder="https://yourwebsite.com/music/song.mp3"

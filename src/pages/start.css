@@ -73,6 +73,16 @@
 .start-sharer .start-field { margin: 0; }
 .start-sharer .btn { grid-column: 1 / -1; justify-self: start; }
 
+.start-album-song { margin-bottom: 1.25rem; padding: .9rem 1.1rem 1.1rem; border: 1px solid var(--border-color); border-radius: var(--radius-lg); min-width: 0; }
+.start-album-song legend { padding: 0 .4rem; color: var(--text-primary); font-weight: 600; }
+.start-album-song > .start-link { display: block; margin-bottom: .75rem; }
+.start-song-tools { display: flex; flex-wrap: wrap; gap: .5rem; }
+.start-album-song .start-song-tools { margin-top: .75rem; }
+.start-page h3 { margin: 0; font-size: 1rem; color: var(--text-primary); overflow-wrap: anywhere; }
+.start-songs { list-style: none; padding: 0; }
+.start-song-shares { padding: .75rem 0; border-top: 1px solid var(--border-color); }
+.start-song-shares > * + * { margin-top: .6rem; }
+
 .start-song { display: flex; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem; }
 .start-song > div { flex: 1 1 15rem; min-width: 0; overflow-wrap: anywhere; }
 .start-song audio { margin-top: .75rem; }

@@ -3,14 +3,20 @@ import { LANGUAGES } from '../../types/feed';
 import { secondsToHHMMSS } from '../../utils/audioUtils';
 import { checkFile, tellApps, type FileCheck, type StartFile } from '../../utils/startFeedCheck';
 import { hasEditorWork } from '../../utils/editorWork';
-import { artistShare, buildStartFeeds, startFeedUrls, startFileNames, startNotes, startShares, songSeconds, takenFiles, type StartDraft, type StartStep } from '../../utils/startFeeds';
+import {
+  artistShare, buildStartFeeds, releaseSongs, releaseTitle, releaseWord, startFeedUrls, startFileNames, startNotes, startShares, songSeconds, takenFiles,
+  type Sharer, type StartDraft, type StartSong, type StartStep
+} from '../../utils/startFeeds';
 import { albumStorage, feedTypeStorage, pendingHostedStorage, publisherStorage, welcomeStorage } from '../../utils/storage';
 import { normalizeFeedUrl } from '../../utils/urlValidation';
 import { downloadXml } from '../../utils/xmlGenerator';
 import { RequiredMark, TextField, type StepProps } from './fields';
 
-const FILES: readonly StartFile[] = ['song', 'artist'];
-const FILE_LABEL: Record<StartFile, string> = { song: 'Your song', artist: 'Your artist page' };
+const FILES: readonly StartFile[] = ['release', 'artist'];
+const fileLabel = (which: StartFile, draft: StartDraft): string => (which === 'release' ? `Your ${releaseWord(draft)}` : 'Your artist page');
+const lengthOf = (song: StartSong): string => secondsToHHMMSS(songSeconds(song.duration) ?? 0).replace(/^00:0?/, '');
+const sharesText = (sharers: Sharer[]): string =>
+  [`You ${artistShare(sharers)}%`, ...startShares(sharers).map(({ name, percent }) => `${name} ${percent}%`), 'MSP 2.0 1%', 'Podcast Index 1%'].join(', ');
 
 function Answer({ label, step, children }: { label: string; step: StartStep; children: ReactNode }) {
   return (
@@ -27,20 +33,26 @@ export function CheckStep({ draft, update, errors, attempt }: StepProps) {
   const urls = startFeedUrls(draft);
   const notes = useMemo(() => startNotes(draft), [draft]);
   const none = <span>None</span>;
+  const word = releaseWord(draft);
+  const album = draft.kind === 'album';
+  const songs = releaseSongs(draft);
+  const paid = !!draft.lightningAddress.trim();
   const download = (which: StartFile) => {
     if (!attempt()) return;
     const feeds = buildStartFeeds(draft);
-    downloadXml(which === 'song' ? feeds.songXml : feeds.artistXml, names[which]);
+    downloadXml(which === 'release' ? feeds.releaseXml : feeds.artistXml, names[which]);
     update(takenFiles);
   };
   return (
     <>
       <div className="start-song">
-        <img src={normalizeFeedUrl(draft.coverUrl)} alt="The cover of your song" className="start-picture" referrerPolicy="no-referrer" />
+        <img src={normalizeFeedUrl(draft.coverUrl)} alt={`The cover of your ${word}`} className="start-picture" referrerPolicy="no-referrer" />
         <div>
-          <h2>{draft.songTitle}</h2>
+          <h2>{releaseTitle(draft)}</h2>
           <p>{draft.artistName}</p>
-          <audio controls preload="metadata" src={normalizeFeedUrl(draft.mp3Url)} aria-label="Your song" />
+          {album
+            ? <p>{songs.length} {songs.length === 1 ? 'song' : 'songs'}</p>
+            : <audio controls preload="metadata" src={normalizeFeedUrl(songs[0].mp3Url)} aria-label="Your song" />}
         </div>
       </div>
       <dl className="start-answers">
@@ -48,25 +60,29 @@ export function CheckStep({ draft, update, errors, attempt }: StepProps) {
         <Answer label="About you" step="you">{draft.artistText.trim() || none}</Answer>
         <Answer label="Artist photo" step="you">{draft.photoUrl || none}</Answer>
         <Answer label="Website" step="you">{draft.website || none}</Answer>
-        <Answer label="Title" step="song">{draft.songTitle}</Answer>
-        <Answer label="MP3" step="song">{draft.mp3Url}</Answer>
-        <Answer label="Length" step="song">{secondsToHHMMSS(songSeconds(draft.duration) ?? 0).replace(/^00:0?/, '')}</Answer>
-        <Answer label="Cover" step="song">{draft.coverUrl}</Answer>
-        <Answer label="About the song" step="song">{draft.songText}</Answer>
-        <Answer label="Explicit words" step="song">{draft.explicit ? 'Yes' : 'No'}</Answer>
+        <Answer label={album ? 'Title of the album' : 'Title'} step="music">{releaseTitle(draft)}</Answer>
+        {!album && <Answer label="MP3" step="music">{songs[0].mp3Url}</Answer>}
+        {!album && <Answer label="Length" step="music">{lengthOf(songs[0])}</Answer>}
+        <Answer label="Cover" step="music">{draft.coverUrl}</Answer>
+        <Answer label={`About the ${word}`} step="music">{draft.releaseText}</Answer>
+        {!album && <Answer label="Explicit words" step="music">{songs[0].explicit ? 'Yes' : 'No'}</Answer>}
+        {album && songs.map((song, i) => (
+          <Answer key={song.guid} label={`Song ${i + 1}`} step="music">
+            <strong>{song.title}</strong>, {lengthOf(song)}{song.explicit && ', explicit words'}
+            <br />{song.mp3Url}
+            {song.coverUrl.trim() && <><br />Its own cover: {song.coverUrl}</>}
+          </Answer>
+        ))}
         <Answer label="Support link" step="support">{draft.supportUrl || none}</Answer>
         <Answer label="Lightning payments" step="support">
-          {draft.lightningAddress.trim()
-            ? [
-              `You ${artistShare(draft)}%`,
-              ...startShares(draft).map(({ name, percent }) => `${name} ${percent}%`),
-              'MSP 2.0 1%', 'Podcast Index 1%'
-            ].join(', ')
-            : none}
+          {paid ? sharesText(draft.sharers) : none}
         </Answer>
+        {album && paid && songs.map((song, i) => song.sharers && (
+          <Answer key={song.guid} label={`Payments for song ${i + 1}`} step="support">{sharesText(song.sharers)}</Answer>
+        ))}
       </dl>
       <div className="start-field">
-        <label htmlFor="start-language" className="start-label">Language of the song and the texts</label>
+        <label htmlFor="start-language" className="start-label">Language of the {word} and the texts</label>
         <select id="start-language" className="form-select" value={draft.language} onChange={e => update({ language: e.target.value })}>
           {LANGUAGES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
         </select>
@@ -74,7 +90,7 @@ export function CheckStep({ draft, update, errors, attempt }: StepProps) {
       {notes.map(note => <p key={note} className="start-note">{note}</p>)}
 
       <h2>Where will the two files be?<RequiredMark /></h2>
-      <p>You get two small files: one for the song, and one for your artist page, which lists your music. Both go online, in the same place if you can.</p>
+      <p>You get two small files: one for the {word}, and one for your artist page, which lists your music. Both go online, in the same place if you can.</p>
       <fieldset className="start-choice" aria-describedby={errors.place && 'start-place-error'}>
         <legend className="start-sr">Do you know the folder of the two files?</legend>
         <label className="start-check">
@@ -85,7 +101,7 @@ export function CheckStep({ draft, update, errors, attempt }: StepProps) {
           <div className="start-inset">
             <TextField name="folderUrl" label="Address of the folder" kind="url" value={draft.folderUrl} error={errors.folderUrl}
               placeholder="https://yourwebsite.com/music" onChange={folderUrl => update({ folderUrl })} />
-            {urls.song && <p className="start-hint">Your files will be <code>{urls.song}</code> and <code>{urls.artist}</code></p>}
+            {urls.release && <p className="start-hint">Your files will be <code>{urls.release}</code> and <code>{urls.artist}</code></p>}
           </div>
         )}
         <label className="start-check">
@@ -99,7 +115,7 @@ export function CheckStep({ draft, update, errors, attempt }: StepProps) {
       <div className="start-downloads">
         {FILES.map(which => (
           <button key={which} type="button" className="btn btn-primary" onClick={() => download(which)}>
-            {FILE_LABEL[which]}: {names[which]}
+            {fileLabel(which, draft)}: {names[which]}
           </button>
         ))}
       </div>
@@ -133,13 +149,14 @@ function editorQuestion(draft: StartDraft): string | null {
   const album = albumStorage.load();
   const publisher = publisherStorage.load();
   if (!hasEditorWork(album, publisher)) return null;
-  const otherAlbum = hasEditorWork(album, null) && album?.podcastGuid !== draft.songFeedGuid;
+  const otherAlbum = hasEditorWork(album, null) && album?.podcastGuid !== draft.releaseFeedGuid;
   const otherPublisher = hasEditorWork(null, publisher) && publisher?.podcastGuid !== draft.artistFeedGuid;
+  const word = releaseWord(draft);
   if (!otherAlbum && !otherPublisher) {
-    return 'This song is in the editor already. If you changed the song or your artist page there, those changes are lost. Replace them?';
+    return `This ${word} is in the editor already. If you changed the ${word} or your artist page there, those changes are lost. Replace them?`;
   }
   const name = (otherAlbum && album?.title?.trim()) || (otherPublisher && publisher?.title?.trim());
-  return `The editor holds other work in this browser${name ? `: ${name}` : ''}. If you did not save it, it is lost. Replace it with your new song?`;
+  return `The editor holds other work in this browser${name ? `: ${name}` : ''}. If you did not save it, it is lost. Replace it with your new ${word}?`;
 }
 
 function EditorButton({ draft }: { draft: StartDraft }) {
@@ -152,7 +169,7 @@ function EditorButton({ draft }: { draft: StartDraft }) {
   return (
     <>
       <button type="button" className="btn btn-secondary" onClick={open}>Open in the editor</button>
-      {failed && <p className="start-error" role="alert">This browser could not store the feed for the editor. Import your song file there.</p>}
+      {failed && <p className="start-error" role="alert">This browser could not store the feed for the editor. Import your {releaseWord(draft)} file there.</p>}
     </>
   );
 }
@@ -163,11 +180,12 @@ function Address({ url }: { url: string }) {
 
 /** What a check or an announcement is about: these files at these addresses. */
 function subjectOf(draft: StartDraft): string {
-  const { song, artist } = startFeedUrls(draft);
-  return [draft.changedAt, song, artist].join(' ');
+  const { release, artist } = startFeedUrls(draft);
+  return [draft.changedAt, release, artist].join(' ');
 }
 
 export function OnlineStep({ draft, update, errors, attempt }: StepProps) {
+  const word = releaseWord(draft);
   const names = startFileNames(draft);
   const urls = startFeedUrls(draft);
   const subject = subjectOf(draft);
@@ -184,22 +202,22 @@ export function OnlineStep({ draft, update, errors, attempt }: StepProps) {
     if (!attempt()) return;
     setBusy('check');
     setAnswer(null);
-    const [song, artist] = await Promise.all(FILES.map(which => checkFile(urls[which], which, draft)));
-    setFound({ subject, checks: { song, artist } });
+    const [release, artist] = await Promise.all(FILES.map(which => checkFile(urls[which], which, draft)));
+    setFound({ subject, checks: { release, artist } });
     setBusy(null);
   };
 
   /** After an unsure send. The files are the same, so the old results would still count: clear them. */
   const checkAgain = () => {
     setFound({ subject: '', checks: {} });
-    update({ told: { song: 'no', artist: 'no' } });
+    update({ told: { release: 'no', artist: 'no' } });
     void check();
   };
 
   const tell = async () => {
     setBusy('tell');
     setAnswer(null);
-    let songTold = draft.told.song !== 'no';
+    let releaseTold = draft.told.release !== 'no';
     for (const which of FILES) {
       if (draft.told[which] !== 'no') continue;
       let result = await tellApps(urls[which], which, draft, said?.refused === which);
@@ -207,13 +225,13 @@ export function OnlineStep({ draft, update, errors, attempt }: StepProps) {
       const unread = checks[which]?.state === 'unread';
       if (unread && result.state === 'refused' && !result.missing) result = await tellApps(urls[which], which, draft, true);
       if (result.state !== 'told') {
-        const about = which === 'song' ? 'Your song was not sent.' : songTold ? 'Your song was sent, but your artist page was not.' : 'Your artist page was not sent.';
+        const about = which === 'release' ? `Your ${word} was not sent.` : releaseTold ? `Your ${word} was sent, but your artist page was not.` : 'Your artist page was not sent.';
         // The server reads the file once more, so its answer can differ from the check above it.
         const again = result.state === 'refused' && checks[which]?.state === 'ok' ? ' The check worked, but MSP reads the file again before it sends it, and that failed.' : '';
         setAnswer({ subject, refused: result.state === 'refused' ? which : null, message: `${about}${again} ${result.message}` });
         break;
       }
-      if (which === 'song') songTold = true;
+      if (which === 'release') releaseTold = true;
       // An answer or address that changed meanwhile is another file, and the apps do not know that one.
       update(now => (subjectOf(now) === subject ? { told: { ...now.told, [which]: result.sure && !unread ? 'yes' : 'unsure' } } : {}));
     }
@@ -226,24 +244,24 @@ export function OnlineStep({ draft, update, errors, attempt }: StepProps) {
       <>
         <p className="start-lead">
           {sure
-            ? 'MSP told the music apps about your song. It can take some time before you see it there.'
+            ? `MSP told the music apps about your ${word}. It can take some time before you see it there.`
             : 'MSP told the music apps, but is not sure that they can read your files.'}
         </p>
         {!sure && (
           <div className="start-unsure">
-            <p>Look for your song in a music app tomorrow. If it is not there, the website may block the apps: look for "bot protection" in its settings, or ask your website host. Then check your files again here.</p>
+            <p>Look for your {word} in a music app tomorrow. If it is not there, the website may block the apps: look for "bot protection" in its settings, or ask your website host. Then check your files again here.</p>
             <button type="button" className="btn btn-primary" onClick={checkAgain}>Check my files again</button>
           </div>
         )}
         <h2>Keep these two addresses</h2>
         <dl className="start-answers">
-          {FILES.map(which => <div key={which} className="start-answer"><dt>{FILE_LABEL[which]}</dt><dd><Address url={urls[which]} /></dd></div>)}
+          {FILES.map(which => <div key={which} className="start-answer"><dt>{fileLabel(which, draft)}</dt><dd><Address url={urls[which]} /></dd></div>)}
         </dl>
         <p>Leave both files online, and do not rename them. You need your artist page again for your next release.</p>
-        <p>These pages are for your first song only. A new start here makes a new artist page. Do not upload it over this one: this song would lose its artist page.</p>
+        <p>These pages are for your first release only. A new start here makes a new artist page. Do not upload it over this one: this {word} would lose its artist page.</p>
         <h2>Do you want to add more?</h2>
         <p>Lyrics, credits and more are in the editor. After a change there, download the file and upload it over the old one.</p>
-        <p>For your next song, use the editor too: make the song there, and add it to your artist page, which the editor calls Publisher.</p>
+        <p>For your next release, use the editor too: make the song or album there, and add it to your artist page, which the editor calls Publisher.</p>
         <EditorButton draft={draft} />
       </>
     );
@@ -253,7 +271,7 @@ export function OnlineStep({ draft, update, errors, attempt }: StepProps) {
     <>
       <ol className="start-todo">
         <li>
-          Upload <code>{names.song}</code> and <code>{names.artist}</code>
+          Upload <code>{names.release}</code> and <code>{names.artist}</code>
           {draft.place === 'folder' ? <> to <code>{draft.folderUrl}</code>. Do not change their names.</> : ' to your website.'}
         </li>
         {draft.place === 'later' && <li>Copy the address of each file, and paste it here.</li>}
@@ -261,12 +279,12 @@ export function OnlineStep({ draft, update, errors, attempt }: StepProps) {
       </ol>
       {FILES.map(which => {
         const result = checks[which];
-        const field = which === 'song' ? 'songFeedUrl' : 'artistFeedUrl';
+        const field = which === 'release' ? 'releaseFeedUrl' : 'artistFeedUrl';
         return (
           <section key={which} className="start-file">
             {draft.place === 'later'
               ? <TextField name={field} label={`Address of ${names[which]}`} kind="url" value={draft[field]} error={errors[field]} onChange={url => update({ [field]: url })} />
-              : <><h2>{FILE_LABEL[which]}</h2><Address url={urls[which]} /></>}
+              : <><h2>{fileLabel(which, draft)}</h2><Address url={urls[which]} /></>}
             <div aria-live="polite">
               {result?.state === 'ok' && <p className="start-ok">✓ The right file is online.</p>}
               {result && result.state !== 'ok' && <p className={result.state === 'wrong' ? 'start-error' : 'start-note'}>{result.message}</p>}
@@ -288,7 +306,7 @@ export function OnlineStep({ draft, update, errors, attempt }: StepProps) {
           </button>
         )}
       </div>
-      {!canTell && <p className="start-hint">When both files are right, you can tell the music apps about your song.</p>}
+      {!canTell && <p className="start-hint">When both files are right, you can tell the music apps about your {word}.</p>}
       {said && <p className="start-error" role="alert">{said.message}</p>}
     </>
   );

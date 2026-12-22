@@ -18,10 +18,10 @@ import { linkPublisher } from './publisherParties';
 import { getFeedUrlError, normalizeFeedUrl } from './urlValidation';
 import { generatePublisherRssFeed, generateRssFeed } from './xmlGenerator';
 
-export const START_STEPS = ['need', 'you', 'song', 'support', 'check', 'online'] as const;
+export const START_STEPS = ['need', 'you', 'music', 'support', 'check', 'online'] as const;
 export type StartStep = (typeof START_STEPS)[number];
 
-/** Somebody who gets a part of each Lightning payment for the song. */
+/** Somebody who gets a part of each Lightning payment. */
 export interface Sharer {
   id: string;
   name: string;
@@ -36,30 +36,44 @@ export const UNREAD_SIZE = 'unread';
 /** Were the music apps told of a feed? `unsure`: yes, but MSP could not read the file first, or Podcast Index did not take it. */
 export type Told = 'no' | 'yes' | 'unsure';
 
+/** One song of the release. */
+export interface StartSong {
+  /** Made once, with the song: a second download is never a second song. */
+  guid: string;
+  title: string;
+  mp3Url: string;
+  duration: string;
+  /** In bytes, or UNREAD_SIZE. Without a number the feed gets an estimate, marked as a guess. */
+  fileSize: string;
+  explicit: boolean;
+  /** Only on an album: the song's own cover. Empty: the cover of the album. */
+  coverUrl: string;
+  /** Only on an album: who gets a share of this song. Null: the same people as on the album. */
+  sharers: Sharer[] | null;
+}
+
 export interface StartDraft {
-  version: 1;
+  version: 2;
   step: StartStep;
-  // Made once, when the draft starts: a second download is never a second song.
-  songFeedGuid: string;
+  // Made once, when the draft starts: a second download is never a second release.
+  releaseFeedGuid: string;
   artistFeedGuid: string;
-  trackGuid: string;
   publishedAt: string;
-  /** The last change of an answer that is in the files: their lastBuildDate, which tells an old upload from the new one. */
+  /** The last change of the two files: their lastBuildDate, which tells an old upload from the new one. */
   changedAt: string;
   artistName: string;
   artistText: string;
   photoUrl: string;
   website: string;
-  songTitle: string;
-  mp3Url: string;
+  kind: '' | 'song' | 'album';
+  /** A single has the title of its song. */
+  albumTitle: string;
   coverUrl: string;
-  songText: string;
-  duration: string;
-  /** In bytes, or UNREAD_SIZE. Without a number the feed gets an estimate, marked as a guess. */
-  fileSize: string;
-  /** The name that the song file was downloaded with. It stays, or a corrected title would put a second copy online. */
-  songFile: string;
-  explicit: boolean;
+  releaseText: string;
+  /** Never empty. A single uses only the first; the others wait for a change of mind. */
+  songs: StartSong[];
+  /** The name that the song or album file was downloaded with. It stays, or a corrected title would put a second copy online. */
+  releaseFile: string;
   language: string;
   supportUrl: string;
   lightningAddress: string;
@@ -68,15 +82,16 @@ export interface StartDraft {
   place: '' | 'folder' | 'later';
   folderUrl: string;
   /** Typed on the last page when `place` is 'later'. Never in the files: they are online by then. */
-  songFeedUrl: string;
+  releaseFeedUrl: string;
   artistFeedUrl: string;
-  told: { song: Told; artist: Told };
+  told: { release: Told; artist: Told };
 }
 
 const TEXT_FIELDS = [
-  'artistName', 'artistText', 'photoUrl', 'website', 'songTitle', 'mp3Url', 'coverUrl', 'songText', 'duration',
-  'fileSize', 'songFile', 'supportUrl', 'lightningAddress', 'folderUrl', 'songFeedUrl', 'artistFeedUrl'
+  'artistName', 'artistText', 'photoUrl', 'website', 'albumTitle', 'coverUrl', 'releaseText',
+  'releaseFile', 'supportUrl', 'lightningAddress', 'folderUrl', 'releaseFeedUrl', 'artistFeedUrl'
 ] as const satisfies readonly (keyof StartDraft)[];
+const SONG_TEXT_FIELDS = ['title', 'mp3Url', 'duration', 'fileSize', 'coverUrl'] as const satisfies readonly (keyof StartSong)[];
 
 const SPLIT_TOTAL = 100;
 const SUPPORT_SHARE = createSupportRecipients().reduce((sum, recipient) => sum + recipient.split, 0);
@@ -91,25 +106,28 @@ function feedLanguage(browserLanguage: string | undefined): string {
   return LANGUAGES.some(({ value }) => value === code) ? code! : 'en';
 }
 
+export const createStartSong = (): StartSong =>
+  ({ guid: crypto.randomUUID(), title: '', mp3Url: '', duration: '', fileSize: '', explicit: false, coverUrl: '', sharers: null });
+
 export function createStartDraft(browserLanguage?: string, now = new Date()): StartDraft {
   const date = formatRFC822Date(now);
   return {
-    version: 1,
+    version: 2,
     step: 'need',
-    songFeedGuid: crypto.randomUUID(),
+    releaseFeedGuid: crypto.randomUUID(),
     artistFeedGuid: crypto.randomUUID(),
-    trackGuid: crypto.randomUUID(),
     publishedAt: date,
     changedAt: date,
     artistName: '', artistText: '', photoUrl: '', website: '',
-    songTitle: '', mp3Url: '', coverUrl: '', songText: '', duration: '', fileSize: '', songFile: '',
-    explicit: false,
+    kind: '', albumTitle: '', coverUrl: '', releaseText: '',
+    songs: [createStartSong()],
+    releaseFile: '',
     language: feedLanguage(browserLanguage),
     supportUrl: '', lightningAddress: '',
     sharers: [],
     place: '',
-    folderUrl: '', songFeedUrl: '', artistFeedUrl: '',
-    told: { song: 'no', artist: 'no' }
+    folderUrl: '', releaseFeedUrl: '', artistFeedUrl: '',
+    told: { release: 'no', artist: 'no' }
   };
 }
 
@@ -118,63 +136,99 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const readTold = (value: unknown): Told => (value === 'yes' || value === 'unsure' ? value : 'no');
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
+const readSharers = (value: unknown): Sharer[] =>
+  (Array.isArray(value) ? value : []).filter(isRecord).flatMap(({ id, name, address, percent }) =>
+    [id, name, address, percent].every(part => typeof part === 'string') && id
+      ? [{ id: text(id), name: text(name), address: text(address), percent: text(percent) }]
+      : []);
+
+function readSongs(value: unknown): StartSong[] {
+  return (Array.isArray(value) ? value : []).filter(isRecord).filter(song => isUuidGuid(text(song.guid))).map(stored => {
+    const song = { ...createStartSong(), guid: text(stored.guid), explicit: stored.explicit === true };
+    for (const field of SONG_TEXT_FIELDS) song[field] = text(stored[field]);
+    return { ...song, sharers: Array.isArray(stored.sharers) ? readSharers(stored.sharers) : null };
+  });
+}
+
 /**
  * A draft from storage, or null when it is none. Without its GUIDs and dates it could
  * not make the same files again, so such a draft is no draft; any other damaged field
  * reads as empty, and its page asks for it again.
  */
 export function readStartDraft(stored: unknown): StartDraft | null {
-  if (!isRecord(stored) || stored.version !== 1) return null;
-  const { songFeedGuid, artistFeedGuid, trackGuid, publishedAt, changedAt } = stored;
-  if (![songFeedGuid, artistFeedGuid, trackGuid].every(guid => isUuidGuid(text(guid)))) return null;
+  if (!isRecord(stored) || stored.version !== 2) return null;
+  const { releaseFeedGuid, artistFeedGuid, publishedAt, changedAt } = stored;
+  const songs = readSongs(stored.songs);
+  if (![releaseFeedGuid, artistFeedGuid].every(guid => isUuidGuid(text(guid))) || songs.length === 0) return null;
   if (![publishedAt, changedAt].every(date => Number.isFinite(Date.parse(text(date))))) return null;
   const told = isRecord(stored.told) ? stored.told : {};
   const draft: StartDraft = {
     ...createStartDraft(text(stored.language)),
-    songFeedGuid: text(songFeedGuid),
+    releaseFeedGuid: text(releaseFeedGuid),
     artistFeedGuid: text(artistFeedGuid),
-    trackGuid: text(trackGuid),
     publishedAt: text(publishedAt),
     changedAt: text(changedAt),
     step: START_STEPS.find(step => step === stored.step) ?? 'need',
-    explicit: stored.explicit === true,
+    kind: stored.kind === 'song' || stored.kind === 'album' ? stored.kind : '',
+    songs,
     place: stored.place === 'folder' || stored.place === 'later' ? stored.place : '',
-    sharers: (Array.isArray(stored.sharers) ? stored.sharers : []).filter(isRecord).flatMap(({ id, name, address, percent }) =>
-      [id, name, address, percent].every(value => typeof value === 'string') && id
-        ? [{ id: text(id), name: text(name), address: text(address), percent: text(percent) }]
-        : []),
-    told: { song: readTold(told.song), artist: readTold(told.artist) }
+    sharers: readSharers(stored.sharers),
+    told: { release: readTold(told.release), artist: readTold(told.artist) }
   };
   for (const field of TEXT_FIELDS) draft[field] = text(stored[field]);
   return draft;
 }
 
-/** Answers that are not in the two files. */
-const NOT_IN_FILES: readonly string[] = ['step', 'songFile', 'songFeedUrl', 'artistFeedUrl', 'told'];
+/** The two files as they are now, to see if a change reaches them. */
+function fileText(draft: StartDraft): string {
+  const { releaseXml, artistXml } = buildStartFeeds(draft);
+  return releaseXml + artistXml;
+}
 
 /** The draft with a change. One that reaches the files dates them again, and the apps are not told of them yet. */
 export function editDraft(draft: StartDraft, change: Partial<StartDraft>, now = new Date()): StartDraft {
   const changed = (Object.keys(change) as (keyof StartDraft)[]).filter(field => change[field] !== draft[field]);
   if (changed.length === 0) return draft;
   const next = { ...draft, ...change };
-  // An unread size leaves the guess in the file as it was.
-  const inFiles = changed.filter(field => !NOT_IN_FILES.includes(field) && !(field === 'fileSize' && !draft.fileSize && next.fileSize === UNREAD_SIZE));
-  if (inFiles.length > 0) {
-    return { ...next, changedAt: formatRFC822Date(now), told: { song: 'no', artist: 'no' } };
+  if (fileText(next) !== fileText(draft)) {
+    return { ...next, changedAt: formatRFC822Date(now), told: { release: 'no', artist: 'no' } };
   }
-  if (changed.includes('songFeedUrl')) next.told = { ...next.told, song: 'no' };
+  if (changed.includes('releaseFeedUrl')) next.told = { ...next.told, release: 'no' };
   if (changed.includes('artistFeedUrl')) next.told = { ...next.told, artist: 'no' };
   return next;
 }
 
+/** The change of one song, for editDraft(). By GUID: an answer can arrive after the songs changed places. */
+export function withSong(draft: StartDraft, guid: string, change: Partial<StartSong> | ((song: StartSong) => Partial<StartSong>)): Partial<StartDraft> {
+  const song = draft.songs.find(one => one.guid === guid);
+  const part = song && (typeof change === 'function' ? change(song) : change);
+  if (!part || Object.keys(part).length === 0) return {};
+  return { songs: draft.songs.map(one => (one.guid === guid ? { ...one, ...part } : one)) };
+}
+
+const isBlankSong = (song: StartSong): boolean => !(song.title + song.mp3Url + song.coverUrl).trim();
+
+/** The songs that go into the file. An album can have rows that are still empty; they do not count. */
+export function releaseSongs(draft: StartDraft): StartSong[] {
+  if (draft.kind !== 'album') return draft.songs.slice(0, 1);
+  const filled = draft.songs.filter(song => !isBlankSong(song));
+  return filled.length > 0 ? filled : draft.songs.slice(0, 1);
+}
+
+export const releaseTitle = (draft: StartDraft): string => (draft.kind === 'album' ? draft.albumTitle : draft.songs[0].title).trim();
+/** What the pages call the release. */
+export const releaseWord = (draft: Pick<StartDraft, 'kind'>): 'song' | 'album' => (draft.kind === 'album' ? 'album' : 'song');
+
 export interface StepProblem {
-  /** A field of the draft, or `sharer-<id>-<name | address | percent>`. */
+  /** A field of the draft, `song-<guid>-<field>`, or `sharer-<id>-<name | address | percent>`. */
   field: string;
   message: string;
 }
 
 const isBlankSharer = (sharer: Sharer): boolean => !(sharer.name + sharer.address + sharer.percent).trim();
-const givenSharers = (draft: StartDraft): Sharer[] => draft.sharers.filter(sharer => !isBlankSharer(sharer));
+const givenSharers = (sharers: Sharer[]): Sharer[] => sharers.filter(sharer => !isBlankSharer(sharer));
+/** The song's own list, which only an album can have. */
+const ownSharers = (draft: StartDraft, song: StartSong): Sharer[] | null => (draft.kind === 'album' ? song.sharers : null);
 /** "20" or "20 %" as a number, else NaN. */
 const percentOf = (sharer: Sharer): number => Number(/^\s*(\d+)\s*%?\s*$/.exec(sharer.percent)?.[1] ?? NaN);
 const addressKey = (address: string): string => address.trim().toLowerCase();
@@ -182,8 +236,8 @@ const addressKey = (address: string): string => address.trim().toLowerCase();
 const isPayAddress = (address: string): boolean => isLightningAddress(address) && !address.includes(':');
 
 /** The people who get a share, as the feed names them. */
-export const startShares = (draft: StartDraft): { name: string; percent: number }[] =>
-  givenSharers(draft).map(sharer => ({ name: sharer.name.trim(), percent: percentOf(sharer) || 0 }));
+export const startShares = (sharers: Sharer[]): { name: string; percent: number }[] =>
+  givenSharers(sharers).map(sharer => ({ name: sharer.name.trim(), percent: percentOf(sharer) || 0 }));
 
 /** The length of the song in seconds, or null when the text is no length. Only 3:25 or 1:03:25: "3.25" could mean anything. */
 export function songSeconds(duration: string): number | null {
@@ -192,8 +246,8 @@ export function songSeconds(duration: string): number | null {
 }
 
 /** The percent of each payment that the artist gets: what the others leave. */
-export function artistShare(draft: StartDraft): number {
-  return givenSharers(draft).reduce((left, sharer) => left - (percentOf(sharer) || 0), SPLIT_TOTAL - SUPPORT_SHARE);
+export function artistShare(sharers: Sharer[]): number {
+  return givenSharers(sharers).reduce((left, sharer) => left - (percentOf(sharer) || 0), SPLIT_TOTAL - SUPPORT_SHARE);
 }
 
 /** What stops a web address from working in a feed, or null. */
@@ -228,6 +282,31 @@ function folderProblem(value: string): string | null {
   return null;
 }
 
+/** What is wrong with one list of people who share a payment. `own` is the address of the artist. */
+function sharerProblems(sharers: Sharer[], own: string): StepProblem[] {
+  const problems: StepProblem[] = [];
+  const seen = new Set<string>();
+  let shared = 0;
+  for (const sharer of sharers) {
+    const add = (name: string, message: string) => problems.push({ field: `sharer-${sharer.id}-${name}`, message });
+    const address = addressKey(sharer.address);
+    if (!sharer.name.trim()) add('name', 'Type a name.');
+    if (!isPayAddress(address)) add('address', 'Type the Lightning address of this person. It looks like an email address.');
+    else if (address === own) add('address', 'This is your own address. You get the rest without a line here.');
+    else if (COMMUNITY_SUPPORT_RECIPIENTS.some(support => support.address === address)) add('address', 'This address gets its 1% already.');
+    else if (seen.has(address)) add('address', 'This address is in the list already. Use one line for each person.');
+    seen.add(address);
+    const percent = percentOf(sharer);
+    if (!Number.isInteger(percent) || percent < 1) {
+      add('percent', 'Type a whole number, 1 or more.');
+    } else {
+      shared += percent;
+      if (shared > MOST_SHARED) add('percent', `The people here can get ${MOST_SHARED}% together at most, so that you get a part too.`);
+    }
+  }
+  return problems;
+}
+
 /** What is still missing or wrong on a page, in the order of its fields. */
 export function stepProblems(draft: StartDraft, step: StartStep): StepProblem[] {
   const problems: StepProblem[] = [];
@@ -249,41 +328,43 @@ export function stepProblems(draft: StartDraft, step: StartStep): StepProblem[] 
       optional('photoUrl', addressProblem);
       optional('website', addressProblem);
       break;
-    case 'song':
-      need('songTitle', 'Type the title of the song.');
-      need('mp3Url', 'Paste the address of your MP3.', addressProblem);
-      // Asked only for a file: without one there is nothing to measure yet.
-      if (normalizeFeedUrl(draft.mp3Url) && !addressProblem(draft.mp3Url) && songSeconds(draft.duration) === null) {
-        add('duration', 'Type how long the song is, for example 3:25.');
+    case 'music': {
+      if (!draft.kind) {
+        add('kind', 'Choose a song or an album.');
+        break;
       }
-      need('coverUrl', 'Paste the address of your cover.', addressProblem);
-      need('songText', 'Write a sentence or two about the song. Music apps show it.');
+      const album = draft.kind === 'album';
+      const release = () => {
+        need('coverUrl', 'Paste the address of your cover.', addressProblem);
+        need('releaseText', `Write a sentence or two about the ${releaseWord(draft)}. Music apps show it.`);
+      };
+      if (album) {
+        need('albumTitle', 'Type the title of the album.');
+        release();
+      }
+      const used = new Map<string, string>();
+      for (const song of releaseSongs(draft)) {
+        const field = (name: keyof StartSong) => `song-${song.guid}-${name}`;
+        const mp3 = normalizeFeedUrl(song.mp3Url);
+        const problem = mp3 ? addressProblem(mp3) : 'Paste the address of the MP3.';
+        const other = used.get(mp3);
+        if (!song.title.trim()) add(field('title'), 'Type the title of the song.');
+        add(field('mp3Url'), problem ?? (other === undefined ? null : `This is the MP3 of ${other || 'another song'} already. Each song has its own MP3.`));
+        // Asked only for a file: without one there is nothing to measure yet.
+        if (!problem && songSeconds(song.duration) === null) add(field('duration'), 'Type how long the song is, for example 3:25.');
+        if (album && song.coverUrl.trim()) add(field('coverUrl'), addressProblem(song.coverUrl));
+        if (mp3 && other === undefined) used.set(mp3, song.title.trim());
+      }
+      if (!album) release();
       break;
+    }
     case 'support': {
       optional('supportUrl', addressProblem);
-      const sharers = givenSharers(draft);
+      const lists = [draft.sharers, ...releaseSongs(draft).map(song => ownSharers(draft, song) ?? [])].map(givenSharers);
       const own = addressKey(draft.lightningAddress);
       if (own && !isPayAddress(own)) add('lightningAddress', 'This is not a Lightning address. It looks like an email address: name@wallet.com');
-      if (!own && sharers.length > 0) add('lightningAddress', 'Type your own Lightning address too, or take out the people below. A share needs a payment to share.');
-      const seen = new Set<string>();
-      let shared = 0;
-      for (const sharer of sharers) {
-        const field = (name: string) => `sharer-${sharer.id}-${name}`;
-        const address = addressKey(sharer.address);
-        if (!sharer.name.trim()) add(field('name'), 'Type a name.');
-        if (!isPayAddress(address)) add(field('address'), 'Type the Lightning address of this person. It looks like an email address.');
-        else if (address === own) add(field('address'), 'This is your own address. You get the rest without a line here.');
-        else if (COMMUNITY_SUPPORT_RECIPIENTS.some(support => support.address === address)) add(field('address'), 'This address gets its 1% already.');
-        else if (seen.has(address)) add(field('address'), 'This address is in the list already. Use one line for each person.');
-        seen.add(address);
-        const percent = percentOf(sharer);
-        if (!Number.isInteger(percent) || percent < 1) {
-          add(field('percent'), 'Type a whole number, 1 or more.');
-        } else {
-          shared += percent;
-          if (shared > MOST_SHARED) add(field('percent'), `The people here can get ${MOST_SHARED}% together at most, so that you get a part too.`);
-        }
-      }
+      if (!own && lists.some(list => list.length > 0)) add('lightningAddress', 'Type your own Lightning address too, or take out the people below. A share needs a payment to share.');
+      for (const list of lists) problems.push(...sharerProblems(list, own));
       break;
     }
     case 'check':
@@ -292,10 +373,10 @@ export function stepProblems(draft: StartDraft, step: StartStep): StepProblem[] 
       break;
     case 'online':
       if (draft.place !== 'later') break;
-      need('songFeedUrl', 'Paste the address of the song file.', feedAddressProblem);
+      need('releaseFeedUrl', `Paste the address of the ${releaseWord(draft)} file.`, feedAddressProblem);
       need('artistFeedUrl', 'Paste the address of the artist page file.', feedAddressProblem);
-      if (draft.songFeedUrl.trim() && normalizeFeedUrl(draft.songFeedUrl) === normalizeFeedUrl(draft.artistFeedUrl)) {
-        add('artistFeedUrl', 'This is the address of the song file. The artist page has its own address.');
+      if (draft.releaseFeedUrl.trim() && normalizeFeedUrl(draft.releaseFeedUrl) === normalizeFeedUrl(draft.artistFeedUrl)) {
+        add('artistFeedUrl', `This is the address of the ${releaseWord(draft)} file. The artist page has its own address.`);
       }
       break;
   }
@@ -308,24 +389,24 @@ export function furthestStep(draft: StartDraft): StartStep {
 }
 
 /** The names of the two files, which are also their names on the server. */
-export function startFileNames(draft: StartDraft): { song: string; artist: string } {
-  if (draft.songFile) return { song: draft.songFile, artist: ARTIST_FILE_NAME };
-  const song = feedFileName(draft.songTitle);
-  return { song: song === ARTIST_FILE_NAME ? song.replace(/\.xml$/, '-song.xml') : song, artist: ARTIST_FILE_NAME };
+export function startFileNames(draft: StartDraft): { release: string; artist: string } {
+  if (draft.releaseFile) return { release: draft.releaseFile, artist: ARTIST_FILE_NAME };
+  const release = feedFileName(releaseTitle(draft));
+  return { release: release === ARTIST_FILE_NAME ? release.replace(/\.xml$/, '-music.xml') : release, artist: ARTIST_FILE_NAME };
 }
 
-/** What a download settles: the name of the song file, and the guess of a size that nobody has read yet. */
-export function takenFiles(draft: StartDraft): Pick<StartDraft, 'songFile' | 'fileSize'> {
-  return { songFile: startFileNames(draft).song, fileSize: draft.fileSize || UNREAD_SIZE };
+/** What a download settles: the name of the song or album file, and the guess of each size that nobody has read yet. */
+export function takenFiles(draft: StartDraft): Pick<StartDraft, 'releaseFile' | 'songs'> {
+  return { releaseFile: startFileNames(draft).release, songs: draft.songs.map(song => (song.fileSize ? song : { ...song, fileSize: UNREAD_SIZE })) };
 }
 
 /** Where the two files are, or will be, online. Empty when the artist has not said. */
-export function startFeedUrls(draft: StartDraft): { song: string; artist: string } {
-  if (draft.place === 'later') return { song: normalizeFeedUrl(draft.songFeedUrl), artist: normalizeFeedUrl(draft.artistFeedUrl) };
+export function startFeedUrls(draft: StartDraft): { release: string; artist: string } {
+  if (draft.place === 'later') return { release: normalizeFeedUrl(draft.releaseFeedUrl), artist: normalizeFeedUrl(draft.artistFeedUrl) };
   const folder = normalizeFeedUrl(draft.folderUrl).replace(/\/+$/, '');
-  if (draft.place !== 'folder' || !folder) return { song: '', artist: '' };
+  if (draft.place !== 'folder' || !folder) return { release: '', artist: '' };
   const names = startFileNames(draft);
-  return { song: `${folder}/${names.song}`, artist: `${folder}/${names.artist}` };
+  return { release: `${folder}/${names.release}`, artist: `${folder}/${names.artist}` };
 }
 
 const payee = (name: string, address: string, split: number): ValueRecipient =>
@@ -334,32 +415,35 @@ const payee = (name: string, address: string, split: number): ValueRecipient =>
 export interface StartFeeds {
   album: Album;
   publisher: PublisherFeed;
-  songXml: string;
+  releaseXml: string;
   artistXml: string;
 }
 
-/** The song feed and the publisher feed ("artist page") of a draft. The same draft gives the same files. */
+/** The song or album feed and the publisher feed ("artist page") of a draft. The same draft gives the same files. */
 export function buildStartFeeds(draft: StartDraft): StartFeeds {
   const names = startFileNames(draft);
   // Only addresses that were known before the download can be in the files.
-  const urls = draft.place === 'folder' ? startFeedUrls(draft) : { song: '', artist: '' };
+  const urls = draft.place === 'folder' ? startFeedUrls(draft) : { release: '', artist: '' };
   const author = draft.artistName.trim();
-  const title = draft.songTitle.trim();
+  const title = releaseTitle(draft);
   const cover = normalizeFeedUrl(draft.coverUrl);
-  const mp3 = normalizeFeedUrl(draft.mp3Url);
   const supportUrl = normalizeFeedUrl(draft.supportUrl);
-  const seconds = songSeconds(draft.duration) ?? 0;
-  const measured = /^\d+$/.test(draft.fileSize);
-  const sharers = draft.lightningAddress.trim() ? givenSharers(draft) : [];
-  const recipients = (share: number, others: ValueRecipient[]): ValueRecipient[] =>
-    draft.lightningAddress.trim() ? [payee(author, draft.lightningAddress, share), ...others, ...createSupportRecipients()] : [];
+  const songs = releaseSongs(draft);
+  /** The artist gets what the others leave. No address, no payments. */
+  const recipients = (sharers: Sharer[]): ValueRecipient[] => (draft.lightningAddress.trim()
+    ? [
+      payee(author, draft.lightningAddress, artistShare(sharers)),
+      ...givenSharers(sharers).map(sharer => payee(sharer.name, sharer.address, percentOf(sharer))),
+      ...createSupportRecipients()
+    ]
+    : []);
 
   const shared = {
     author,
     // RSS wants a page to link to. The support page is one that the artist has.
     link: normalizeFeedUrl(draft.website) || supportUrl,
     language: draft.language,
-    explicit: draft.explicit,
+    explicit: songs.some(song => song.explicit),
     pubDate: draft.publishedAt,
     lastBuildDate: draft.changedAt,
     funding: supportUrl ? [{ url: supportUrl, text: `Support ${author}` }] : []
@@ -370,27 +454,33 @@ export function buildStartFeeds(draft: StartDraft): StartFeeds {
     ...emptyAlbum,
     ...shared,
     title,
-    description: draft.songText.trim(),
-    podcastGuid: draft.songFeedGuid,
+    description: draft.releaseText.trim(),
+    podcastGuid: draft.releaseFeedGuid,
     imageUrl: cover,
-    value: {
-      ...emptyAlbum.value,
-      recipients: recipients(artistShare(draft), sharers.map(sharer => payee(sharer.name, sharer.address, percentOf(sharer))))
-    },
-    tracks: [{
-      ...createEmptyTrack(1),
-      title,
-      description: draft.songText.trim(),
-      guid: draft.trackGuid,
-      pubDate: draft.publishedAt,
-      enclosureUrl: mp3,
-      enclosureType: getAudioMimeType(mp3),
-      enclosureLength: measured ? draft.fileSize : String(seconds * ESTIMATED_BYTES_PER_SECOND),
-      enclosureLengthGuess: !measured,
-      duration: secondsToHHMMSS(seconds),
-      explicit: draft.explicit
-    }],
-    sourceFileName: names.song
+    value: { ...emptyAlbum.value, recipients: recipients(draft.sharers) },
+    tracks: songs.map((song, i) => {
+      const mp3 = normalizeFeedUrl(song.mp3Url);
+      const seconds = songSeconds(song.duration) ?? 0;
+      const measured = /^\d+$/.test(song.fileSize);
+      const own = draft.lightningAddress.trim() ? ownSharers(draft, song) : null;
+      return {
+        ...createEmptyTrack(i + 1),
+        title: song.title.trim(),
+        // The text is about the release: on an album it says nothing about one song.
+        description: draft.kind === 'album' ? '' : draft.releaseText.trim(),
+        guid: song.guid,
+        pubDate: draft.publishedAt,
+        enclosureUrl: mp3,
+        enclosureType: getAudioMimeType(mp3),
+        enclosureLength: measured ? song.fileSize : String(seconds * ESTIMATED_BYTES_PER_SECOND),
+        enclosureLengthGuess: !measured,
+        duration: secondsToHHMMSS(seconds),
+        explicit: song.explicit,
+        trackArtUrl: draft.kind === 'album' ? normalizeFeedUrl(song.coverUrl) : '',
+        ...(own ? { overrideValue: true, value: { ...emptyAlbum.value, recipients: recipients(own) } } : {})
+      };
+    }),
+    sourceFileName: names.release
   };
   Object.assign(album, linkPublisher(album, { feedGuid: draft.artistFeedGuid, feedUrl: urls.artist }));
 
@@ -402,19 +492,19 @@ export function buildStartFeeds(draft: StartDraft): StartFeeds {
     description: draft.artistText.trim() || `Music by ${author}`,
     podcastGuid: draft.artistFeedGuid,
     imageUrl: normalizeFeedUrl(draft.photoUrl) || cover,
-    value: { ...emptyPublisher.value, recipients: recipients(SPLIT_TOTAL - SUPPORT_SHARE, []) },
-    remoteItems: [{ ...createEmptyRemoteItem(), feedGuid: draft.songFeedGuid, feedUrl: urls.song, title, image: cover }],
+    value: { ...emptyPublisher.value, recipients: recipients([]) },
+    remoteItems: [{ ...createEmptyRemoteItem(), feedGuid: draft.releaseFeedGuid, feedUrl: urls.release, title, image: cover }],
     sourceFileName: names.artist,
     ...(urls.artist ? { sourceUrl: urls.artist } : {})
   };
 
-  return { album, publisher, songXml: generateRssFeed(album), artistXml: generatePublisherRssFeed(publisher) };
+  return { album, publisher, releaseXml: generateRssFeed(album), artistXml: generatePublisherRssFeed(publisher) };
 }
 
 /** The editor's "Should fix" rules that a complete draft can still meet, in the words of these pages. */
 const NOTES: Partial<Record<IssueCode, string>> = {
   'channel-link-missing': 'You gave no website and no support link. The files work, but some feed checkers ask for a link.',
-  'track-size-guess': 'MSP could not read the size of your MP3, so the size in the file is a guess. Apps can show the wrong download size.',
+  'track-size-guess': 'MSP could not read the size of an MP3, so its size in the file is a guess. Apps can show the wrong download size.',
   'url-http': 'One of your addresses starts with http://. Some apps refuse it. Use https:// if your website has it.'
 };
 

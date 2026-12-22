@@ -2,12 +2,12 @@
 // tell the music apps. Nothing here runs before the artist presses a button.
 import { apiFetch } from './api';
 import { formatRFC822Date } from './dateUtils';
-import type { StartDraft } from './startFeeds';
+import { releaseWord, type StartDraft } from './startFeeds';
 import { normalizeFeedUrl } from './urlValidation';
 import { isGuardRefusal } from './verifyFeedUrl';
 import { parseRssFeed } from './xmlParser';
 
-export type StartFile = 'song' | 'artist';
+export type StartFile = 'release' | 'artist';
 type Send = typeof apiFetch;
 
 export type FileCheck =
@@ -17,7 +17,6 @@ export type FileCheck =
   /** MSP could not look. The file can be fine, so the artist may go on. */
   | { state: 'unread'; message: string };
 
-const NAMES: Record<StartFile, string> = { song: 'your song file', artist: 'your artist page' };
 const NOT_A_FEED = 'There is something at this address, but not the file. Copy the address of the file itself, not of the page that shows it.';
 
 /** Compare a file that is online with the draft it was made from. */
@@ -30,9 +29,10 @@ export function readFileCheck(xml: string, which: StartFile, draft: StartDraft):
   } catch {
     return wrong(NOT_A_FEED);
   }
-  const guids: Record<StartFile, string> = { song: draft.songFeedGuid, artist: draft.artistFeedGuid };
-  const other: StartFile = which === 'song' ? 'artist' : 'song';
-  if (online.podcastGuid === guids[other]) return wrong(`This is ${NAMES[other]}. ${which === 'song' ? 'The song file' : 'The artist page'} must be here. Did the two files change places?`);
+  const guids: Record<StartFile, string> = { release: draft.releaseFeedGuid, artist: draft.artistFeedGuid };
+  const other: StartFile = which === 'release' ? 'artist' : 'release';
+  const word = releaseWord(draft);
+  if (online.podcastGuid === guids[other]) return wrong(`This is ${other === 'release' ? `your ${word} file` : 'your artist page'}. ${which === 'release' ? `The ${word} file` : 'The artist page'} must be here. Did the two files change places?`);
   if (online.podcastGuid !== guids[which]) return wrong('This is another feed, not the file that you downloaded here.');
   const date = Date.parse(online.lastBuildDate);
   if (!Number.isFinite(date) || formatRFC822Date(new Date(date)) !== draft.changedAt) {
@@ -80,8 +80,8 @@ export type TellResult =
 export async function tellApps(url: string, which: StartFile, draft: StartDraft, force: boolean, send: Send = apiFetch): Promise<TellResult> {
   const params = new URLSearchParams({
     url: normalizeFeedUrl(url),
-    guid: which === 'song' ? draft.songFeedGuid : draft.artistFeedGuid,
-    medium: which === 'song' ? 'music' : 'publisher'
+    guid: which === 'release' ? draft.releaseFeedGuid : draft.artistFeedGuid,
+    medium: which === 'release' ? 'music' : 'publisher'
   });
   if (force) params.set('force', '1');
   const failed: TellResult = { state: 'failed', message: 'MSP could not send the message now. Try again in a minute.' };

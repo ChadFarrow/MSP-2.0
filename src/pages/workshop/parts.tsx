@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ARTWORK_MAX_PX, ARTWORK_MIN_PX } from '../../utils/artworkSize';
 import { downloadBlob } from './download';
 import { RequiredMark } from '../start/fields';
+import { Cloudflare } from './Cloudflare';
 import {
   clock, coverFileName, emptyRelease, folderName, folderUrl, isSingle, makeBundle, openInEditor, plural, problemOf, readFiles, releaseName,
   SAMPLE, songFileName, withFound, word, type Cover, type Found, type Release
@@ -235,7 +236,7 @@ export function EditorButton({ r }: { r: Release }) {
 }
 
 /** The last two pages of both try-outs: choose the place, then put the folder online. */
-export function Finish({ r, set, view, go, onBack }: { r: Release; set: (change: Partial<Release>) => void; view: 'place' | 'online'; go: (view: 'place' | 'online') => void; onBack: () => void }) {
+function OwnWebsite({ r, set, view, go, onBack }: { r: Release; set: (change: Partial<Release>) => void; view: 'place' | 'online'; go: (view: 'place' | 'online') => void; onBack: () => void }) {
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState<'' | 'busy' | 'done' | 'failed'>('');
   const [checked, setChecked] = useState<'' | 'busy' | 'done'>('');
@@ -263,7 +264,7 @@ export function Finish({ r, set, view, go, onBack }: { r: Release; set: (change:
   if (view === 'place') {
     return (
       <>
-        <p className="start-lead">Apps play your music from your own website, or from storage that you own. Tell MSP where, and MSP writes every address for you.</p>
+        <p className="start-lead">Your music stays on your own website, or in storage that you have already. Tell MSP where, and MSP writes every address for you.</p>
         <div className="start-field">
           <label className="start-label" htmlFor="start-folderUrl">Where will you put the folder “{folderName(r)}”?<RequiredMark /></label>
           <input id="start-folderUrl" className="form-input" inputMode="url" autoCapitalize="off" spellCheck={false} placeholder="https://yourwebsite.com/music" value={r.place}
@@ -281,15 +282,7 @@ export function Finish({ r, set, view, go, onBack }: { r: Release; set: (change:
             <p className="start-hint">And two small files that the music apps read. The new names have no spaces, so each address works.</p>
           </div>
         )}
-        <details className="start-details">
-          <summary>I have no website yet</summary>
-          <p>You need one place on the internet that is yours. Two ways:</p>
-          <ul>
-            <li><strong>Your own website.</strong> If you can add a folder with files to it, that is enough.</li>
-            <li><strong>Storage that you own,</strong> for example Cloudflare R2 (MSP has a guide), DigitalOcean Spaces or Backblaze B2.</li>
-          </ul>
-          <p>MSP does not keep your music, so you can move it at any time.</p>
-        </details>
+        <p className="ws-other">No website? <button type="button" className="start-link" onClick={() => set({ home: 'cloudflare' })}>Set up my own storage with Cloudflare</button></p>
         <div className="start-nav">
           <button type="button" className="btn btn-secondary" onClick={onBack}>Back</button>
           <EditorButton r={r} />
@@ -333,6 +326,11 @@ export function Finish({ r, set, view, go, onBack }: { r: Release; set: (change:
       </div>
     </>
   );
+}
+
+/** The last two steps: where the music will be, and putting it there. */
+export function Finish(props: { r: Release; set: (change: Partial<Release>) => void; view: 'place' | 'online'; go: (view: 'place' | 'online') => void; onBack: () => void }) {
+  return props.r.home === 'own' ? <OwnWebsite {...props} /> : <Cloudflare {...props} />;
 }
 
 export type View = 'songs' | 'place' | 'online';

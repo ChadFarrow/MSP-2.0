@@ -41,16 +41,16 @@ export function DropPage() {
             <p className="ws-drop-big">Drop your songs and your cover here</p>
             <p>A whole folder works too.</p>
             <FileButton label="Choose files" primary multiple accept={`${MUSIC},${PICTURES}`} onFiles={files => void add(files)} />
-            <p className="start-hint">They stay on your computer. MSP uploads nothing.</p>
+            <p className="start-hint">In this try-out they stay on your computer.</p>
           </div>
           {message}
           <p className="ws-or">No songs at hand? <button type="button" className="start-link" disabled={busy} onClick={() => void add(sampleFiles())}>Try it with three sample songs</button></p>
           <ol className="ws-three">
             <li><strong>Drop your songs.</strong> You see your album at once.</li>
-            <li><strong>Say where they will be.</strong> One address, not one for each song.</li>
-            <li><strong>Upload one folder.</strong> MSP checks it and tells the apps.</li>
+            <li><strong>Connect your own storage.</strong> MSP sets it up with you, one time only.</li>
+            <li><strong>Press one button.</strong> MSP puts the songs there and tells the apps.</li>
           </ol>
-          <p className="start-hint">Free, and no account. The music stays yours, and you can move it at any time.</p>
+          <p className="start-hint">MSP does not keep your music. You host it yourself, and you can move it at any time.</p>
         </main>
       </div>
     );
@@ -60,10 +60,10 @@ export function DropPage() {
     <div className="start-page" {...drop}>
       <DemoBar />
       <main className="ws-main">
-        <Steps names={['Your songs', 'The place', 'Put it online']} now={view === 'songs' ? 0 : view === 'place' ? 1 : 2} />
+        <Steps names={['Your songs', 'Your storage', 'Put it online']} now={view === 'songs' ? 0 : view === 'place' ? 1 : 2} />
         <div className="ws-two">
           <section className={over ? 'ws-over' : undefined}>
-            <h1>{view === 'songs' ? 'Is this right?' : view === 'place' ? 'Where will your music be?' : 'Put it online'}</h1>
+            <h1>{view === 'songs' ? 'Is this right?' : view === 'place' ? r.home === 'own' ? 'Where will your music be?' : 'Connect your storage' : 'Put it online'}</h1>
             {view === 'songs' ? (
               <>
                 <p>MSP filled this in from your files. Correct what is wrong.</p>
@@ -108,7 +108,7 @@ export function DropPage() {
                 {tried && missing.length > 0 && <p className="start-error" role="alert">{missing.length === 1 ? 'One thing is' : `${missing.length} things are`} missing or wrong.</p>}
                 <div className="start-nav">
                   <EditorLater />
-                  <button type="button" className="btn btn-primary" onClick={next}>Next: the place</button>
+                  <button type="button" className="btn btn-primary" onClick={next}>Next: your storage</button>
                 </div>
               </>
             ) : <Finish r={r} set={set} view={view} go={go} onBack={() => go('songs')} />}

@@ -67,10 +67,10 @@ export function SamplePage() {
       <div className="start-page">
         <DemoBar />
         <main className="ws-main">
-          <Steps names={['Make it yours', 'The place', 'Put it online']} now={view === 'place' ? 1 : 2} />
+          <Steps names={['Make it yours', 'Your storage', 'Put it online']} now={view === 'place' ? 1 : 2} />
           <div className="ws-two">
             <section>
-              <h1>{view === 'place' ? 'Where will your music be?' : 'Put it online'}</h1>
+              <h1>{view === 'place' ? r.home === 'own' ? 'Where will your music be?' : 'Connect your storage' : 'Put it online'}</h1>
               <Finish r={r} set={set} view={view} go={go} onBack={() => go('songs')} />
             </section>
             <aside aria-label="Preview"><p className="ws-caption">Your {word(r)}. No sample part is left.</p><AlbumView r={r} /></aside>
@@ -84,7 +84,7 @@ export function SamplePage() {
     <div className={`start-page${part ? ' ws-sheet-open' : ''}`} {...drop}>
       <DemoBar />
       <main className="ws-main">
-        <Steps names={['Make it yours', 'The place', 'Put it online']} now={0} />
+        <Steps names={['Make it yours', 'Your storage', 'Put it online']} now={0} />
         <div className="ws-two ws-two-sample">
           <section>
             <h1>{open.length === 6 ? 'This is an album in a music app' : open.length > 0 ? 'Make it yours' : `“${releaseName(r)}” is yours now`}</h1>
@@ -103,7 +103,7 @@ export function SamplePage() {
                 <div className="ws-row">
                   {open.length > 0
                     ? <button type="button" className="btn btn-primary" onClick={() => pick(open[0])}>{open.length === 6 ? 'Put in my songs' : `Change: ${PART_NAMES[open[0]]}`}</button>
-                    : <button type="button" className="btn btn-primary" onClick={() => go('place')}>Next: the place</button>}
+                    : <button type="button" className="btn btn-primary" onClick={() => go('place')}>Next: your storage</button>}
                 </div>
               </>
             ) : (

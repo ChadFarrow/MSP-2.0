@@ -31,11 +31,17 @@ export interface Release {
   noSupport: boolean;
   /** Where on the website the folder goes. */
   place: string;
+  /** The artist's own storage at Cloudflare that MSP sets up, or a website that they run themselves. */
+  home: 'cloudflare' | 'own';
+  /** The pretend set-up at Cloudflare: 0 nothing, 1 account, 2 storage, 3 MSP may set it up. */
+  setUp: number;
+  /** The artist's own domain, if they have one. */
+  domain: string;
 }
 
 export const emptyRelease = (): Release => ({
   base: createStartDraft(navigator.language),
-  artist: '', title: '', about: '', cover: null, songs: [], supportUrl: '', lightning: '', noSupport: false, place: ''
+  artist: '', title: '', about: '', cover: null, songs: [], supportUrl: '', lightning: '', noSupport: false, place: '', home: 'cloudflare', setUp: 0, domain: ''
 });
 
 export const SAMPLE = {
@@ -194,7 +200,13 @@ export const songFileName = (r: Release, i: number): string =>
   `${String(i + 1).padStart(2, '0')}-${toFileNamePart(r.songs[i].title, { fallback: 'song' })}.${extension(r.songs[i].file.name, 'mp3')}`;
 export const coverFileName = (r: Release): string => `cover.${r.cover?.file.type === 'image/png' ? 'png' : 'jpg'}`;
 export const folderName = (r: Release): string => toFileNamePart(releaseName(r), { fallback: 'my-music' });
-export const folderUrl = (r: Release): string => (r.place.trim() ? `${r.place.trim().replace(/\/+$/, '')}/${folderName(r)}` : '');
+/** The free address that Cloudflare gives: a name for the storage, then the name of the account. */
+export const freeAddress = (r: Release): string => `https://music.${toFileNamePart(r.artist, { fallback: 'my-name' }).slice(0, 50).replace(/-+$/, '')}.workers.dev`;
+/** What was typed as a domain, as an address: "music.example.com" is enough. */
+const domainName = (r: Release): string => r.domain.trim().replace(/^https:\/\//i, '').replace(/\/+$/, '').toLowerCase();
+export const isDomain = (r: Release): boolean => /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(domainName(r));
+const placeOf = (r: Release): string => (r.home === 'own' ? r.place.trim() : r.setUp < 3 ? '' : r.domain.trim() ? `https://${domainName(r)}` : freeAddress(r));
+export const folderUrl = (r: Release): string => (placeOf(r) ? `${placeOf(r).replace(/\/+$/, '')}/${folderName(r)}` : '');
 
 /** The same draft as /start has at its page 5, so the same code makes the feeds. */
 export function toDraft(r: Release): StartDraft {

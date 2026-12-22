@@ -130,3 +130,32 @@
   .ws-two-sample .ws-panel-on { position: fixed; z-index: 5; inset: auto 0 0; max-height: 62vh; overflow-y: auto; border-radius: 20px 20px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, .5); }
   .ws-sheet-open { padding-bottom: 62vh; }
 }
+
+/* The storage step: Cloudflare, set up by MSP. */
+.ws-need { margin-bottom: 1.25rem; }
+.ws-need ul, .ws-allow ul { margin: 0 0 .75rem; padding-left: 1.25rem; }
+.ws-main .ws-other { margin: .75rem 0 0; }
+.ws-cfs { list-style: none; margin: 0 0 1rem; padding: 0; }
+.ws-cf { display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: .9rem; padding: 1rem 0; border-top: 1px solid var(--border-color); }
+.ws-cf h2 { margin: .2rem 0 .35rem; font-size: 1.1rem; }
+.ws-cf p:last-child { margin-bottom: 0; }
+.ws-cf-later h2 { color: var(--text-secondary); font-weight: 500; margin-bottom: 0; }
+.ws-cf-no { display: grid; place-items: center; width: 2rem; height: 2rem; border: 1px solid var(--border-color); border-radius: 50%; font-weight: 700; }
+.ws-cf-now .ws-cf-no { border-color: transparent; background: var(--accent-gradient); color: #fff; }
+.ws-cf-done .ws-cf-no { border-color: var(--success-text); color: var(--success-text); }
+.ws-cf .btn, .ws-big { min-height: 44px; }
+.ws-allow { margin-bottom: 1rem; padding: 1rem; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-tertiary); }
+.ws-choice { display: grid; gap: .6rem; margin: 0 0 1rem; padding: 0; border: 0; }
+.ws-choice legend { margin-bottom: .6rem; }
+.ws-choice label { display: flex; gap: .75rem; padding: .8rem 1rem; border: 1px solid var(--border-color); border-radius: var(--radius-md); cursor: pointer; }
+.ws-choice label:has(:checked) { border-color: var(--accent-primary); background: var(--accent-bg-subtle); }
+.ws-choice label > span { display: grid; gap: .2rem; min-width: 0; }
+.ws-choice strong { color: var(--text-primary); }
+.ws-choice code, .ws-links code { overflow-wrap: anywhere; }
+.ws-choice input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--accent-primary); }
+.ws-jobs { list-style: none; margin: 0 0 1rem; padding: 0; }
+.ws-jobs li { padding: .45rem 0; border-bottom: 1px solid var(--border-color); overflow-wrap: anywhere; }
+.ws-jobs span { display: inline-block; width: 1.4rem; font-weight: 700; }
+.ws-job-done span { color: var(--success-text); }
+.ws-job-now { color: var(--text-primary); font-weight: 600; }
+.ws-end { margin-top: 1rem; }

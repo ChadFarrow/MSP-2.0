@@ -41,7 +41,7 @@ export function NeedStep() {
         <p>Put them in one of these places, then come back. Your answers stay in this browser.</p>
         <ul>
           <li><strong>Your own website.</strong> Upload them with the file manager of your website.</li>
-          <li><strong>A site builder,</strong> such as Bandzoogle. Look for its files or media page. Ask if it takes XML files too.</li>
+          <li><strong>A site builder</strong> that you use already. Look for its files or media page. Ask if it takes XML files too.</li>
           <li><strong>Storage that you own,</strong> such as Cloudflare R2. <a href={R2_GUIDE} target="_blank" rel="noopener noreferrer">Read the guide for R2</a>.</li>
           <li><strong>A paid media plan.</strong> It takes the songs and the cover, but often not the two files that you get at the end.</li>
         </ul>

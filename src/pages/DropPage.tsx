@@ -1,32 +1,40 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
-import { droppedFiles, PICTURE_TYPES, readFiles, SONG_TYPES, withFound, type FoundFiles } from '../utils/dropFiles';
-import { emptyRelease, fromDraft, isTaken, missingFields, releaseName, siteProblem, supportProblems, takeDraft, type DropRelease } from '../utils/dropRelease';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
+import { changeRelease, newEntry, NO_MUSIC, sameContent, settle, takeCatalog, withTold, type Music } from '../utils/dropCatalog';
+import { droppedFiles, readFiles, withFound } from '../utils/dropFiles';
+import { isZip, openMusic, unzip, type Given } from '../utils/dropOpen';
+import { isTaken, missingFields, releaseName, siteProblem, supportProblems, type DropRelease } from '../utils/dropRelease';
 import { makeZip, MAX_ZIP_BYTES } from '../utils/dropZip';
-import { createStartDraft, releaseTitle, type StartDraft } from '../utils/startFeeds';
-import { dropDraftStorage } from '../utils/storage';
+import type { Told } from '../utils/startFeeds';
 import { AlbumView } from './drop/AlbumView';
-import { FileButton } from './drop/FileButton';
+import { DoneStep } from './drop/DoneStep';
+import { MusicStep } from './drop/MusicStep';
 import { OnlineStep } from './drop/OnlineStep';
-import { PlaceStep } from './drop/PlaceStep';
+import { PlaceStep, type Home } from './drop/PlaceStep';
 import { SongsStep } from './drop/SongsStep';
-import { OnlineStep as DonePage } from './start/finish';
+import { StartView } from './drop/StartView';
+import { useMusic } from './drop/useMusic';
 import './start.css';
 import './drop/drop.css';
 
 // The 192px logo in public/, never assets/msp-logo.png (1.8 MB, see CLAUDE.md).
 const mspLogo = '/msp-logo-192.png';
 
-const VIEWS = ['songs', 'place', 'online'] as const;
-type View = (typeof VIEWS)[number];
-const NAMES: Record<View, string> = { songs: 'Your songs', place: 'Your website', online: 'Put it online' };
-const TITLES: Record<View, string> = { songs: 'Is this right?', place: 'Where will your music be?', online: 'Put it online' };
-const hashView = (): View => VIEWS.find(view => view === window.location.hash.slice(1)) ?? 'songs';
-
+type View = 'start' | 'music' | 'songs' | 'place' | 'online' | 'done';
+const STEPS: { view: View; name: string }[] = [{ view: 'songs', name: 'Your songs' }, { view: 'place', name: 'Where they live' }, { view: 'online', name: 'Put it online' }];
+const TITLES: Record<Exclude<View, 'done'>, string> = {
+  start: 'Put your music in open music apps', music: 'Your music', songs: 'Is this right?', place: 'Where will your songs live?', online: 'Put it online'
+};
 const MESSAGES: Record<string, string> = {
   artist: 'Type your artist name.',
   title: 'Type the title of the album.',
-  cover: 'Choose a cover: a square JPG or PNG, 1400 to 3000 pixels wide.'
+  cover: 'Choose a cover: a square JPG or PNG, 1400 to 3000 pixels wide.',
+  songs: 'Add one song or more.'
 };
+const SAMPLE = ['01-first-light.mp3', '02-slow-train-home.mp3', '03-kitchen-radio.mp3', 'cover.jpg'];
+
+const problems = (r: DropRelease, base: Music['entries'][number]['base']): string[] => [...missingFields(r), ...Object.keys(supportProblems(r, base))];
+
+const goTo = (to: string): void => { window.location.hash = to; };
 
 function saveBlob(blob: Blob, name: string): void {
   const link = document.createElement('a');
@@ -37,198 +45,229 @@ function saveBlob(blob: Blob, name: string): void {
 }
 
 /**
- * "Add your songs" (/add): the first release from the files on the artist's computer. MSP reads the
- * titles, the order and the cover from the files, and gives back one folder to upload. No file
- * leaves the browser. Hidden for now: nothing links here.
+ * "Add your songs" (/add): all the music of an artist, made from the files on their computer. The browser
+ * holds it while they work, and gives back one ZIP: to upload, and to open here again. No file goes to
+ * MSP's server. Hidden for now: nothing links here.
  */
 export function DropPage() {
-  /** GUIDs, dates and file names. After a download also the answers, which stay in the browser. */
-  const [base, setBase] = useState<StartDraft>(() => dropDraftStorage.load() ?? createStartDraft(navigator.language));
-  const [r, setR] = useState<DropRelease>(() => emptyRelease(base));
-  /** The release as it was in the last download of this visit. Any change makes it another one. */
-  const [taken, setTaken] = useState<DropRelease | null>(null);
+  const { music, setMusic, loading, kept } = useMusic();
+  const { entries, last, sample } = music;
   const [reading, setReading] = useState(0);
   const [notes, setNotes] = useState<string[]>([]);
-  const [asked, setAsked] = useState<View>(hashView);
-  const [tried, setTried] = useState<View | null>(null);
+  const [hash, setHash] = useState(window.location.hash.slice(1));
+  const [tried, setTried] = useState('');
+  const [home, setHome] = useState<Home | null>(null);
   const [over, setOver] = useState(false);
-  const [kept, setKept] = useState(true);
   const heading = useRef<HTMLHeadingElement>(null);
-  const latest = useRef({ r, base });
-  useEffect(() => { latest.current = { r, base }; }, [r, base]);
+  const latest = useRef(music);
+  useEffect(() => { latest.current = music; }, [music]);
 
-  const hasFiles = r.songs.length > 0;
-  const support = supportProblems(r, base);
-  const missing = [...missingFields(r), ...Object.keys(support)];
-  const wrongSite = siteProblem(r.site, base);
-  // The page in the address, but never one past a page that still needs something.
-  const furthest: View = !hasFiles ? (isTaken(base) ? 'online' : 'songs') : missing.length > 0 ? 'songs' : wrongSite ? 'place' : 'online';
-  const view: View = !hasFiles ? (asked === 'online' ? furthest : 'songs') : VIEWS[Math.min(VIEWS.indexOf(asked), VIEWS.indexOf(furthest))];
-  const draft = hasFiles && furthest === 'online' ? takeDraft(r, base) : base;
-  const told = view === 'online' && base.told.release !== 'no' && base.told.artist !== 'no' && (!hasFiles || taken === r);
+  const [name, guid] = hash.split('/');
+  const unready = entries.find(({ r, base }) => problems(r, base).length > 0);
+  const site = entries[0]?.r.site ?? '';
+  const wrongSite = entries[0] ? siteProblem(site, entries[0].base) : null;
+  const now = useMemo(() => (entries.length > 0 && !entries.some(({ r, base }) => problems(r, base).length > 0) ? takeCatalog({ entries, last, sample }) : null), [entries, last, sample]);
+  const taken = sameContent(now, last);
+  // The dates of the download, not of this moment.
+  const catalog = taken ? last! : now;
+  const first = !entries.some(({ base }) => isTaken(base));
+  const allTold = taken && !wrongSite && catalog!.told !== 'no' && catalog!.releases.every(draft => draft.told.release !== 'no');
 
-  const set = useCallback((change: Partial<DropRelease>) => setR(now => ({ ...now, ...change })), []);
-  const store = useCallback((next: StartDraft) => { setBase(next); setKept(dropDraftStorage.save(next)); }, []);
-
-  const take = (found: FoundFiles) => {
-    const now = latest.current;
-    if (now.r.songs.length === 0 && isTaken(now.base) && found.songs.length > 0) {
-      const same = fromDraft(found.songs, found.cover ?? now.r.cover, now.base);
-      if (same) {
-        setR(same);
-        return;
-      }
-      if (!window.confirm(`These are other songs than in “${releaseTitle(now.base)}”. Start a new release? It gets a new artist page. For a second release of the same artist, use the full editor, so that both are on one artist page.`)) return;
-      dropDraftStorage.clear();
-      const fresh = createStartDraft(navigator.language);
-      setBase(fresh);
-      setR(withFound({ ...emptyRelease(fresh), cover: now.r.cover }, found));
-      return;
-    }
-    setR(before => withFound(before, found));
+  const shown = entries.find(({ base }) => base.releaseFeedGuid === guid) ?? (entries.length === 1 ? entries[0] : undefined);
+  // The page in the address, but never one that still waits for another.
+  const ask = (view: string): View => {
+    if (entries.length === 0) return 'start';
+    if (view === 'songs' && shown) return 'songs';
+    if ((view === 'place' || view === 'online') && catalog) return view === 'place' || wrongSite ? 'place' : allTold ? 'done' : 'online';
+    return view === '' && first && shown ? 'songs' : 'music';
   };
-  const add = async (files: File[] | Promise<File[]>) => {
+  const view = ask(name);
+  const next = unready ? `#songs/${unready.base.releaseFeedGuid}` : wrongSite ? '#place' : '#online';
+
+  const set = useCallback((id: string, change: Partial<DropRelease>) => setMusic(before => ({ ...before, entries: changeRelease(before.entries, id, change) })), [setMusic]);
+
+  const replace = (given: Music) => {
+    const have = latest.current;
+    if (have.entries.length > 0 && !window.confirm('MSP has other music open here. Close it, and open this copy? What is not in a ZIP file is lost.')) return;
+    setMusic(given);
+    setHome(null);
+    goTo('music');
+  };
+
+  /** `to`: the release that gets the songs. Without it they make a new one. */
+  const add = async (from: Given[] | Promise<Given[]>, to?: string, isSample = false) => {
     setReading(n => n + 1);
     setNotes([]);
     try {
-      const found = await readFiles(await files, latest.current.r.songs);
-      take(found);
-      setNotes(found.notes.length > 0 || found.songs.length > 0 || found.cover ? found.notes : ['MSP found no song and no picture there.']);
+      let given = await from;
+      given = [...given.filter(one => !isZip(one)), ...(await Promise.all(given.filter(isZip).map(one => unzip(one.file)))).flat()];
+      const opened = await openMusic(given);
+      if (opened) {
+        if ('problem' in opened) setNotes([opened.problem]);
+        else replace(opened.music);
+      } else {
+        const target = latest.current.entries.find(({ base }) => base.releaseFeedGuid === to);
+        const found = await readFiles(given.map(({ file }) => file), target?.r.songs ?? []);
+        const has = ({ file }: { file: File }) => (one: { file: File }) => one.file.size === file.size;
+        const same = !target && found.songs.length > 0 && latest.current.entries.find(({ r }) => found.songs.every(song => r.songs.some(has(song))));
+        if (same) {
+          setNotes([`These songs are in “${releaseName(same.r)}” already.`]);
+        } else if (target) {
+          setMusic(before => ({ ...before, entries: before.entries.map(entry => (entry.base.releaseFeedGuid === to ? { ...entry, r: withFound(entry.r, found) } : entry)) }));
+          setNotes(found.notes.length > 0 || found.songs.length > 0 || found.cover ? found.notes : ['MSP found no song and no picture there.']);
+        } else if (found.songs.length === 0) {
+          setNotes(found.notes.length > 0 ? found.notes : [found.cover ? 'MSP found a picture, but no song. Choose your songs and your cover together.' : 'MSP found no song there.']);
+        } else {
+          const entry = newEntry(latest.current, navigator.language);
+          setMusic(before => ({ ...before, entries: [{ ...entry, r: withFound(entry.r, found) }, ...before.entries], sample: before.sample || isSample }));
+          setNotes(found.notes);
+          setTried('');
+          goTo(`songs/${entry.base.releaseFeedGuid}`);
+        }
+      }
     } catch {
       setNotes(['MSP could not read these files. Choose them again.']);
     }
     setReading(n => n - 1);
   };
+  const addFiles = (files: File[], to?: string) => add(files.map(file => ({ path: file.webkitRelativePath || file.name, file })), to);
+  const addSample = () => add(Promise.all(SAMPLE.map(async file => {
+    const response = await fetch(`/sample-music/${file}`);
+    if (!response.ok) throw new Error('no sample');
+    const blob = await response.blob();
+    return { path: file, file: new File([blob], file, { type: blob.type }) };
+  })), undefined, true);
 
   const download = async () => {
-    if (r.songs.reduce((sum, song) => sum + song.file.size, r.cover?.file.size ?? 0) > MAX_ZIP_BYTES) throw new Error('too big for one ZIP');
-    const next = takeDraft(r, base);
-    const { blob, name } = await makeZip(r, next);
-    saveBlob(blob, name);
-    store(next);
-    setTaken(r);
+    const { entries: these } = latest.current;
+    if (these.reduce((sum, { r }) => r.songs.reduce((all, song) => all + song.file.size, sum + (r.cover?.file.size ?? 0)), 0) > MAX_ZIP_BYTES) throw new Error('too big for one ZIP');
+    const taking = takeCatalog(latest.current);
+    const { blob, name: file } = await makeZip(these, taking);
+    saveBlob(blob, file);
+    setMusic(before => settle(before, taking));
+  };
+  const setTold = (about: Music['last'], told: Record<string, Told>) => setMusic(before => (before.last && sameContent(before.last, about) ? settle(before, withTold(before.last, told)) : before));
+
+  const takeOut = (id: string) => {
+    const entry = entries.find(({ base }) => base.releaseFeedGuid === id);
+    if (!entry || !window.confirm(`Take “${releaseName(entry.r) || 'this release'}” out of your music? ${isTaken(entry.base) ? 'It also goes off your artist page. Its files stay on your website until you delete them there, and in your old ZIP files.' : 'It is in no ZIP file yet.'}`)) return;
+    setMusic(before => ({ ...before, entries: before.entries.filter(({ base }) => base.releaseFeedGuid !== id) }));
+  };
+  const forget = () => {
+    if (!sample && !window.confirm(taken ? 'Take your music out of this browser? You can open it again from your ZIP file.' : 'Take your music out of this browser? You changed something that is in no ZIP file yet. That is lost.')) return;
+    setMusic(NO_MUSIC);
+    setNotes([]);
+    setHome(null);
+    goTo('');
   };
 
   useEffect(() => {
-    const onHash = () => setAsked(hashView());
+    const onHash = () => { setHash(window.location.hash.slice(1)); setNotes([]); };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
-  // The songs are only in the memory of this page. After a download nothing is lost.
-  const unsaved = hasFiles && taken !== r;
+  const unsafe = entries.length > 0 && kept !== 'yes' && !taken;
   useEffect(() => {
-    if (!unsaved) return;
-    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', ask);
-    return () => window.removeEventListener('beforeunload', ask);
-  }, [unsaved]);
+    if (!unsafe) return;
+    const stop = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', stop);
+    return () => window.removeEventListener('beforeunload', stop);
+  }, [unsafe]);
 
-  const start = !hasFiles && view === 'songs';
-  const title = start ? 'Put your music in music apps' : told ? (base.told.release === 'yes' && base.told.artist === 'yes' ? 'Done' : 'Sent, but not certain') : TITLES[view];
-  const shown = useRef(title);
+  const title = view !== 'done' ? TITLES[view] : catalog!.releases.length === 1 ? `“${releaseName(entries[0].r)}” is online` : 'Your music is online';
+  const page = `${view} ${view === 'songs' ? shown?.base.releaseFeedGuid : ''}`;
+  const seen = useRef(page);
   useEffect(() => {
     document.title = `${title} - MSP 2.0`;
-    if (shown.current === title) return;
-    shown.current = title;
+    if (loading || seen.current === page) return;
+    seen.current = page;
     window.scrollTo(0, 0);
     heading.current?.focus({ preventScroll: true });
-  }, [title]);
+  }, [title, page, loading]);
 
-  const next = (event: FormEvent) => {
+  const missing = shown ? problems(shown.r, shown.base) : [];
+  const place = home ?? (site.trim() ? 'folder' : null);
+  const submit = (event: FormEvent) => {
     event.preventDefault();
-    const field = view === 'songs' ? missing[0] : view === 'place' && wrongSite ? 'site' : undefined;
-    if (field) {
-      setTried(view);
-      // After the render, and also for a field in a part that is folded.
-      window.requestAnimationFrame(() => {
-        const element = document.getElementById(`start-${field}`);
-        const details = element?.closest('details');
-        if (details) details.open = true;
-        element?.focus();
-      });
-    } else if (view !== 'online') window.location.hash = VIEWS[VIEWS.indexOf(view) + 1];
+    const field = view === 'songs' ? missing[0] : view !== 'place' ? undefined : !place ? 'home' : wrongSite ? 'site' : undefined;
+    if (!field) {
+      goTo(view === 'place' ? 'online' : first ? (wrongSite ? 'place' : 'online') : 'music');
+      return;
+    }
+    setTried(page);
+    // After the render, and also for a field in a part that is folded.
+    window.requestAnimationFrame(() => {
+      const element = document.getElementById(`start-${field}`);
+      const details = element?.closest('details');
+      if (details) details.open = true;
+      element?.focus();
+    });
   };
 
+  const canDrop = view === 'start' || view === 'music' || view === 'songs';
   const drop = {
-    onDragOver: (event: DragEvent) => { event.preventDefault(); setOver(true); },
+    onDragOver: (event: DragEvent) => { event.preventDefault(); setOver(canDrop); },
     onDragLeave: (event: DragEvent) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false); },
-    onDrop: (event: DragEvent) => { event.preventDefault(); setOver(false); void add(droppedFiles(event.dataTransfer)); }
+    onDrop: (event: DragEvent) => { event.preventDefault(); setOver(false); if (canDrop && !loading) void add(droppedFiles(event.dataTransfer), view === 'songs' ? shown?.base.releaseFeedGuid : undefined); }
   };
-  const errors: Record<string, string> = tried !== 'songs' ? {}
-    : { ...Object.fromEntries(missingFields(r).map(field => [field, MESSAGES[field] ?? 'Type the title of the song.'])), ...support };
+  const errors: Record<string, string> = tried !== page || !shown ? {}
+    : { ...Object.fromEntries(missingFields(shown.r).map(field => [field, MESSAGES[field] ?? 'Type the title of the song.'])), ...supportProblems(shown.r, shown.base) };
   const message = (
     <div role="status">
       {reading > 0 && <p className="drop-busy">Reading your files…</p>}
       {notes.map(note => <p key={note} className="start-note">{note}</p>)}
     </div>
   );
+  const step = STEPS.findIndex(one => one.view === view);
 
   return (
     <div className="start-page" {...drop}>
       <header className="start-header">
         <img src={mspLogo} alt="" width={40} height={40} />
         <span className="start-brand">Add your songs</span>
+        {entries.length > 0 && view !== 'music' && !first && <a href="#music">Your music</a>}
         <a href="/">Go to the full editor</a>
       </header>
-      {start ? (
-        <main className="start-main">
-          <h1 ref={heading} tabIndex={-1}>{title}</h1>
-          <p className="start-lead">Start with the songs on your computer. MSP reads the titles, the order and the cover from the files, so you type very little.</p>
-          {isTaken(base) && (
-            <section className="start-card drop-saved">
-              <h2>{releaseTitle(base)} by {base.artistName}</h2>
-              {base.told.release === 'no' ? (
-                <>
-                  <p>You downloaded this folder. Is it on your website now?</p>
-                  <a className="btn btn-primary" href="#online">Check it and tell the apps</a>
-                </>
-              ) : <p>The apps know this {base.kind}. <a href="#online">See its addresses</a></p>}
-              <p className="start-hint">Do you want to change it? Add its songs again. MSP knows them.</p>
-            </section>
+      {loading ? <main className="start-main"><p className="drop-busy" role="status">Opening your music…</p></main> : (
+        <main className={view === 'songs' ? 'drop-main' : 'start-main'}>
+          {first && step >= 0 && (
+            <ol className="start-steps drop-steps" aria-label="Steps">
+              {STEPS.map((one, i) => (
+                <li key={one.view} className={i < step ? 'start-step-done' : i === step ? 'start-step-now' : undefined} aria-current={i === step ? 'step' : undefined}><span>{i + 1}. {one.name}</span></li>
+              ))}
+            </ol>
           )}
-          <div className={`drop-zone${over ? ' drop-over' : ''}`}>
-            <p className="drop-big">Drag your songs and your cover here</p>
-            <p>A whole folder works too.</p>
-            <FileButton label="Choose files" primary multiple accept={`${SONG_TYPES},${PICTURE_TYPES}`} onFiles={files => void add(files)} />
-            <p className="start-hint">MP3, M4A, FLAC, OGG or Opus, 100 MB each at most. No WAV files: they are too big.</p>
-          </div>
-          {message}
-          <ol className="drop-three">
-            <li><strong>Add your songs.</strong> You see your album at once.</li>
-            <li><strong>Upload one folder</strong> to your own website. MSP makes it for you.</li>
-            <li><strong>Press one button.</strong> MSP tells the music apps.</li>
-          </ol>
-          <p className="start-hint">Your songs stay on your computer until you upload them yourself. MSP does not keep your music, and you need no account.</p>
-        </main>
-      ) : (
-        <main className={`drop-main${hasFiles ? '' : ' drop-narrow'}`}>
-          <ol className="start-steps drop-steps" aria-label="Steps">
-            {VIEWS.map((name, i) => {
-              const now = VIEWS.indexOf(view);
-              return <li key={name} className={i < now ? 'start-step-done' : i === now ? 'start-step-now' : undefined} aria-current={i === now ? 'step' : undefined}><span>{i + 1}. {NAMES[name]}</span></li>;
-            })}
-          </ol>
-          <div className={hasFiles ? 'drop-two' : undefined}>
-            <form className={over ? 'drop-over' : undefined} onSubmit={next} noValidate>
+          {sample && <p className="start-note drop-sample">These are sample songs. <button type="button" className="start-link" onClick={forget}>Start with your own songs</button></p>}
+          {entries.length > 0 && kept === 'no' && <p className="start-note" role="alert">This browser cannot keep your music. Leave this page open until you have the ZIP file.</p>}
+          {entries.length > 0 && kept === 'other' && <p className="start-note" role="alert">Your music is open in another tab too. Work there: changes here are not kept.</p>}
+          <div className={view === 'songs' ? 'drop-two' : undefined}>
+            <form className={over && view !== 'start' ? 'drop-over' : undefined} onSubmit={submit} noValidate>
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
-              {!kept && <p className="start-note" role="alert">This browser does not keep your answers. Leave this page open until the apps know your music.</p>}
-              {view === 'songs' && message}
-              {view === 'songs' && <SongsStep r={r} set={set} errors={errors} add={files => void add(files)} />}
-              {view === 'place' && <PlaceStep r={r} set={set} draft={draft} wrong={!!wrongSite} error={wrongSite && (tried === 'place' || r.site.trim().length > 12) ? wrongSite : undefined} />}
-              {view === 'online' && !told && (
-                <OnlineStep draft={draft} taken={hasFiles ? taken === r : true} download={hasFiles ? download : null} setTold={(about, answer) => { if (about.changedAt === latest.current.base.changedAt) store({ ...latest.current.base, told: answer }); }} />
+              {view === 'start' && <StartView over={over} busy={reading > 0} message={message} add={files => void addFiles(files)} sample={() => void addSample()} />}
+              {view === 'music' && message}
+              {view === 'music' && <MusicStep entries={entries} now={catalog} saved={taken} next={next} add={files => void addFiles(files)} takeOut={takeOut} forget={forget} />}
+              {view === 'songs' && shown && message}
+              {view === 'songs' && shown && (
+                <SongsStep r={shown.r} others={entries.length > 1} set={change => set(shown.base.releaseFeedGuid, change)} errors={errors} add={files => void addFiles(files, shown.base.releaseFeedGuid)} />
               )}
-              {told && <DonePage draft={base} errors={{}} attempt={() => true} update={change => store({ ...latest.current.base, ...(typeof change === 'function' ? change(latest.current.base) : change) })} />}
-              {tried === view && view === 'songs' && missing.length > 0 && <p className="start-error" role="alert">{missing.length === 1 ? 'One thing is' : `${missing.length} things are`} missing or wrong.</p>}
-              <div className="start-nav">
-                {view !== 'songs' && <a className="btn btn-secondary" href={view === 'online' && hasFiles ? '#place' : '#songs'}>Back</a>}
-                {view !== 'online' && <button type="submit" className="btn btn-primary">Next</button>}
-              </div>
+              {view === 'place' && catalog && (
+                <PlaceStep home={place} setHome={setHome} site={site} setSite={value => set(entries[0].base.releaseFeedGuid, { site: value })} now={catalog} wrong={!!wrongSite}
+                  error={wrongSite && (tried === page || site.trim().length > 12) ? wrongSite : undefined} asked={tried === page} saveCopy={download} />
+              )}
+              {view === 'online' && catalog && <OnlineStep catalog={catalog} taken={taken} before={last !== null} download={download} setTold={setTold} />}
+              {view === 'done' && catalog && <DoneStep catalog={catalog} checkAgain={() => setMusic(before => (before.last ? settle(before, { ...before.last, told: 'no', releases: before.last.releases.map(draft => ({ ...draft, told: { release: 'no', artist: 'no' } })) }) : before))} />}
+              {tried === page && view === 'songs' && missing.length > 0 && <p className="start-error" role="alert">{missing.length === 1 ? 'One thing is' : `${missing.length} things are`} missing or wrong.</p>}
+              {view !== 'start' && view !== 'music' && (
+                <div className="start-nav">
+                  {(view !== 'songs' || !first || entries.length > 1) && <a className="btn btn-secondary" href={view === 'done' || !first || view === 'songs' ? '#music' : view === 'online' ? '#place' : '#songs'}>{view === 'done' ? 'See all my music' : 'Back'}</a>}
+                  {(view === 'songs' || (view === 'place' && (!place || place === 'folder'))) && <button type="submit" className="btn btn-primary">Next</button>}
+                </div>
+              )}
             </form>
-            {hasFiles && (
+            {view === 'songs' && shown && (
               <aside aria-label="Preview">
-                <p className="drop-caption">So “{releaseName(r) || 'your music'}” can look in a music app</p>
-                <AlbumView r={r} />
+                <p className="drop-caption">So “{releaseName(shown.r) || 'your music'}” can look in a music app</p>
+                <AlbumView r={shown.r} />
               </aside>
             )}
           </div>

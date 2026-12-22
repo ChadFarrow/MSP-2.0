@@ -1,6 +1,5 @@
 /* "Add your songs" (src/pages/DropPage.tsx). On top of ../start.css, which has the fields, buttons and notes. */
 .drop-main { max-width: 76rem; margin: 0 auto; padding: 1.75rem 1.5rem 3rem; }
-.drop-narrow { max-width: 46rem; }
 .drop-steps { grid-template-columns: repeat(3, 1fr); }
 .start-page .drop-main h1 { margin-bottom: .5rem; }
 .drop-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(20rem, 27rem); gap: 2.5rem; align-items: start; }
@@ -8,21 +7,19 @@
 .drop-caption { margin-bottom: .75rem; font-size: .9rem; overflow-wrap: anywhere; }
 .drop-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0 1rem; }
 .drop-row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
-.start-page :is(.drop-row, .drop-do, .drop-saved) .btn { min-height: 44px; }
+.start-page :is(.drop-row, .drop-do) .btn { min-height: 44px; }
 .drop-main [role="status"] > .start-note { margin-bottom: 1rem; }
 .drop-do .start-error, .drop-do .start-ok { overflow-wrap: anywhere; }
 .drop-busy { margin-bottom: 1rem; color: var(--text-primary); font-weight: 600; }
 
 /* The first screen. */
-.start-main > .drop-zone, .start-main > .drop-saved { margin: 1.5rem 0 1rem; }
+.start-main .drop-zone { margin: 1.5rem 0 1rem; }
 .start-main .start-note { margin-bottom: .75rem; }
 .drop-zone { display: grid; justify-items: center; gap: .6rem; padding: 3.25rem 1.25rem; border: 2px dashed var(--accent-secondary); border-radius: var(--radius-lg); background: var(--bg-secondary); text-align: center; }
 .drop-zone .btn { min-height: 48px; padding-inline: 1.75rem; font-size: 1rem; }
 .drop-big { font-size: 1.35rem; font-weight: 600; color: var(--text-primary); }
 .drop-over { outline: 3px solid var(--accent-primary); outline-offset: 6px; border-radius: var(--radius-lg); background: var(--accent-bg-subtle); }
 .drop-three { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 1rem 1.5rem; margin: 2rem 0 1.25rem; padding-left: 1.1rem; }
-.drop-saved > * + * { margin-top: .75rem; }
-.start-page .drop-saved a.btn { color: #fff; text-decoration: none; }
 
 /* The songs. */
 .drop-thumb { width: 6rem; height: 6rem; border-radius: var(--radius-md); object-fit: cover; }
@@ -94,4 +91,37 @@
   .drop-app { padding: 1rem; }
   .drop-app-top { align-items: flex-start; }
   .drop-app-cover { width: 7.5rem; }
+}
+
+/* The start, and all the music. */
+.start-page .start-main form > h1 { margin-bottom: .75rem; }
+.drop-stay { max-width: 32rem; color: var(--text-primary); }
+.drop-again { margin: 1.25rem 0; }
+.drop-again > * + * { margin-top: .75rem; }
+.start-page :is(.drop-again, .drop-releases) .btn { min-height: 44px; text-decoration: none; }
+.start-page .drop-releases a.btn-secondary { color: var(--text-primary); }
+.start-page :is(.drop-releases, .start-nav) a.btn-primary { color: #fff; text-decoration: none; }
+.drop-releases { list-style: none; margin: 1rem 0; padding: 0; border-top: 1px solid var(--border-color); }
+.drop-releases > li { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; padding: 1rem 0; border-bottom: 1px solid var(--border-color); }
+.drop-release-words { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.drop-release-words h2 { margin: 0 0 .15rem; }
+.drop-state { color: var(--text-primary); font-size: .9rem; }
+.drop-state-ok { color: var(--success-text); }
+.drop-state-wrong { color: var(--error-text); }
+.drop-forget { margin-top: 1.5rem; }
+.drop-homes .start-check { align-items: flex-start; margin-bottom: .6rem; padding: .9rem 1rem; border: 1px solid var(--border-color); border-radius: var(--radius-lg); background: var(--bg-secondary); }
+.drop-homes .start-check input { margin-top: .2rem; }
+.drop-homes .drop-home-now { border-color: var(--accent-secondary); }
+.drop-less summary { min-height: 24px; color: var(--link-text); cursor: pointer; }
+.drop-plain, .drop-less ul { margin: .5rem 0 0; padding-left: 1.2rem; overflow-wrap: anywhere; }
+.drop-app > .drop-app-more { display: none; }
+.start-header a + a { margin-left: 1.25rem; }
+@media (max-width: 60rem) {
+  .drop-two > aside { order: -1; }
+  .drop-app > .drop-app-more { display: block; width: 100%; min-height: 44px; margin-top: 1rem; }
+  .drop-app:not(.drop-app-open) :is(.drop-app-songs, .drop-player, .drop-app-about) { display: none; }
+}
+@media (max-width: 40rem) {
+  .start-header:has(a + a) .start-brand { display: none; }
+  .drop-releases .drop-thumb { width: 4.5rem; height: 4.5rem; }
 }

@@ -20,22 +20,22 @@ const MUSIC_APPS = [
 export function NeedStep() {
   return (
     <>
-      <p className="start-lead">These pages put one song in music apps where listeners can support you directly:</p>
+      <p className="start-lead">These pages put your song or album in music apps where listeners can support you directly:</p>
       <ul className="start-apps">
         {MUSIC_APPS.map(({ name, url }) => <li key={url}><a href={url} target="_blank" rel="noopener noreferrer">{name}</a></li>)}
       </ul>
-      <p>You need two things, and both must be online already:</p>
+      <p>You need these files, and they must be online already:</p>
       <div className="start-cards">
         <section className="start-card">
-          <h2>One MP3</h2>
-          <p>The finished song.</p>
+          <h2>MP3s</h2>
+          <p>One for each finished song.</p>
         </section>
         <section className="start-card">
-          <h2>One square cover</h2>
+          <h2>A square cover</h2>
           <p>A JPG or PNG, 1400 to 3000 pixels wide.</p>
         </section>
       </div>
-      <p><strong>Online</strong> means that each one has its own address, such as <code>https://yourwebsite.com/music/song.mp3</code>. Paste the address in a browser: the song plays, or you see only the picture.</p>
+      <p><strong>Online</strong> means that each file has its own address, such as <code>https://yourwebsite.com/music/song.mp3</code>. Paste the address in a browser: the song plays, or you see only the picture.</p>
       <details className="start-details">
         <summary>Not online yet?</summary>
         <p>Put them in one of these places, then come back. Your answers stay in this browser.</p>
@@ -43,9 +43,9 @@ export function NeedStep() {
           <li><strong>Your own website.</strong> Upload them with the file manager of your website.</li>
           <li><strong>A site builder,</strong> such as Bandzoogle. Look for its files or media page. Ask if it takes XML files too.</li>
           <li><strong>Storage that you own,</strong> such as Cloudflare R2. <a href={R2_GUIDE} target="_blank" rel="noopener noreferrer">Read the guide for R2</a>.</li>
-          <li><strong>A paid media plan.</strong> It takes the song and the cover, but often not the two files that you get at the end.</li>
+          <li><strong>A paid media plan.</strong> It takes the songs and the cover, but often not the two files that you get at the end.</li>
         </ul>
-        <p>At the end you get two small files, which need a place too. The best place is one that takes all four.</p>
+        <p>At the end you get two small files, which need a place too. The best place is one that takes all your files.</p>
       </details>
       <p>You need no account. MSP does not keep your music, and you can move everything to another place at any time.</p>
     </>

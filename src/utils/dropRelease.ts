@@ -1,4 +1,4 @@
-// "Drop your songs" (/drop): a release made from the files on the artist's computer.
+// "Add your songs" (/add): a release made from the files on the artist's computer.
 //
 // This module only turns what the files say into a StartDraft, the same draft that /start
 // has at its last page. startFeeds.ts makes the feeds from it: put no feed rule here.

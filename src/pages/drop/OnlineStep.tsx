@@ -83,7 +83,7 @@ export function OnlineStep({ draft, taken, download, setTold }: OnlineStepProps)
             {!taken && draft.releaseFile && <p className="start-note">You changed something after your last download. Download the folder again, and upload it over the old one.</p>}
             {zipFailed && <p className="start-error" role="alert">MSP could not make the folder. Close other programs or tabs, then try again.</p>}
           </>
-        ) : <p className="start-ok">✓ You did this. Do you need it again? <a href="#songs">Drop your songs again</a>. MSP knows them.</p>}
+        ) : <p className="start-ok">✓ You did this. Do you need it again? <a href="#songs">Add your songs again</a>. MSP knows them.</p>}
       </li>
       <li>
         <h2>Open the ZIP file, and upload the folder <code>{MUSIC_FOLDER}</code> to your website</h2>

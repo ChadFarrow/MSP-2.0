@@ -37,7 +37,7 @@ function saveBlob(blob: Blob, name: string): void {
 }
 
 /**
- * "Drop your songs": the first release from the files on the artist's computer. MSP reads the
+ * "Add your songs" (/add): the first release from the files on the artist's computer. MSP reads the
  * titles, the order and the cover from the files, and gives back one folder to upload. No file
  * leaves the browser. Hidden for now: nothing links here.
  */
@@ -167,7 +167,7 @@ export function DropPage() {
     <div className="start-page" {...drop}>
       <header className="start-header">
         <img src={mspLogo} alt="" width={40} height={40} />
-        <span className="start-brand">Drop your songs</span>
+        <span className="start-brand">Add your songs</span>
         <a href="/">Go to the full editor</a>
       </header>
       {start ? (
@@ -183,18 +183,18 @@ export function DropPage() {
                   <a className="btn btn-primary" href="#online">Check it and tell the apps</a>
                 </>
               ) : <p>The apps know this {base.kind}. <a href="#online">See its addresses</a></p>}
-              <p className="start-hint">Do you want to change it? Drop its songs again. MSP knows them.</p>
+              <p className="start-hint">Do you want to change it? Add its songs again. MSP knows them.</p>
             </section>
           )}
           <div className={`drop-zone${over ? ' drop-over' : ''}`}>
-            <p className="drop-big">Drop your songs and your cover here</p>
+            <p className="drop-big">Drag your songs and your cover here</p>
             <p>A whole folder works too.</p>
             <FileButton label="Choose files" primary multiple accept={`${SONG_TYPES},${PICTURE_TYPES}`} onFiles={files => void add(files)} />
             <p className="start-hint">MP3, M4A, FLAC, OGG or Opus, 100 MB each at most. No WAV files: they are too big.</p>
           </div>
           {message}
           <ol className="drop-three">
-            <li><strong>Drop your songs.</strong> You see your album at once.</li>
+            <li><strong>Add your songs.</strong> You see your album at once.</li>
             <li><strong>Upload one folder</strong> to your own website. MSP makes it for you.</li>
             <li><strong>Press one button.</strong> MSP tells the music apps.</li>
           </ol>

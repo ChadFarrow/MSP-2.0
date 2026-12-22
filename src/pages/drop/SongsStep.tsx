@@ -90,7 +90,7 @@ export function SongsStep({ r, set, errors, add }: SongsStepProps) {
       <div className="start-field">
         <span className="start-label">{plural(r.songs.length, 'song')}<RequiredMark /></span>
         <SongList r={r} set={set} errors={errors} />
-        <div className="drop-row"><FileButton label="Add songs" multiple accept={SONG_TYPES} onFiles={add} /><span className="start-hint">Or drop them anywhere on this page.</span></div>
+        <div className="drop-row"><FileButton label="Add songs" multiple accept={SONG_TYPES} onFiles={add} /><span className="start-hint">Or drag them anywhere on this page.</span></div>
       </div>
       <TextField name="about" label={`A few words about the ${noun}`} optional multiline value={r.about}
         placeholder={`${releaseName(r) || 'Your title'} by ${r.artist.trim() || 'your name'}`} onChange={about => set({ about })} />

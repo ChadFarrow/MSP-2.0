@@ -1,4 +1,4 @@
-// "Drop your songs" (/drop), the last page: are the songs and the cover online, and tell the
+// "Add your songs" (/add), the last page: are the songs and the cover online, and tell the
 // music apps. The two feeds are checked and announced by startFeedCheck.ts, as on /start.
 import type { LinkProbe } from './linkCheck';
 import { getAudioMimeType } from './audioUtils';

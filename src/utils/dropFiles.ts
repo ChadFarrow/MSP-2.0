@@ -1,4 +1,4 @@
-// "Drop your songs" (/drop): reads the files that the artist gives. Nothing leaves the browser.
+// "Add your songs" (/add): reads the files that the artist gives. Nothing leaves the browser.
 import type { DropCover, DropRelease, DropSong } from './dropRelease';
 
 /** Per file. Cloudflare's free plan takes no bigger upload, and a phone would load it slowly. */
@@ -135,7 +135,7 @@ export async function readFiles(given: File[], have: DropSong[]): Promise<FoundF
   if (!cover && picture) cover = await readCover(new Blob([new Uint8Array(picture.data)], { type: /png/i.test(picture.format) ? 'image/png' : 'image/jpeg' }), true);
 
   const notes: string[] = [];
-  if (huge.length > 0) notes.push(`Left out: ${names(huge)}. MSP takes no WAV or AIFF files, because they are huge. Save the song as an MP3 or a FLAC, then drop it here.`);
+  if (huge.length > 0) notes.push(`Left out: ${names(huge)}. MSP takes no WAV or AIFF files, because they are huge. Save the song as an MP3 or a FLAC, then add it here.`);
   if (big.length > 0) notes.push(`Left out: ${names(big)}. A file can be 100 MB at most. An MP3 is much smaller.`);
   if (bad.length > 0) notes.push(`Left out: ${names(bad.map(one => one.song.file))}. MSP cannot read this as a song. Try an MP3.`);
   if (others.length > 0) notes.push(`Left out: ${names(others)}. MSP takes songs (MP3, M4A, FLAC, OGG, Opus) and a cover (JPG or PNG).`);

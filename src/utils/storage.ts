@@ -217,7 +217,7 @@ export const startDraftStorage = {
   clear: (): boolean => removeItem(STORAGE_KEYS.START_DRAFT)
 };
 
-// The release that "Drop your songs" (/drop) made last: its GUIDs, addresses and answers. The songs themselves are not kept.
+// The release that "Add your songs" (/add) made last: its GUIDs, addresses and answers. The songs themselves are not kept.
 export const dropDraftStorage = {
   load: (): StartDraft | null => readStartDraft(getItem<unknown>(STORAGE_KEYS.DROP_DRAFT)),
   save: (draft: StartDraft): boolean => setItem(STORAGE_KEYS.DROP_DRAFT, draft),

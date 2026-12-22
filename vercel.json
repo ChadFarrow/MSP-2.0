@@ -37,7 +37,7 @@
       "destination": "/"
     },
     {
-      "source": "/drop",
+      "source": "/add",
       "destination": "/"
     },
     {
@@ -65,7 +65,7 @@
       ]
     },
     {
-      "source": "/drop",
+      "source": "/add",
       "headers": [
         {
           "key": "X-Robots-Tag",

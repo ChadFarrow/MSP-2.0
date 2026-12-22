@@ -614,8 +614,8 @@ function App() {
     );
   }
 
-  if (window.location.pathname === '/drop') {
-    // "Drop your songs". Outside FeedProvider, for the same reason.
+  if (window.location.pathname === '/add') {
+    // "Add your songs". Outside FeedProvider, for the same reason.
     return (
       <ThemeProvider>
         <DropPage />

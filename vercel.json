@@ -3,7 +3,8 @@
     "deploymentEnabled": {
       "**": false,
       "master": true,
-      "ui-batch": true
+      "ui-batch": true,
+      "start-preview": true
     }
   },
   "redirects": [

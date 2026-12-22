@@ -1,6 +1,7 @@
 import { execSync } from 'child_process'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { startDemo } from './start-demo.ts'
 import pkg from './package.json' with { type: 'json' }
 
 // Offset so that current commit count (258) maps to patch version 3 → "0.1.03"
@@ -30,7 +31,7 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(getAutoVersion()),
   },
-  plugins: [react()],
+  plugins: [startDemo, react()],
   server: {
     proxy: {
       // Proxy API calls to production server during development

@@ -2,6 +2,9 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="robots" content="noindex" />
+    <!-- Workshop branch only: the page can reach nothing but its own files. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'" />
     <!-- 66 kB, not the 1.8 MB original: this is a 32px tab icon. og:image below
          keeps the full-size file, which only social crawlers fetch. -->
     <link rel="icon" type="image/png" href="/msp-logo-192.png" />

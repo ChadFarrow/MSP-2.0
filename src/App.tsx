@@ -35,6 +35,11 @@ import { VerifyMagicLink } from './pages/VerifyMagicLink';
 import { ChartsPage } from './pages/ChartsPage';
 import { R2GuidePage } from './pages/R2GuidePage';
 import { StartPage } from './pages/StartPage';
+import { DropPage } from './pages/workshop/DropPage';
+import { IndexPage } from './pages/workshop/IndexPage';
+import { DemoBar } from './pages/workshop/parts';
+import { SamplePage } from './pages/workshop/SamplePage';
+import './pages/workshop/workshop.css';
 import type { Album, Track } from './types/feed';
 // The 40px header logo. Points at the 192px file in public/ rather than importing
 // assets/msp-logo.png, which is a 1024x1024 PNG weighing 1,810,143 bytes — the
@@ -604,6 +609,10 @@ function App() {
   const isStartRoute = window.location.pathname === '/start';
   const isR2GuideRoute = window.location.pathname === '/start/r2';
 
+  // Workshop try-outs (this branch never merges). The present editor is at /editor here.
+  const Workshop = { '/': IndexPage, '/drop': DropPage, '/sample': SamplePage }[window.location.pathname];
+  if (Workshop) return <ThemeProvider><Workshop /></ThemeProvider>;
+
   if (isStartRoute) {
     // The first release setup. Outside FeedProvider: it must not touch the editor's drafts.
     return (
@@ -659,7 +668,7 @@ function App() {
       <ExperimentalProvider>
         <NostrProvider>
           <FeedProvider>
-            <AppContent />
+            <div className="ws-editor"><DemoBar /><AppContent /></div>
           </FeedProvider>
         </NostrProvider>
       </ExperimentalProvider>

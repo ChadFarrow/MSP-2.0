@@ -2,8 +2,7 @@
   "git": {
     "deploymentEnabled": {
       "**": false,
-      "master": true,
-      "ui-batch": true
+      "workshop-easier": true
     }
   },
   "redirects": [
@@ -21,23 +20,15 @@
   ],
   "rewrites": [
     {
-      "source": "/admin",
+      "source": "/drop",
       "destination": "/"
     },
     {
-      "source": "/auth/verify",
+      "source": "/sample",
       "destination": "/"
     },
     {
-      "source": "/charts",
-      "destination": "/"
-    },
-    {
-      "source": "/start",
-      "destination": "/"
-    },
-    {
-      "source": "/start/r2",
+      "source": "/editor",
       "destination": "/"
     }
   ],
@@ -52,16 +43,7 @@
       ]
     },
     {
-      "source": "/start",
-      "headers": [
-        {
-          "key": "X-Robots-Tag",
-          "value": "noindex"
-        }
-      ]
-    },
-    {
-      "source": "/start/r2",
+      "source": "/(.*)",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -69,25 +51,5 @@
         }
       ]
     }
-  ],
-  "crons": [
-    {
-      "path": "/api/boosts/rebuild",
-      "schedule": "0 5 * * *"
-    }
-  ],
-  "functions": {
-    "api/boosts/ingest.ts": {
-      "maxDuration": 60
-    },
-    "api/boosts/rebuild.ts": {
-      "maxDuration": 60
-    },
-    "api/hosted/*.ts": {
-      "maxDuration": 130
-    },
-    "api/pubnotify.ts": {
-      "maxDuration": 130
-    }
-  }
+  ]
 }

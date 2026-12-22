@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+> **Branch `workshop-easier` only (never merges):** click-through try-outs for beginners in `src/pages/workshop/` (`/`, `/drop`, `/sample`; the present editor is at `/editor`). `api/` is deleted here, `index.html` has a content policy that reaches only the page's own files, and `noSend.ts` answers every other request, so nothing is sent. Text below about `api/`, crons and previews describes `master`.
+
 Guidance for Claude Code in this repository. Keep this file short (well under 30k characters): it loads into every session. Long reference lives in `docs/claude/`; each file is named below with when to read it. Do not `@`-import those files — an import loads them too.
 
 ## Reporting Language

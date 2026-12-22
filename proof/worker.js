@@ -1,6 +1,6 @@
 // The small program in the ARTIST's own Cloudflare account. It gives the files of one bucket a public
 // address, with jumps in a song (Range), and takes uploads from MSP's page with a key made for one session.
-const TYPES = { mp3: 'audio/mpeg', m4a: 'audio/mp4', flac: 'audio/flac', wav: 'audio/wav', ogg: 'audio/ogg', opus: 'audio/ogg', jpg: 'image/jpeg', png: 'image/png', xml: 'application/rss+xml; charset=utf-8' };
+const TYPES = { mp3: 'audio/mpeg', m4a: 'audio/mp4', flac: 'audio/flac', ogg: 'audio/ogg', opus: 'audio/ogg', jpg: 'image/jpeg', png: 'image/png', xml: 'application/rss+xml; charset=utf-8' };
 const NAME = /^([a-z0-9][a-z0-9-]{0,99}\/)?[a-z0-9][a-z0-9.-]{0,150}\.([a-z0-9]{3,4})$/;
 
 const digest = async text => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));

@@ -38,7 +38,7 @@ function CopyPolicy() {
   };
   return (
     <>
-      <pre className="start-code" tabIndex={0} aria-label="Text for the CORS policy"><code>{CORS_POLICY}</code></pre>
+      <pre className="start-code" role="region" tabIndex={0} aria-label="Text for the CORS policy"><code>{CORS_POLICY}</code></pre>
       <p>
         <button type="button" className="btn btn-secondary btn-small" onClick={() => void copy()}>Copy this text</button>{' '}
         <span role="status">{said}</span>
@@ -90,7 +90,7 @@ export function R2GuidePage() {
 
         <section>
           <h2>3. Make a bucket</h2>
-          <p>A bucket is the folder that holds all your files.</p>
+          <p>A bucket is the folder that holds all your files. Everyone will be able to open each file in it, so put only files for your releases there.</p>
           <ol>
             <li>Go back to the R2 page, and choose <strong>Create bucket</strong>.</li>
             <li>Type a name with small letters and hyphens, such as <code>my-band-music</code>.</li>

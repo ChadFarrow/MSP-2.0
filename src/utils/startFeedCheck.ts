@@ -1,7 +1,6 @@
 // The last page of the first release setup (/start): are the right files online, and
 // tell the music apps. Nothing here runs before the artist presses a button.
 import { apiFetch } from './api';
-import { formatRFC822Date } from './dateUtils';
 import { releaseWord, type StartDraft } from './startFeeds';
 import { normalizeFeedUrl } from './urlValidation';
 import { isGuardRefusal } from './verifyFeedUrl';
@@ -34,8 +33,8 @@ export function readFileCheck(xml: string, which: StartFile, draft: StartDraft):
   const word = releaseWord(draft);
   if (online.podcastGuid === guids[other]) return wrong(`This is ${other === 'release' ? `your ${word} file` : 'your artist page'}. ${which === 'release' ? `The ${word} file` : 'The artist page'} must be here. Did the two files change places?`);
   if (online.podcastGuid !== guids[which]) return wrong('This is another feed, not the file that you downloaded here.');
-  const date = Date.parse(online.lastBuildDate);
-  if (!Number.isFinite(date) || formatRFC822Date(new Date(date)) !== draft.changedAt) {
+  // A newer file with the same GUID comes from the editor, after "Open in the editor".
+  if (!(Date.parse(online.lastBuildDate) >= Date.parse(draft.changedAt))) {
     return wrong('This is an older copy. You changed an answer after you downloaded it. Download the file again and upload it over the old one. Did you do that already? Wait a few minutes, then check again.');
   }
   return { state: 'ok' };

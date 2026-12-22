@@ -95,6 +95,7 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
     "src/components/{RecipientsList,AddRecipientSelect}.tsx",
     "src/components/admin/**",
     "src/pages/{ChartsPage,VerifyMagicLink}.tsx",
+    "src/pages/start/**",
     "src/utils/{blossom,nsite,storage,valueValidation,addressUtils,urlValidation,regenerateGuids,listing,alternateEnclosure,audioUtils,mediaProbe,linkCheck}.ts",
     "src/utils/publisher*.ts",
     "tools/**"

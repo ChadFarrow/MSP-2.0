@@ -38,6 +38,10 @@ describe('readFileCheck', () => {
     expect(readFileCheck(releaseXml, 'release', edited)).toMatchObject({ state: 'wrong', message: expect.stringContaining('older copy') });
     expect(readFileCheck(buildStartFeeds(edited).releaseXml, 'release', edited)).toEqual({ state: 'ok' });
   });
+  it('takes a newer copy: the artist changed the feed in the editor and uploaded it', () => {
+    const newer = editDraft(draft, withSong(draft, draft.songs[0].guid, { title: 'High Tide' }), new Date('2027-01-01T11:00:00Z'));
+    expect(readFileCheck(buildStartFeeds(newer).releaseXml, 'release', draft)).toEqual({ state: 'ok' });
+  });
   it.each(['<html><body>Not here</body></html>', '', '<rss', '<rss version="2.0"></rss>'])('refuses %j, which is no feed', xml => {
     expect(readFileCheck(xml, 'release', draft)).toMatchObject({ state: 'wrong' });
   });

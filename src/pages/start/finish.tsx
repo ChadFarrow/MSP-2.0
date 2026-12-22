@@ -15,8 +15,17 @@ import { RequiredMark, TextField, type StepProps } from './fields';
 const FILES: readonly StartFile[] = ['release', 'artist'];
 const fileLabel = (which: StartFile, draft: StartDraft): string => (which === 'release' ? `Your ${releaseWord(draft)}` : 'Your artist page');
 const lengthOf = (song: StartSong): string => secondsToHHMMSS(songSeconds(song.duration) ?? 0).replace(/^00:0?/, '');
-const sharesText = (sharers: Sharer[]): string =>
-  [`You ${artistShare(sharers)}%`, ...startShares(sharers).map(({ name, percent }) => `${name} ${percent}%`), 'MSP 2.0 1%', 'Podcast Index 1%'].join(', ');
+
+/** Who gets what, with the addresses: a typing error there sends the money to nobody, or to a stranger. */
+function Shares({ own, sharers }: { own: string; sharers: Sharer[] }) {
+  return (
+    <ul className="start-payees">
+      <li>You {artistShare(sharers)}%: {own.trim()}</li>
+      {startShares(sharers).map(({ name, address, percent }) => <li key={address}>{name} {percent}%: {address}</li>)}
+      <li>MSP 2.0 1%, Podcast Index 1%</li>
+    </ul>
+  );
+}
 
 function Answer({ label, step, children }: { label: string; step: StartStep; children: ReactNode }) {
   return (
@@ -75,10 +84,10 @@ export function CheckStep({ draft, update, errors, attempt }: StepProps) {
         ))}
         <Answer label="Support link" step="support">{draft.supportUrl || none}</Answer>
         <Answer label="Lightning payments" step="support">
-          {paid ? sharesText(draft.sharers) : none}
+          {paid ? <Shares own={draft.lightningAddress} sharers={draft.sharers} /> : none}
         </Answer>
         {album && paid && songs.map((song, i) => song.sharers && (
-          <Answer key={song.guid} label={`Payments for song ${i + 1}`} step="support">{sharesText(song.sharers)}</Answer>
+          <Answer key={song.guid} label={`Payments for song ${i + 1}`} step="support"><Shares own={draft.lightningAddress} sharers={song.sharers} /></Answer>
         ))}
       </dl>
       <div className="start-field">
@@ -228,7 +237,7 @@ export function OnlineStep({ draft, update, errors, attempt }: StepProps) {
         const about = which === 'release' ? `Your ${word} was not sent.` : releaseTold ? `Your ${word} was sent, but your artist page was not.` : 'Your artist page was not sent.';
         // The server reads the file once more, so its answer can differ from the check above it.
         const again = result.state === 'refused' && checks[which]?.state === 'ok' ? ' The check worked, but MSP reads the file again before it sends it, and that failed.' : '';
-        setAnswer({ subject, refused: result.state === 'refused' ? which : null, message: `${about}${again} ${result.message}` });
+        setAnswer({ subject, refused: result.state === 'refused' && !result.missing ? which : null, message: `${about}${again} ${result.message}` });
         break;
       }
       if (which === 'release') releaseTold = true;

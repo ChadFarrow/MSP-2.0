@@ -90,6 +90,7 @@
 .start-answer { display: grid; grid-template-columns: 10rem 1fr auto; gap: .25rem 1rem; padding: .5rem 0; border-bottom: 1px solid var(--border-color); }
 .start-answer dt { color: var(--text-primary); }
 .start-answer dd { min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.start-payees { margin: 0; padding: 0; list-style: none; }
 .start-answer-edit a { display: inline-block; min-height: 24px; padding: 0 .25rem; }
 .start-choice { margin-bottom: 1rem; border: 0; }
 .start-inset { margin: .25rem 0 .75rem 1.75rem; }

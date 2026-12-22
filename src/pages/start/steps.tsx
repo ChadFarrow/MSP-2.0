@@ -155,7 +155,7 @@ function SongFile({ song, name, update, errors }: SongProps) {
         {seconds !== null && !asks && (
           <p className="start-hint">
             {secondsToHHMMSS(seconds).replace(/^00:0?/, '')} long{sized && song.fileSize !== UNREAD_SIZE && `, ${formatMegabytes(song.fileSize)}`}.{' '}
-            <button type="button" className="start-link" onClick={() => setTypingFor(url)}>Change the length</button>
+            <button type="button" className="start-link" onClick={() => { setTypingFor(url); focusLater(`start-song-${guid}-duration`); }}>Change the length</button>
           </p>
         )}
       </div>
@@ -240,9 +240,9 @@ function AlbumSong(props: SongProps & { index: number }) {
       <ExplicitCheck song={song} update={update} />
       {last > 0 && (
         <div className="start-song-tools">
-          <button id={`start-song-${guid}-up`} type="button" className="btn btn-secondary btn-small" disabled={index === 0} aria-label={`Move ${label} up`} onClick={() => move(-1)}>Move up</button>
-          <button id={`start-song-${guid}-down`} type="button" className="btn btn-secondary btn-small" disabled={index === last} aria-label={`Move ${label} down`} onClick={() => move(1)}>Move down</button>
-          <button type="button" className="btn btn-secondary btn-small" aria-label={`Take out ${label}`} onClick={takeOut}>Take out</button>
+          <button id={`start-song-${guid}-up`} type="button" className="btn btn-secondary btn-small" disabled={index === 0} onClick={() => move(-1)}>Move up<span className="start-sr">: {label}</span></button>
+          <button id={`start-song-${guid}-down`} type="button" className="btn btn-secondary btn-small" disabled={index === last} onClick={() => move(1)}>Move down<span className="start-sr">: {label}</span></button>
+          <button type="button" className="btn btn-secondary btn-small" onClick={takeOut}>Take out<span className="start-sr">: {label}</span></button>
         </div>
       )}
     </fieldset>
@@ -370,6 +370,8 @@ function SongShares({ song, name, draft, update, errors, paid }: SongProps & { p
     focusLater(`start-add-song-${song.guid}`);
   };
   const close = () => {
+    const list = (sharers: Sharer[]) => JSON.stringify(startShares(sharers));
+    if (own?.length && list(own) !== list(draft.sharers) && !window.confirm(`Use the shares of the album for ${label}? The people that you typed for this song are lost.`)) return;
     update(now => withSong(now, song.guid, { sharers: null }));
     focusLater(`start-own-${song.guid}`);
   };
@@ -380,13 +382,13 @@ function SongShares({ song, name, draft, update, errors, paid }: SongProps & { p
         ? (
           <SharerList sharers={own} errors={errors} paid={paid} id={`song-${song.guid}`}
             change={edit => update(now => withSong(now, song.guid, one => ({ sharers: edit(one.sharers ?? []) })))}>
-            <button type="button" className="btn btn-secondary btn-small" aria-label={`Use the shares of the album for ${label}`} onClick={close}>Use the shares of the album</button>
+            <button type="button" className="btn btn-secondary btn-small" onClick={close}>Use the shares of the album<span className="start-sr">: {label}</span></button>
           </SharerList>
         )
         : (
           <p>
             {draft.sharers.length > 0 ? 'The same people as on the album.' : 'The same as on the album.'}{' '}
-            <button id={`start-own-${song.guid}`} type="button" className="start-link" aria-label={`Give ${label} its own shares`} onClick={open}>Give it its own shares</button>
+            <button id={`start-own-${song.guid}`} type="button" className="start-link" onClick={open}>Give it its own shares<span className="start-sr">: {label}</span></button>
           </p>
         )}
     </li>
@@ -419,7 +421,7 @@ export function SupportStep(props: StepProps) {
         <section className="start-share">
           <h2>Who gets what</h2>
           <SharerList sharers={draft.sharers} errors={errors} paid={paid} id="person" change={edit => update(now => ({ sharers: edit(now.sharers) }))} />
-          {paid && <p className="start-hint">The two small parts keep this free tool and the song index running. You can change them in the editor.</p>}
+          {paid && <p className="start-hint">The two small parts keep this free tool and Podcast Index running. You can change them in the editor.</p>}
           {(songs.length > 1 || songs.some(song => song.sharers)) && (
             <>
               <h2>Does a song have other people on it?</h2>

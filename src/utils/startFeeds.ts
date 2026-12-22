@@ -231,13 +231,14 @@ const givenSharers = (sharers: Sharer[]): Sharer[] => sharers.filter(sharer => !
 const ownSharers = (draft: StartDraft, song: StartSong): Sharer[] | null => (draft.kind === 'album' ? song.sharers : null);
 /** "20" or "20 %" as a number, else NaN. */
 const percentOf = (sharer: Sharer): number => Number(/^\s*(\d+)\s*%?\s*$/.exec(sharer.percent)?.[1] ?? NaN);
-const addressKey = (address: string): string => address.trim().toLowerCase();
+/** Without the invisible characters that a copy from a web page can bring: a wallet does not know that address. */
+const addressKey = (address: string): string => address.replace(/\p{Cf}/gu, '').trim().toLowerCase();
 /** A copied "lightning:" link is not the address itself. */
 const isPayAddress = (address: string): boolean => isLightningAddress(address) && !address.includes(':');
 
 /** The people who get a share, as the feed names them. */
-export const startShares = (sharers: Sharer[]): { name: string; percent: number }[] =>
-  givenSharers(sharers).map(sharer => ({ name: sharer.name.trim(), percent: percentOf(sharer) || 0 }));
+export const startShares = (sharers: Sharer[]): { name: string; address: string; percent: number }[] =>
+  givenSharers(sharers).map(sharer => ({ name: sharer.name.trim(), address: addressKey(sharer.address), percent: percentOf(sharer) || 0 }));
 
 /** The length of the song in seconds, or null when the text is no length. Only 3:25 or 1:03:25: "3.25" could mean anything. */
 export function songSeconds(duration: string): number | null {
@@ -276,8 +277,9 @@ function feedAddressProblem(value: string): string | null {
 function folderProblem(value: string): string | null {
   const problem = feedAddressProblem(value);
   if (problem) return problem;
-  const { search, hash, pathname } = new URL(normalizeFeedUrl(value));
-  if (search || hash) return 'This is the address of a page, not of a folder. It must not have a ? or a # in it.';
+  const { pathname } = new URL(normalizeFeedUrl(value));
+  // In the text, because a bare ? or # at the end is no search and no hash.
+  if (/[?#]/.test(value)) return 'This is the address of a page, not of a folder. It must not have a ? or a # in it.';
   if (/\.(?:xml|rss|html?|php|mp3|jpe?g|png)$/i.test(pathname)) return 'This is the address of a file. Take the file name off, so that the address ends with the folder.';
   return null;
 }

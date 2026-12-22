@@ -54,7 +54,7 @@ A welcome screen comes first, for an artist with no answers yet: what MSP is, th
 2. **Artist info.** Artist name (required). Optional: a few words about you, a photo address, your website.
 3. **Your music.** First: one song, or an album. A song: title, MP3 address, cover address, a few sentences (all required). "Explicit words?" is off. MSP plays the MP3 and shows the cover as soon as the address is typed. It reads length and size, and asks for the length only when it cannot read it. An album: its title, cover and sentences, then song by song the title, the MP3, the explicit words, and a cover of its own if the artist wants one. Songs can move up and down. A row that is still empty does not count, and one MP3 cannot be two songs. A change of the choice keeps the answers.
 4. **Support.** Two equal choices, both optional: a support link (Patreon, PayPal, a shop) and a Lightning address. With a Lightning address, "Share with other people" adds a name, an address and a percent. The page shows the result, with the 1% each for MSP 2.0 and Podcast Index named before the artist goes on. On an album, a song can get its own shares here and not on page 3, because the Lightning address is on this page. They start as a copy of the list of the album.
-5. **Check and download.** Cover, player, all answers with an Edit link each. One question: "Which folder will these two files be in?", or "I only get the address after the upload". Then two downloads: the song feed and the publisher feed, which the page calls "your artist page".
+5. **Check and download.** Cover, player, all answers with an Edit link each, also the Lightning address of each person who gets a share. One question: "Which folder will these two files be in?", or "I only get the address after the upload". Then two downloads: the song feed and the publisher feed, which the page calls "your artist page".
 6. **Put them online.** The artist uploads both files. The page has the two addresses, filled in when the folder is known. "Check my files" reads both. "Tell the music apps" works only when both checks pass. The end page gives the two addresses to keep, says that the artist page is needed for the next release, and offers "Open in the editor".
 
 ## The feeds
@@ -68,7 +68,7 @@ A welcome screen comes first, for an artist with no answers yet: what MSP is, th
 
 ## Checking and announcing
 
-- "Check my files" reads each file through `/api/proxy-feed`, which answers with the file or with a code for each failure. It compares the GUID in each file with the draft, so a wrong or old file is named.
+- "Check my files" reads each file through `/api/proxy-feed`, which answers with the file or with a code for each failure. It compares the GUID in each file with the draft, so a wrong or old file is named. A newer file with the right GUID is fine: it comes from the editor.
 - "Tell the music apps" calls `/api/pubnotify` for both feeds, each with its medium. Nothing is sent before that press. A guard refusal is shown in plain words, with the same "Submit anyway" latch as the editor.
 
 ## Coming back: "Add a release" (second PR)
@@ -85,7 +85,7 @@ If the artist's host gives the replaced file a new address, page 6 takes the new
 
 ## Code notes
 
-- `App.tsx` gets one route branch, as `/charts` has, and `vercel.json` one rewrite. `App.tsx` is forked in the Desktop App; the page is web only.
+- `App.tsx` gets one route branch, as `/charts` has, and `vercel.json` a rewrite and a `noindex` header; the R2 guide gets the same. `App.tsx` is forked in the Desktop App; the page is web only.
 - The draft has its own storage key. "Open in the editor" writes the editor's album and publisher drafts, and asks first when the editor holds unsaved work.
 - `buildFeed.ts` in the parked #251 has the same purpose. It is not copied. Both call the same shared modules; whichever lands second should use the first one's function where the fields agree.
 - While hidden, the page is `noindex` and is not in `llms.txt`. The PR that shows it adds both.

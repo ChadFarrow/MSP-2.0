@@ -3,7 +3,7 @@ import { getSaveBlockers, getShouldFixIssues, type FeedSnapshot } from './feedCh
 import { parsePublisherRssFeed, parseRssFeed } from './xmlParser';
 import {
   artistShare, buildStartFeeds, createStartDraft, editDraft, furthestStep, readStartDraft,
-  createStartSong, releaseSongs, startFeedUrls, startFileNames, startNotes, stepProblems, takenFiles, UNREAD_SIZE, withSong,
+  createStartSong, releaseSongs, startFeedUrls, startFileNames, startNotes, startShares, stepProblems, takenFiles, UNREAD_SIZE, withSong,
   type StartDraft, type StartSong
 } from './startFeeds';
 
@@ -223,6 +223,17 @@ describe('an album', () => {
     const draft = album({ songs: [lowTide({ sharers: [sharer()] }), highTide({ coverUrl: 'https://band.example/h.jpg' })] });
     expect(readStartDraft(JSON.parse(JSON.stringify(draft)))).toEqual(draft);
   });
+});
+
+describe('a pasted address', () => {
+  it('loses the invisible characters that come with a copy from a web page', () => {
+    const draft = complete({ lightningAddress: '\u200bband@wallet.example\u2060', sharers: [sharer({ address: 'mia\u200b@wallet.example\ufeff' })] });
+    expect(stepProblems(draft, 'support')).toEqual([]);
+    expect(buildStartFeeds(draft).album.value.recipients.slice(0, 2).map(r => r.address)).toEqual(['band@wallet.example', 'mia@wallet.example']);
+    expect(startShares(draft.sharers)[0].address).toBe('mia@wallet.example');
+  });
+  it.each(['https://band.example/music?', 'https://band.example/music#', 'https://band.example/music/?a=1'])('is no folder with a bare ? or # in it: %s', folderUrl =>
+    expect(fields(complete({ folderUrl }), 'check')).toEqual(['folderUrl']));
 });
 
 describe('withSong', () => {

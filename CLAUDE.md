@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-> **Branch `drop-songs-preview` only (never merges):** a Vercel preview of PR #254. `api/` holds only `media-size` and `proxy-feed`, `index.html` has a content policy, and "Tell the music apps" is pretend (`dropOnline.ts`). Every page opens with empty fields and `Next` never stops (`src/pages/drop/look.ts`; Chad, 2026-12-24). Work on the page goes to `drop-songs`.
+> **Branch `drop-songs-preview` only (never merges):** a Vercel preview of PR #254. `api/` holds only `media-size` and `proxy-feed`, `index.html` has a content policy, and "Tell the music apps" is pretend (`dropOnline.ts`). Every page opens with empty fields and `Next` never stops (`src/pages/drop/look.ts`; Chad, 2026-12-24). Step 6 of `/start/r2` uploads the whole folder `music` here; it goes to `drop-songs` and `docs/hosting/cloudflare-r2.md` when Chad has seen that the R2 page takes a folder. Work on the page goes to `drop-songs`.
 
 Guidance for Claude Code in this repository. Keep this file short (well under 30k characters): it loads into every session. Long reference lives in `docs/claude/`; each file is named below with when to read it. Do not `@`-import those files — an import loads them too.
 

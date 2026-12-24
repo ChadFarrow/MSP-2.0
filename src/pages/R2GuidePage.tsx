@@ -129,24 +129,21 @@ export function R2GuidePage() {
         </section>
 
         <section>
-          <h2>6. Upload your files</h2>
+          <h2>6. Upload your music</h2>
           <ol>
-            <li>Give your files names with small letters and no spaces, such as <code>low-tide.mp3</code> and <code>low-tide-cover.jpg</code>.</li>
-            <li>Open your bucket, and choose <strong>Upload</strong>.</li>
-            <li>Drag your songs and your cover onto the page.</li>
+            <li>In MSP, choose <strong>On my website, where I can upload a folder</strong>. Type your web name: <code>https://music.yourband.com</code></li>
+            <li>Download your ZIP file, and open it. The folder <code>music</code> is in it.</li>
+            <li>In Cloudflare, open your bucket, and choose <strong>Upload</strong>.</li>
+            <li>Drag the whole folder <code>music</code> onto the page. Keep every name as it is.</li>
           </ol>
-          <p>The address of a file is your web name and the file name: <code>https://music.yourband.com/low-tide.mp3</code>. Open it in a new tab. The song must play.</p>
-          <Shot what="the bucket with the songs and the cover in it" />
+          <p>Your files are then at <code>https://music.yourband.com/music/</code>, each with its own name.</p>
+          <Shot what="the bucket with the folder music in it" />
         </section>
 
         <section>
-          <h2>Now go on with the setup</h2>
-          <ul>
-            <li>The setup asks for the address of each song and of the cover. Paste them there.</li>
-            <li>It asks for the folder of your RSS feed. Type your web name: <code>https://music.yourband.com</code></li>
-            <li>At the end you get the two files of your RSS feed. Upload them to the same bucket.</li>
-          </ul>
-          <p>Do you change a song later? Give the new file a new name, because apps can keep the old one for a while.</p>
+          <h2>Now go back to MSP</h2>
+          <p>Choose <strong>Check my files</strong>. When everything is online, tell the music apps.</p>
+          <p>For your next release, MSP makes a new ZIP file. Upload its folder <code>music</code> over the old one.</p>
         </section>
         <div className="start-nav"><a className="btn btn-secondary" href="/add#place">Back to the setup</a></div>
       </main>

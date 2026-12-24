@@ -12,6 +12,8 @@ interface OnlineStepProps {
   catalog: Catalog;
   /** Is the ZIP of exactly this downloaded? */
   taken: boolean;
+  /** Preview branch only: something is not filled in, so the addresses are examples and nothing may ask for them. */
+  look: boolean;
   /** Was there a download before this one? */
   before: boolean;
   download: () => Promise<void>;
@@ -22,7 +24,7 @@ const MARKS = { ok: '✓', wrong: '✕', unread: '?' } as const;
 const SAYS = { ok: 'Online', wrong: 'Not right', unread: 'Not sure' } as const;
 
 /** Download the folder, upload it, check it, tell the apps. */
-export function OnlineStep({ catalog, taken, before, download, setTold }: OnlineStepProps) {
+export function OnlineStep({ catalog, taken, look, before, download, setTold }: OnlineStepProps) {
   const files = pendingFiles(catalog);
   const { releases } = catalog;
   const { folderUrl } = releases[0];
@@ -33,7 +35,8 @@ export function OnlineStep({ catalog, taken, before, download, setTold }: Online
   const [busy, setBusy] = useState<'zip' | 'check' | 'tell' | null>(null);
   const [zipFailed, setZipFailed] = useState(false);
   const [answer, setAnswer] = useState<{ version: string; force: string | null; message: string } | null>(null);
-  const checks = taken && found.version === version ? found.checks : {};
+  // Preview branch only: the buttons work in any order.
+  const checks = found.version === version ? found.checks : {};
   const said = taken && answer?.version === version ? answer : null;
   const results = files.map(({ url }) => checks[url]?.state);
   const done = results.filter(Boolean).length;
@@ -59,7 +62,12 @@ export function OnlineStep({ catalog, taken, before, download, setTold }: Online
     }
     setBusy(null);
   };
+  const actAsIf = () => setFound({ version, checks: Object.fromEntries(files.map(({ url }) => [url, { state: 'ok' as const }])) });
   const check = async () => {
+    if (!taken || look) {
+      actAsIf();
+      return;
+    }
     const run = ++latest.current;
     setBusy('check');
     setAnswer(null);
@@ -70,6 +78,10 @@ export function OnlineStep({ catalog, taken, before, download, setTold }: Online
     setBusy(null);
   };
   const tell = async () => {
+    if (!canTell) {
+      window.location.hash = 'done';
+      return;
+    }
     setBusy('tell');
     setAnswer(null);
     const { told, problem } = await announce(files, unread, said?.force ?? null);
@@ -106,12 +118,12 @@ export function OnlineStep({ catalog, taken, before, download, setTold }: Online
       </li>
       <li>
         <h2>Let MSP check it</h2>
-        <button type="button" className={`btn ${taken && !online ? 'btn-primary' : 'btn-secondary'}`} disabled={!taken || busy !== null} onClick={() => void check()}>
+        <button type="button" className={`btn ${taken && !online ? 'btn-primary' : 'btn-secondary'}`} disabled={busy !== null} onClick={() => void check()}>
           {busy === 'check' ? `Checking ${done} of ${files.length}…` : done ? 'Check again' : 'Check my files'}
         </button>
         {taken && !canTell && (
           <p className="start-hint">Preview only: you do not have to upload anything. <button type="button" className="start-link" disabled={busy !== null}
-            onClick={() => setFound({ version, checks: Object.fromEntries(files.map(({ url }) => [url, { state: 'ok' as const }])) })}>Act as if everything is online</button></p>
+            onClick={actAsIf}>Act as if everything is online</button></p>
         )}
         {!taken && <p className="start-hint">First download and upload your music.</p>}
         <div role="status">
@@ -143,7 +155,7 @@ export function OnlineStep({ catalog, taken, before, download, setTold }: Online
       <li>
         <h2>Tell the music apps</h2>
         <p>Your music is then on its way to StableKraft, Fountain, V4V Music and other apps.</p>
-        <button type="button" className={`btn ${canTell ? 'btn-primary' : 'btn-secondary'}`} disabled={!canTell || busy !== null} onClick={() => void tell()}>
+        <button type="button" className={`btn ${canTell ? 'btn-primary' : 'btn-secondary'}`} disabled={busy !== null} onClick={() => void tell()}>
           {busy === 'tell' ? 'Telling the music apps…' : canTell && (unread.length || said?.force) ? 'Tell the music apps anyway (pretend)' : 'Tell the music apps (pretend)'}
         </button>
         {!canTell && <p className="start-hint">You can do this when your files are online and right.</p>}

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Catalog } from '../../utils/dropCatalog';
-import { musicFolderUrl, MUSIC_FOLDER } from '../../utils/dropRelease';
+import { MUSIC_FOLDER } from '../../utils/dropRelease';
 import { startFeedUrls } from '../../utils/startFeeds';
 import { TextField } from '../start/fields';
 
@@ -52,7 +52,7 @@ export function PlaceStep({ home, setHome, site, setSite, now, wrong, error, ask
       {home === 'folder' && !wrong && (
         <section className="start-card drop-addresses">
           <h2>Your folder <code>{MUSIC_FOLDER}</code> will be at</h2>
-          <p><code>{musicFolderUrl(site)}</code></p>
+          <p><code>{now.releases[0].folderUrl}</code></p>
           <details>
             <summary>See the address of each file for the apps</summary>
             <ul>

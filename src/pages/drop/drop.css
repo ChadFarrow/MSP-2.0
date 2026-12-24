@@ -128,3 +128,6 @@
 
 /* Preview branch only. */
 .drop-preview { padding: .5rem 1.25rem; background: var(--warning-bg); border-bottom: 1px solid var(--warning); color: var(--text-primary); font-size: .9rem; }
+.drop-pages { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .25rem; }
+.drop-pages a { display: inline-block; min-height: 24px; }
+.drop-pages a[aria-current] { color: var(--text-primary); font-weight: 600; text-decoration: none; }

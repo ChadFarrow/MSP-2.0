@@ -59,7 +59,7 @@ export function R2GuidePage() {
       <header className="start-header">
         <img src={mspLogo} alt="" width={40} height={40} />
         <span className="start-brand">Guide</span>
-        <a href="/start#need">Back to the setup</a>
+        <a href="/add#place">Back to the setup</a>
       </header>
       <main className="start-main start-guide">
         <h1>Put your music on Cloudflare R2</h1>
@@ -148,7 +148,7 @@ export function R2GuidePage() {
           </ul>
           <p>Do you change a song later? Give the new file a new name, because apps can keep the old one for a while.</p>
         </section>
-        <div className="start-nav"><a className="btn btn-secondary" href="/start#need">Back to the setup</a></div>
+        <div className="start-nav"><a className="btn btn-secondary" href="/add#place">Back to the setup</a></div>
       </main>
     </div>
   );

@@ -149,7 +149,7 @@ export function R2GuidePage() {
             <li>Choose a name, and buy it. Let it renew by itself each year: without the domain your songs stop.</li>
           </ol>
           <Shot name="domain-price" what="The small text below the price shows what you pay each year after the first one." />
-          <p>If you only want to try it first, you can skip the domain for now. Step 4 shows you how to get a free address for a test.</p>
+          <p>If you only want to try it first with one song, you can skip the domain for now. Step 4 shows you how to get a free address for a test. You can buy a domain later, when you know that you want to go on.</p>
         </section>
 
         <section>

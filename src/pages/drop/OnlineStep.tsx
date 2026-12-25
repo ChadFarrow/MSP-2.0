@@ -3,7 +3,7 @@ import { zipName, type Catalog } from '../../utils/dropCatalog';
 import { announce, checkOnline, pendingFiles } from '../../utils/dropOnline';
 import { MUSIC_FOLDER } from '../../utils/dropRelease';
 import { probeLink } from '../../utils/mediaProbe';
-import { isFreeAddress, SendError, type Sending } from '../../utils/cloudStorage';
+import { isFreeAddress, isOverFreeLimit, SendError, type Sending } from '../../utils/cloudStorage';
 import { musicFiles } from '../../utils/dropZip';
 import { startFileNames, type Told } from '../../utils/startFeeds';
 import type { FileCheck } from '../../utils/startFeedCheck';
@@ -47,6 +47,7 @@ export function OnlineStep({ catalog, taken, look, before, download, link, kept,
   const { releases } = catalog;
   const { folderUrl } = releases[0];
   const direct = isFreeAddress(folderUrl);
+  const tooMany = !isOverFreeLimit(folderUrl, releases.flatMap(draft => draft.songs).length) ? null : releases.length > 1 ? '#music' : `#songs/${releases[0].releaseFeedGuid}`;
   const version = versionOf(files);
   const latest = useRef(0);
   const [found, setFound] = useState<{ version: string; checks: Record<string, FileCheck> }>({ version: '', checks: {} });
@@ -139,7 +140,7 @@ export function OnlineStep({ catalog, taken, look, before, download, link, kept,
     <ol className="drop-do">
       {direct ? (
         <SendStep address={folderUrl} link={link} kept={kept} sending={sending} sent={taken} disabled={busy !== null || look} problem={(look ? 'Preview: the artist name, a title or the art is missing, so MSP cannot send this. Fill it in on the page “Your songs”.' : '') || sendProblem || link.problem || (zipFailed ? 'MSP could not make the ZIP file. Close other programs or tabs, then try again.' : '')}
-          send={() => void sendAll()} copy={() => void save()} copyBusy={busy === 'zip'} />
+          tooMany={tooMany} send={() => void sendAll()} copy={() => void save()} copyBusy={busy === 'zip'} />
       ) : <><li>
         <h2>Download your music</h2>
         <p>One ZIP file with {releases.length === 1 ? 'your songs, your art' : `your ${releases.length} releases`} and the small files that the apps read. About {megabytes(size)}. Keep it: MSP opens it again when you want to change or add something.</p>

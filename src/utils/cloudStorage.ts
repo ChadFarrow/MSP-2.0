@@ -16,6 +16,8 @@ export type Connected = { storage: Storage } | { problem: string };
 
 /** The storage that MSP made, at Cloudflare's free address. Cloudflare means that address for tests only. */
 export const isFreeAddress = (site: string): boolean => /^https:\/\/msp-music\.[a-z0-9-]+\.workers\.dev(\/|$)/.test(site);
+/** The free address is for a test with one song (Chad, 2026-12-24). All the music needs a domain of the artist. */
+export const isOverFreeLimit = (site: string, songs: number): boolean => isFreeAddress(site) && songs > 1;
 
 /** Null: this MSP has no sign-in at Cloudflare, so the page does not offer it. */
 export async function loadClient(): Promise<Client | null> {

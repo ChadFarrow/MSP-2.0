@@ -177,7 +177,7 @@ export function R2GuidePage() {
           <details className="start-details">
             <summary>Do you only want to try it, with no domain yet?</summary>
             <p>In the same settings, next to <strong>Public Development URL</strong>, choose <strong>Enable</strong>. Type <code>allow</code>, and choose <strong>Allow</strong>. You get a long address that ends with <code>r2.dev</code>.</p>
-            <p>Use it for a test only. Cloudflare limits how many people can listen there, and music apps remember the first address that they get.</p>
+            <p>Use it for a test with one song only. Cloudflare limits how many people can listen there, and music apps remember the first address that they get.</p>
           </details>
         </section>
 

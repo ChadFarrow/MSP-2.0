@@ -13,6 +13,8 @@ interface SendStepProps {
   /** Set while MSP sends. */
   sending: SendState | null;
   sent: boolean;
+  /** Set when there are more songs than the free address takes: the page where the artist can take songs out. */
+  tooMany: string | null;
   disabled: boolean;
   problem: string;
   send: () => void;
@@ -23,14 +25,20 @@ interface SendStepProps {
 const percent = (part: number): string => `${Math.floor(part * 100)}%`;
 
 /** The files go from the browser into the artist's own storage, with a bar that shows how far it is. */
-export function SendStep({ address, link, kept, sending, sent, disabled, problem, send, copy, copyBusy }: SendStepProps) {
+export function SendStep({ address, link, kept, sending, sent, tooMany, disabled, problem, send, copy, copyBusy }: SendStepProps) {
   const total = sending?.files.reduce((sum, { size }) => sum + size, 0) ?? 0;
   return (
     <li>
       <h2>Send your music to your storage</h2>
       <p>Its address is <code>{address}</code>. {!sending && <a href="#place">Another place?</a>}</p>
-      {!sending && <p className="start-hint">{PERMISSION}</p>}
-      {!sending && (link.storage ? (
+      {!sending && tooMany && (
+        <div className="start-note" role="status">
+          <p><strong>This free address is for a test with one song.</strong> For all your music you need a domain of your own.</p>
+          <p>To test it now, first keep a copy of your work below. Then <a href={tooMany}>take out all songs but one</a>.</p>
+        </div>
+      )}
+      {!sending && !tooMany && <p className="start-hint">{PERMISSION}</p>}
+      {!sending && !tooMany && (link.storage ? (
         <button type="button" className={`btn ${sent ? 'btn-secondary' : 'btn-primary'}`} disabled={disabled} onClick={send}>{sent ? 'Send it again' : 'Send my music'}</button>
       ) : (
         <>
@@ -59,7 +67,7 @@ export function SendStep({ address, link, kept, sending, sent, disabled, problem
       )}
       {sent && !sending && <p className="start-ok" role="status">✓ Your music is in your storage.</p>}
       {problem && <p className="start-error" role="alert">{problem}</p>}
-      <details className="drop-less">
+      <details className="drop-less" open={tooMany !== null}>
         <summary>Keep a copy on your computer</summary>
         <p>One ZIP file with all your music. MSP opens it again, also on another computer.</p>
         <button type="button" className="btn btn-secondary" disabled={disabled || copyBusy} onClick={copy}>{copyBusy ? 'Making your ZIP file…' : 'Download the ZIP file'}</button>

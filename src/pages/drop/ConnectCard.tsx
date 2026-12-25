@@ -22,7 +22,7 @@ export function ConnectCard({ link: { client, busy, problem, storage, connect },
   return (
     <section className="start-card drop-again">
       <h2>{address ? 'Your storage is ready' : 'Connect your storage'}</h2>
-      {address ? <p>Its address is <code>{address}</code>.</p> : (
+      {address ? <p>Its address is <code>{address}</code>. It is free, for a test with one song. For all your music you need a domain of your own.</p> : (
         <>
           <ol className="drop-plain">
             <li>Do you have a Cloudflare account with R2 turned on? If not, <a href="/start/r2" target="_blank" rel="noopener noreferrer">the guide shows how</a>. You do this only once. After that, you only sign in.</li>
@@ -30,6 +30,7 @@ export function ConnectCard({ link: { client, busy, problem, storage, connect },
             <li>Choose “Authorize”. Cloudflare then brings you back to this page.</li>
           </ol>
           <p>The first 10 GB are free. Cloudflare still asks for a way to pay, such as a card or PayPal, but you pay only when you use more than that.</p>
+          <p>You first get a free address, for a test with one song. For all your music you need a domain of your own.</p>
         </>
       )}
       {problem && <p className="start-error" role="alert">{problem}</p>}

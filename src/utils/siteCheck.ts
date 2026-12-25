@@ -6,7 +6,7 @@ export interface SiteCheck {
   answers: boolean;
   /** The website builder that MSP knows, such as "Wix". */
   builder: string | null;
-  /** Cloudflare runs the web name already. */
+  /** Cloudflare runs the domain already. */
   cloudflare: boolean;
 }
 
@@ -32,8 +32,8 @@ export interface SiteAdvice {
 /** What the artist reads after the check. */
 export function siteAdvice(seen: SiteCheck | null): SiteAdvice {
   if (!seen) return { title: 'MSP could not look at your website now', lines: ['Try again later, or choose one of the answers below.'] };
-  if (!seen.answers) return { title: 'MSP finds no website at this address', lines: ['Look at the spelling. If you have only the web name and no website yet, choose “I have no website”.'] };
-  const named = seen.cloudflare ? ['Cloudflare manages this web name already. If you can sign in to that Cloudflare account, you can use the name for your songs too, and you do not have to buy one.'] : [];
+  if (!seen.answers) return { title: 'MSP finds no website at this address', lines: ['Look at the spelling. If you have only the domain and no website yet, choose “I have no website”.'] };
+  const named = seen.cloudflare ? ['Cloudflare manages this domain already. If you can sign in to that Cloudflare account, you can use the domain for your songs too, and you do not have to buy one.'] : [];
   if (seen.builder === 'Bandcamp') {
     return { title: 'This is a Bandcamp page', lines: ['It plays your music, but you cannot upload a folder there. Keep it, and give your songs a place of their own.', ...named], answer: 'builder' };
   }

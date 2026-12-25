@@ -16,6 +16,7 @@
 .start-main .drop-zone { margin: 1.5rem 0 1rem; }
 .start-main .start-note { margin-bottom: .75rem; }
 .drop-zone { display: grid; justify-items: center; gap: .6rem; padding: 3.25rem 1.25rem; border: 2px dashed var(--accent-secondary); border-radius: var(--radius-lg); background: var(--bg-secondary); text-align: center; }
+.drop-zone .drop-row { justify-content: center; }
 .drop-zone .btn { min-height: 48px; padding-inline: 1.75rem; font-size: 1rem; }
 .drop-big { font-size: 1.35rem; font-weight: 600; color: var(--text-primary); }
 .drop-over { outline: 3px solid var(--accent-primary); outline-offset: 6px; border-radius: var(--radius-lg); background: var(--accent-bg-subtle); }

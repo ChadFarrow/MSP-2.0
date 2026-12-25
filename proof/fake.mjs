@@ -27,7 +27,7 @@ createServer(async (req, res) => {
   }
   if (at === 'POST /oauth2/revoke') { revoked = true; return json(200, {}); }
   if (at === 'GET /left') return json(200, { buckets: [...buckets], script: !!script, revoked });
-  if (req.headers.authorization !== 'Bearer tok' || revoked) return bad(401, 10000, 'Authentication error');
+  if (!['Bearer tok', `Bearer cfut_${'Z9'.repeat(24)}`].includes(req.headers.authorization) || revoked) return bad(401, 10000, 'Authentication error');
   const p = at.replace(`/v4/accounts/${A}`, '');
   if (at === 'GET /v4/accounts') return good(CASE === 'two' ? [{ id: A }, { id: 'b' }] : [{ id: A }]);
   if (p === 'GET /workers/scripts') return good(script ? [{ id: script }] : []);

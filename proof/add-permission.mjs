@@ -27,10 +27,20 @@ function hidden(question) {
 }
 
 console.log(`This changes one thing: the sign-in client ${clientId.slice(0, 6)}... may then ask for these permissions:\n  ${SCOPES.join('\n  ')}\n`);
-const token = await hidden('Paste the API token, and press Return (it stays hidden): ');
-if (!token) { console.log('No token. Nothing was changed.'); process.exit(1); }
+/** Says what kind of text was pasted, and never shows a part of it but a known start. */
+function kind(text) {
+  const start = /^(cf[a-z]{1,6}_)/.exec(text)?.[1];
+  return `${text.length} characters, ${start ? `it starts with ${start}` : 'no Cloudflare start'}, spaces: ${/\s/.test(text) ? 'yes' : 'no'}, other signs: ${/[^\w\s-]/.test(text) ? 'yes' : 'no'}`;
+}
+const pasted = await hidden('Paste the API token, and press Return (it stays hidden): ');
+if (!pasted) { console.log('Nothing was pasted. Nothing was changed.'); process.exit(1); }
+const token = /cf(?:ut|at)_[A-Za-z0-9]{40,}/.exec(pasted)?.[0] ?? (/^[\w-]{40}$/.test(pasted) ? pasted : undefined);
+if (!token) {
+  console.log(`That is not an API token (${kind(pasted)}). An API token starts with cfut_ or cfat_. Nothing was changed.`);
+  process.exit(1);
+}
 const ask = createInterface({ input: process.stdin, output: process.stdout });
-const yes = await ask.question(`Got ${token.length} characters. Change the client now? (y/n) `);
+const yes = await ask.question(`Got a token (${kind(token)}). Change the client now? (y/n) `);
 ask.close();
 if (yes.trim().toLowerCase() !== 'y') { console.log('Nothing was changed.'); process.exit(1); }
 try {
@@ -39,6 +49,6 @@ try {
   if (missing.length) throw new Error(`Cloudflare left out: ${missing.join(', ')}`);
   console.log('Done. The client has all three permissions. You can delete the API token in Cloudflare now.');
 } catch (error) {
-  console.log(`It did not work: ${error.message}`);
+  console.log(`It did not work: ${error.message}\nThe token: ${kind(token)}`);
   process.exit(1);
 }

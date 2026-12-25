@@ -45,6 +45,12 @@ Seven guards replaced the old allowlist; dropping one of 1-6 reopens an SSRF rea
 - Only a media or generic download `Content-Type`, or none, counts: an HTML or JSON page is not the file. A compressed body has no usable length.
 - Restricted CORS (the desktop app's origins are in the list), userinfo refused, 8 s deadline, `no-store` so Check again asks the host again. The client (`src/utils/mediaSizeApi.ts`) stops asking after a 429 until `Retry-After`.
 
+### `api/site-check.ts`
+
+- For "Add your songs" (`/add`): what is this website made with? Returns `{ answers, builder, cloudflare }` and nothing else. `builder` is one of the fixed names in `BUILDERS`, never text from the site. A private address looks the same as a site that does not answer.
+- Takes a host name only: no scheme, port, path or userinfo. It reads at most 300 KB of `https://<host>/` (and the `www.` twin) through `safeFetchFollow()`, and asks DNS for the `CNAME` and `NS` records.
+- The marks were seen on real sites on 2026-12-24, all but GoDaddy's. A mark in the page counts only when an embedded player or shop button does not carry it too.
+
 ### `_utils/feedProbe.ts`
 
 - One probe for `/api/verify-feed-url` and the submit guard, so the warning and the refusal never disagree.
@@ -66,7 +72,7 @@ Seven guards replaced the old allowlist; dropping one of 1-6 reopens an SSRF rea
 
 ## Rate limits (`_utils/rateLimiter.ts`)
 
-One shared `Map`: always prefix the key, or two endpoints share a bucket and one trips on the other's traffic. Per hour unless noted: `pisearch:` 300, `pisubmit:` 30, `pubnotify:` 60, `podping:` 10, `podping-verify:` 60, `verify-feed-url:` 30, `proxy-feed:` 60, `media-size:` 120, `place-search:` 30 per 10 min, `feed-guard:` 60, `boost-ingest:` 600, `boost-chart:` 120, `magiclink:ip:` and `magiclink:email:` 5 per 15 min.
+One shared `Map`: always prefix the key, or two endpoints share a bucket and one trips on the other's traffic. Per hour unless noted: `pisearch:` 300, `pisubmit:` 30, `pubnotify:` 60, `podping:` 10, `podping-verify:` 60, `verify-feed-url:` 30, `proxy-feed:` 60, `media-size:` 120, `site-check:` 60, `place-search:` 30 per 10 min, `feed-guard:` 60, `boost-ingest:` 600, `boost-chart:` 120, `magiclink:ip:` and `magiclink:email:` 5 per 15 min.
 
 - Per warm lambda, not global. They stop casual abuse, not attackers; real limits need shared state.
 - No limit: `/api/hosted` and `/api/hosted/{id}` (all verbs), `/api/auth/verify`, `/api/account/feeds`, `/api/feed/{npub}/{guid}` (3 relay sockets), `/api/boosts/coverage`, `/api/admin/*`, `/api/op3check`.

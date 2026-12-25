@@ -125,6 +125,10 @@
   .start-header:has(a + a) .start-brand { display: none; }
   .drop-releases .drop-thumb { width: 4.5rem; height: 4.5rem; }
 }
+.drop-site { margin-bottom: 1.25rem; }
+.drop-site .start-field { margin: .5rem 0 .75rem; }
+.drop-site h3 { margin: 1rem 0 .35rem; font-size: 1.05rem; }
+.drop-site [role="status"] p { margin: 0 0 .5rem; }
 
 /* Preview branch only. */
 .drop-preview { padding: .5rem 1.25rem; background: var(--warning-bg); border-bottom: 1px solid var(--warning); color: var(--text-primary); font-size: .9rem; }

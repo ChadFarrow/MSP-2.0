@@ -38,7 +38,7 @@ export function StartView({ over, busy, message, add, sample }: StartViewProps) 
         <li><strong>Put them online</strong> on your website, or in storage that you own. MSP makes the folder.</li>
         <li><strong>Press one button.</strong> MSP tells the music apps.</li>
       </ol>
-      <p className="start-hint">The first time, plan about 30 minutes for all of this. MSP does not keep your music, and you need no MSP account.</p>
+      <p className="start-hint">The first time, plan about 30 minutes for all of this. You need a website where you can upload files, or a web name of your own such as yourband.com, which you pay for each year. MSP does not keep your music, and you need no MSP account.</p>
     </>
   );
 }

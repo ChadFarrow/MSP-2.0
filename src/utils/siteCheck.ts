@@ -1,0 +1,52 @@
+import { apiFetch } from './api';
+
+/** What /api/site-check says about a website. */
+export interface SiteCheck {
+  /** False when nothing answers there. */
+  answers: boolean;
+  /** The website builder that MSP knows, such as "Wix". */
+  builder: string | null;
+  /** Cloudflare runs the web name already. */
+  cloudflare: boolean;
+}
+
+/** Null when MSP could not look. */
+export async function checkSite(host: string): Promise<SiteCheck | null> {
+  try {
+    const response = await apiFetch(`/api/site-check?site=${encodeURIComponent(host)}`);
+    if (!response.ok) return null;
+    const seen = await response.json() as Partial<SiteCheck>;
+    return { answers: seen.answers === true, builder: typeof seen.builder === 'string' ? seen.builder : null, cloudflare: seen.cloudflare === true };
+  } catch {
+    return null;
+  }
+}
+
+export interface SiteAdvice {
+  title: string;
+  lines: string[];
+  /** `builder`: that answer fits. `maybe`: only the artist can know, but the address is right. */
+  answer?: 'builder' | 'maybe';
+}
+
+/** What the artist reads after the check. */
+export function siteAdvice(seen: SiteCheck | null): SiteAdvice {
+  if (!seen) return { title: 'MSP could not look at your website now', lines: ['Try again later, or choose one of the answers below.'] };
+  if (!seen.answers) return { title: 'MSP finds no website at this address', lines: ['Look at the spelling. If you have only the web name and no website yet, choose “I have no website”.'] };
+  const named = seen.cloudflare ? ['Cloudflare manages this web name already. If you can sign in to that Cloudflare account, you can use the name for your songs too, and you do not have to buy one.'] : [];
+  if (seen.builder === 'Bandcamp') {
+    return { title: 'This is a Bandcamp page', lines: ['It plays your music, but you cannot upload a folder there. Keep it, and give your songs a place of their own.', ...named], answer: 'builder' };
+  }
+  if (seen.builder) {
+    return {
+      title: `Your website is made with ${seen.builder}`,
+      lines: [
+        'You cannot upload a folder there. Keep your website as it is, and give your songs a place of their own.',
+        ...(seen.builder === 'Bandzoogle' ? ['Do not use the song links of Bandzoogle for the music apps: they lead to temporary links, and a song can stop playing.'] : []),
+        ...named
+      ],
+      answer: 'builder'
+    };
+  }
+  return { title: 'Your website can work', lines: ['MSP finds your website, but it cannot see if you can upload a folder there. Does your web host give you a file manager or FTP? Then choose the first answer below. If you do not know, ask your web host.', ...named], answer: 'maybe' };
+}

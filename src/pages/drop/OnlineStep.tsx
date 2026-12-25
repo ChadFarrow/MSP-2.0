@@ -94,7 +94,7 @@ export function OnlineStep({ catalog, taken, look, before, download, setTold }: 
     <ol className="drop-do">
       <li>
         <h2>Download your music</h2>
-        <p>One ZIP file with {releases.length === 1 ? 'your songs, your cover' : `your ${releases.length} releases`} and the small files that the apps read. About {megabytes(size)}. Keep it: MSP opens it again when you want to change or add something.</p>
+        <p>One ZIP file with {releases.length === 1 ? 'your songs, your art' : `your ${releases.length} releases`} and the small files that the apps read. About {megabytes(size)}. Keep it: MSP opens it again when you want to change or add something.</p>
         <button type="button" className={`btn ${taken ? 'btn-secondary' : 'btn-primary'}`} disabled={busy !== null} onClick={() => void save()}>
           {busy === 'zip' ? 'Making your ZIP file…' : taken ? 'Download it again' : `Download ${zipName(catalog)}`}
         </button>

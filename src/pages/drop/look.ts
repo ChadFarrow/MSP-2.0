@@ -25,5 +25,5 @@ export function lookCatalog(entries: Entry[], site: string | null): Catalog {
     }
   }));
   const catalog = takeCatalog({ entries: filled, last: null, sample: false });
-  return { ...catalog, releases: catalog.releases.map(draft => ({ ...draft, coverUrl: draft.coverUrl || `${draft.folderUrl}/${draft.releaseFile.replace(/\.xml$/, '')}/cover.jpg` })) };
+  return { ...catalog, releases: catalog.releases.map(draft => ({ ...draft, coverUrl: draft.coverUrl || `${draft.folderUrl}/${draft.releaseFile.replace(/\.xml$/, '')}/art.jpg` })) };
 }

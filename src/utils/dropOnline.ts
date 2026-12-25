@@ -25,7 +25,7 @@ export function pendingFiles({ releases, changedAt, told }: Catalog): OnlineFile
       const about = { group: releaseTitle(draft), draft };
       return [
         ...draft.songs.map(({ title, mp3Url, fileSize }): OnlineFile => ({ ...about, url: mp3Url, label: title, kind: 'song', bytes: Number(fileSize) })),
-        { ...about, url: draft.coverUrl, label: 'Cover', kind: 'cover' },
+        { ...about, url: draft.coverUrl, label: 'Art', kind: 'cover' },
         { ...about, url: startFeedUrls(draft).release, label: `The ${draft.kind === 'album' ? 'album' : 'song'} file for the apps`, kind: 'release' }
       ];
     }),

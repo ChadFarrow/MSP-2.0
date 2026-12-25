@@ -120,7 +120,7 @@ export function DropPage() {
           setMusic(before => ({ ...before, entries: before.entries.map(entry => (entry.base.releaseFeedGuid === to ? { ...entry, r: withFound(entry.r, found) } : entry)) }));
           setNotes(found.notes.length > 0 || found.songs.length > 0 || found.cover ? found.notes : ['MSP found no song and no picture there.']);
         } else if (found.songs.length === 0) {
-          setNotes(found.notes.length > 0 ? found.notes : [found.cover ? 'MSP found a picture, but no song. Choose your songs and your cover together.' : 'MSP found no song there.']);
+          setNotes(found.notes.length > 0 ? found.notes : [found.cover ? 'MSP found a picture, but no song. Choose your songs and your art together.' : 'MSP found no song there.']);
         } else {
           const entry = newEntry(latest.current, navigator.language);
           setMusic(before => ({ ...before, entries: [{ ...entry, r: withFound(entry.r, found) }, ...before.entries], sample: before.sample || isSample }));

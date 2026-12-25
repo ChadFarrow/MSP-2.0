@@ -16,7 +16,7 @@ export function StartView({ over, busy, message, add, sample }: StartViewProps) 
     <>
       <p className="start-lead">StableKraft, Fountain, V4V Music and other open music apps play songs from your own storage, and listeners can support you there directly. This is not Spotify. MSP makes the files that these apps need.</p>
       <div className={`drop-zone${over ? ' drop-over' : ''}`}>
-        <p className="drop-big">Add your songs and your cover</p>
+        <p className="drop-big">Add your songs and your art</p>
         <p>Drag them here, or a whole folder.</p>
         <FileButton label="Choose files" primary multiple accept={`${SONG_TYPES},${PICTURE_TYPES},.zip`} onFiles={add} />
         <p className="drop-stay"><strong>Nothing goes online now.</strong> Your songs stay in this browser while you make your release.</p>
@@ -34,7 +34,7 @@ export function StartView({ over, busy, message, add, sample }: StartViewProps) 
         <p className="start-hint">Some computers unpack a ZIP file at once. Then open the folder.</p>
       </section>
       <ol className="drop-three">
-        <li><strong>Add your songs.</strong> MSP reads the titles, the order and the cover, so you type very little.</li>
+        <li><strong>Add your songs.</strong> MSP reads the titles, the order and the art, so you type very little.</li>
         <li><strong>Put them online</strong> on your website, or in storage that you own. MSP makes the folder.</li>
         <li><strong>Press one button.</strong> MSP tells the music apps.</li>
       </ol>

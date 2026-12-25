@@ -72,7 +72,7 @@ export function missingFields(r: DropRelease): string[] {
 const extension = (name: string): string => /\.(\w+)$/.exec(name)?.[1].toLowerCase() ?? 'mp3';
 const songFile = (song: DropSong, i: number): string =>
   `${String(i + 1).padStart(2, '0')}-${toFileNamePart(song.title, { fallback: 'song' })}.${extension(song.file.name)}`;
-const coverFile = (cover: DropCover): string => `cover-${cover.id}.${cover.file.type === 'image/png' ? 'png' : 'jpg'}`;
+const coverFile = (cover: DropCover): string => `art-${cover.id}.${cover.file.type === 'image/png' ? 'png' : 'jpg'}`;
 
 /** A song that was downloaded before keeps its file name: with a new one it would need a new upload, and its old address would be dead. */
 function songFiles(r: DropRelease, base: StartDraft): string[] {
@@ -183,7 +183,7 @@ export function releaseOf(draft: StartDraft, songs: File[], cover: DropCover): D
     artist: draft.artistName,
     title: draft.albumTitle,
     about: draft.releaseText === automaticText(name, draft.artistName) ? '' : draft.releaseText,
-    cover: { ...cover, id: /cover-(\w+)\.\w+$/.exec(draft.coverUrl)?.[1] ?? cover.id },
+    cover: { ...cover, id: /(?:art|cover)-(\w+)\.\w+$/.exec(draft.coverUrl)?.[1] ?? cover.id },
     songs: draft.songs.map((song, i) => ({
       id: song.guid, title: song.title, guessed: false, explicit: song.explicit, seconds: hhmmssToSeconds(song.duration) ?? 0,
       file: songs[i], url: URL.createObjectURL(songs[i])

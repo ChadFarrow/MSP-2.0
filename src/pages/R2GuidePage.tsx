@@ -84,7 +84,7 @@ export function R2GuidePage() {
       <main className="start-main start-guide">
         <h1>Put your music on Cloudflare R2</h1>
         <p className="start-lead">R2 is storage on the internet that belongs to you. Your songs, your art and your RSS feed all go there.</p>
-        <p>The first 10 GB are free, which is room for about 100 albums as MP3 files. Cloudflare can still ask for a card. You also need a web name of your own, such as <code>yourband.com</code>, which you pay for each year.</p>
+        <p>The first 10 GB are free, which is room for about 800 songs as MP3 files, with their art. FLAC files sound better, but they are two to three times as big. Do not use WAV files: they are bigger still. Cloudflare can still ask for a card. You also need a web name of your own, such as <code>yourband.com</code>, which you pay for each year.</p>
         <p>Plan about 30 minutes. You do this only once.</p>
 
         <section>

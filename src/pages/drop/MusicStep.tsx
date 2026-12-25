@@ -38,7 +38,7 @@ export function MusicStep({ entries, now, saved, next, add, takeOut, forget }: M
           const { text, look } = state(entry, now);
           return (
             <li key={base.releaseFeedGuid}>
-              {r.cover ? <img className="drop-thumb" src={r.cover.url} alt="" /> : <span className="drop-thumb drop-no-cover">No cover</span>}
+              {r.cover ? <img className="drop-thumb" src={r.cover.url} alt="" /> : <span className="drop-thumb drop-no-cover">No art</span>}
               <div className="drop-release-words">
                 <h2>{name}</h2>
                 <p>{isAlbum(r) ? `Album, ${plural(r.songs.length, 'song')}` : 'Song'}, {clock(r.songs.reduce((sum, song) => sum + song.seconds, 0))}</p>
@@ -54,7 +54,7 @@ export function MusicStep({ entries, now, saved, next, add, takeOut, forget }: M
       </ul>
       <section className="start-card drop-again">
         <h2>Add a release</h2>
-        <p>Choose the songs and the cover of one song or one album. You can also drag them here.</p>
+        <p>Choose the songs and the art of one song or one album. You can also drag them here.</p>
         <FileButton label="Choose files" multiple accept={`${SONG_TYPES},${PICTURE_TYPES}`} onFiles={add} />
       </section>
       <div className="start-nav">

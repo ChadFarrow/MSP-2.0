@@ -194,7 +194,7 @@ describe('the catalog', () => {
 
   it('gives another picture another address', async () => {
     const { entries: [{ base: old, r }] } = await catalogOf(await album());
-    expect(takeDraft({ ...r, cover: { ...cover(), id: 'other' } }, old, LATER).coverUrl).toBe('https://nora.example/music/small_hours/cover-other.png');
+    expect(takeDraft({ ...r, cover: { ...cover(), id: 'other' } }, old, LATER).coverUrl).toBe('https://nora.example/music/small_hours/art-other.png');
   });
 });
 

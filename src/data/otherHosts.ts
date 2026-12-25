@@ -5,7 +5,7 @@ export interface OtherHost {
   price: string;
   /** Does it ask for a payment card? */
   card: string;
-  /** Can the artist use a web name of their own? */
+  /** Can the artist use a domain of their own? */
   ownName: string;
   /** Can the artist upload the whole folder `music`? */
   folder: string;

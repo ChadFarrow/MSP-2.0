@@ -64,6 +64,7 @@
 .start-guide :is(p, ol, ul, pre) { margin-bottom: .9rem; }
 .start-guide :is(ol, ul) { padding-left: 1.5rem; }
 .start-guide li { margin-bottom: .5rem; }
+.start-page .start-code code { font: .9rem/1.5 ui-monospace, monospace; }
 .start-code { padding: .75rem 1rem; overflow-x: auto; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
 .start-shot { display: block; max-width: 100%; height: auto; border: 1px solid var(--border-color); border-radius: var(--radius-lg); }
 .start-figure { margin: 0 0 1.5rem; }

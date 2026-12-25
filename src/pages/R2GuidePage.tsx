@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { OTHER_HOSTS, type OtherHost } from '../data/otherHosts';
+import { SiteCheckCard } from './drop/SiteCheckCard';
 import './start.css';
+import './drop/drop.css';
 
 // The 192px logo in public/, never assets/msp-logo.png (1.8 MB, see CLAUDE.md).
 const mspLogo = '/msp-logo-192.png';
@@ -29,6 +31,22 @@ function Shot({ name, what }: { name: string; what: string }) {
 
 function Outside({ href, children }: { href: string; children: ReactNode }) {
   return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
+}
+
+/** The field opens under the question, so that nobody has to leave the guide. */
+function WebsiteCheck() {
+  const [open, setOpen] = useState(false);
+  const show = () => {
+    setOpen(!open);
+    // After the render.
+    window.requestAnimationFrame(() => document.getElementById('start-look')?.focus());
+  };
+  return (
+    <>
+      <p>Not sure? <button type="button" className="start-link" aria-expanded={open} onClick={show}>MSP can check your website for you</button></p>
+      {open && <SiteCheckCard guide />}
+    </>
+  );
 }
 
 function CopyPolicy() {
@@ -96,7 +114,7 @@ export function R2GuidePage() {
           <p><strong>Yes, if you have no website,</strong> or if your website is on Wix, Squarespace or something similar. Those websites give you no place to upload a folder of songs. Keep your website as it is: your songs live here, next to it.</p>
           <p><strong>Yes, if your website is on Bandzoogle.</strong> You can upload songs there, but we do not recommend it for the music apps. Its song links are temporary, so a song can stop playing.</p>
           <p><strong>No, if you can upload files to your own website.</strong> Then your songs can live there, and you can skip this guide.</p>
-          <p>Not sure? <a href="/add#place">MSP can check your website for you</a>.</p>
+          <WebsiteCheck />
         </section>
 
         <section>

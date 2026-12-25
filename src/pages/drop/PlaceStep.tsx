@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Catalog } from '../../utils/dropCatalog';
-import { musicFolderUrl, MUSIC_FOLDER } from '../../utils/dropRelease';
+import { MUSIC_FOLDER } from '../../utils/dropRelease';
 import { startFeedUrls } from '../../utils/startFeeds';
 import { isFreeAddress } from '../../utils/cloudStorage';
 import { TextField } from '../start/fields';

@@ -101,6 +101,9 @@
     },
     "api/pubnotify.ts": {
       "maxDuration": 130
+    },
+    "api/storage-connect.ts": {
+      "maxDuration": 60
     }
   }
 }

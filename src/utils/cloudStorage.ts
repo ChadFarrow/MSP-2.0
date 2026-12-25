@@ -1,0 +1,171 @@
+// "Connect Cloudflare" on "Add your songs" (/add): the sign-in, and the upload into the artist's own storage.
+//
+// The artist signs in at Cloudflare in the same tab and comes back to /add?code&state. MSP's server
+// (api/storage-connect.ts) makes the storage and answers with an address and a key for uploads. The files
+// go from this browser straight to that address. Keep the key in memory only.
+import { apiFetch } from './api';
+import type { MusicFile } from './dropZip';
+
+const SIGN_IN = 'https://dash.cloudflare.com/oauth2/auth';
+/** In sessionStorage: what the page must still know when Cloudflare sends the artist back. */
+const PENDING = 'msp2-connect';
+
+export interface Client { clientId: string; scopes: string }
+export interface Storage { site: string; key: string }
+export type Connected = { storage: Storage } | { problem: string };
+
+/** The storage that MSP made, at Cloudflare's free address. Cloudflare means that address for tests only. */
+export const isFreeAddress = (site: string): boolean => /^https:\/\/msp-music\.[a-z0-9-]+\.workers\.dev(\/|$)/.test(site);
+
+/** Null: this MSP has no sign-in at Cloudflare, so the page does not offer it. */
+export async function loadClient(): Promise<Client | null> {
+  try {
+    const { clientId, scopes } = await (await apiFetch('/api/storage-connect')).json() as Partial<Client>;
+    return typeof clientId === 'string' && clientId && typeof scopes === 'string' ? { clientId, scopes } : null;
+  } catch {
+    return null;
+  }
+}
+
+const base64url = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const random = (): string => base64url(crypto.getRandomValues(new Uint8Array(32)));
+const redirect = (): string => `${window.location.origin}/add`;
+
+/** The address of Cloudflare's sign-in page. The page goes there next. */
+export async function signInUrl({ clientId, scopes }: Client): Promise<string> {
+  const state = random();
+  const verifier = random();
+  sessionStorage.setItem(PENDING, JSON.stringify({ state, verifier }));
+  const challenge = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+  return `${SIGN_IN}?${new URLSearchParams({
+    response_type: 'code', client_id: clientId, redirect_uri: redirect(), scope: scopes, state, code_challenge: challenge, code_challenge_method: 'S256'
+  })}`;
+}
+
+export interface SignInAnswer { code: string; verifier: string }
+
+/**
+ * What Cloudflare sent back in the address, or null when this is no return from there. Takes it out of
+ * the address and out of the browser: it works once. `problem`: the artist stopped, or this browser did
+ * not ask for it.
+ */
+export function takeAnswer(): SignInAnswer | { problem: string } | null {
+  const params = new URLSearchParams(window.location.search);
+  const code = params.get('code');
+  if (!params.has('state') || (!code && !params.has('error'))) return null;
+  window.history.replaceState(null, '', `${window.location.pathname}${window.location.hash}`);
+  let pending: { state?: unknown; verifier?: unknown } | null = null;
+  try {
+    pending = JSON.parse(sessionStorage.getItem(PENDING) ?? 'null');
+    sessionStorage.removeItem(PENDING);
+  } catch { /* as if nothing was asked */ }
+  if (!pending || pending.state !== params.get('state') || typeof pending.verifier !== 'string') return { problem: PROBLEMS.expired };
+  return code ? { code, verifier: pending.verifier } : { problem: params.get('error') === 'access_denied' ? 'You stopped on the page of Cloudflare. Nothing changed there.' : PROBLEMS.refused };
+}
+
+const PROBLEMS: Record<string, string> = {
+  expired: 'This sign-in is too old, or it was used already. Connect again.',
+  'no-account': 'Cloudflare gave MSP no account. Connect again, and choose your account on the page of Cloudflare.',
+  accounts: 'You chose more than one account. Connect again, and choose only one on the page of Cloudflare.',
+  'r2-off': 'The storage is not on in this Cloudflare account. Do step 1 of the guide, “Turn on R2”, then connect again.',
+  email: 'Cloudflare wants to know that your email address is yours. Look for its email, and choose the link in it. Then connect again.',
+  'name-taken': 'This account already has a program with the name “msp-music” that MSP did not make. MSP did not change it. Use another Cloudflare account for your music.',
+  refused: 'Cloudflare did not let MSP make the storage. Connect again. If it fails again, look on the Cloudflare website for a message about your account.'
+};
+
+/** Makes the storage, or finds it again. That takes some seconds. */
+export async function makeStorage({ code, verifier }: SignInAnswer, artist: string): Promise<Connected> {
+  try {
+    const response = await apiFetch('/api/storage-connect', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, verifier, redirect: redirect(), artist: artist.slice(0, 300) })
+    });
+    if (response.status === 429) return { problem: 'You connected many times. Wait an hour, then connect again.' };
+    const { site, key, problem } = await response.json() as Record<string, unknown>;
+    if (response.ok && typeof site === 'string' && isFreeAddress(site) && typeof key === 'string') return { storage: { site, key } };
+    return { problem: PROBLEMS[String(problem)] ?? PROBLEMS.refused };
+  } catch {
+    return { problem: 'MSP got no answer. Look at your internet connection, then connect again.' };
+  }
+}
+
+/** `connect`: the key is too old. The other two can go away by themselves. */
+export class SendError extends Error {
+  readonly why: 'address' | 'connect' | 'upload';
+  constructor(why: SendError['why']) {
+    super(why);
+    this.why = why;
+  }
+}
+
+export interface Sending {
+  /** Null while Cloudflare still makes the address. */
+  now: number | null;
+  /** Of the file `now`, 0 to 1. */
+  part: number;
+  /** Of all files, 0 to 1. */
+  all: number;
+}
+
+const wait = (ms: number): Promise<void> => new Promise(ok => { setTimeout(ok, ms); });
+const hex = (buffer: ArrayBuffer): string => [...new Uint8Array(buffer)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+
+/** XMLHttpRequest, because fetch does not tell how much of an upload is done. 0: no answer. */
+function put(url: string, file: Blob, headers: Record<string, string>, onPart: (part: number) => void): Promise<number> {
+  return new Promise(ok => {
+    const request = new XMLHttpRequest();
+    request.open('PUT', url);
+    for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value);
+    request.upload.onprogress = ({ loaded, total }) => onPart(total ? loaded / total : 0);
+    request.onload = () => ok(request.status);
+    request.onerror = () => ok(0);
+    request.onabort = () => ok(0);
+    request.send(file);
+  });
+}
+
+interface SendTools { fetch?: typeof fetch; put?: typeof put; wait?: typeof wait; now?: () => number }
+
+/** A new name at Cloudflare has no certificate for about two minutes. */
+const ADDRESS_MS = 6 * 60_000;
+/** For some seconds after a sign-in, the program can still know only the key before this one. */
+const NEW_KEY_MS = 60_000;
+
+/** Puts the files in the storage, one after the other. A file that is there already is not sent again. */
+export async function sendMusic(files: MusicFile[], { site, key }: Storage, onChange: (now: Sending) => void, tools: SendTools = {}): Promise<void> {
+  const { fetch: ask = fetch, put: send = put, wait: pause = wait, now: clock = Date.now } = tools;
+  const total = files.reduce((sum, { file }) => sum + file.size, 0) || 1;
+  const begin = clock();
+  const head = (url: string) => ask(url, { method: 'HEAD', cache: 'no-store' }).catch(() => null);
+
+  onChange({ now: null, part: 0, all: 0 });
+  // Every answer that the browser may read comes from our program, "not found" too.
+  while (!(await head(`${site}/${files[0].path}`))) {
+    if (clock() - begin > ADDRESS_MS) throw new SendError('address');
+    await pause(4000);
+  }
+
+  let done = 0;
+  for (const [i, { path, file }] of files.entries()) {
+    const url = `${site}/${path}`;
+    const show = (part: number) => onChange({ now: i, part, all: (done + part * file.size) / total });
+    show(0);
+    const sha256 = hex(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
+    if ((await head(url))?.headers.get('x-sha256') !== sha256) {
+      const started = clock();
+      for (let failed = 0; ;) {
+        const status = await send(url, file, { authorization: `Bearer ${key}`, 'x-sha256': sha256 }, show);
+        if (status === 201) break;
+        if (status === 401) {
+          if (clock() - started > NEW_KEY_MS) throw new SendError('connect');
+        } else {
+          failed += 1;
+          if (failed === 4) throw new SendError('upload');
+        }
+        show(0);
+        await pause(3000);
+      }
+    }
+    show(1);
+    done += file.size;
+  }
+}

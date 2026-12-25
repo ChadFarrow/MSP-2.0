@@ -1,0 +1,131 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import handler from './storage-connect';
+import { USER_AGENT } from './_utils/userAgent';
+
+const mockFetch = vi.fn();
+vi.stubGlobal('fetch', mockFetch);
+vi.spyOn(console, 'error').mockImplementation(() => {});
+
+const ACCOUNT = 'a'.repeat(32);
+const TOKEN = 'token-of-the-artist';
+const ok = (result: unknown) => new Response(JSON.stringify({ success: true, result }));
+const bad = (status: number, code: number) => new Response(JSON.stringify({ success: false, errors: [{ code, message: 'x' }] }), { status });
+type Answers = Record<string, () => Response>;
+const START: Answers = {
+  'POST /oauth2/token': () => new Response(JSON.stringify({ access_token: TOKEN })),
+  'POST /oauth2/revoke': () => new Response('{}'),
+  'GET /accounts': () => ok([{ id: ACCOUNT }]),
+  'GET /r2/buckets': () => ok({ buckets: [] }),
+  'POST /r2/buckets': () => ok({}),
+  'GET /workers/scripts': () => ok([]),
+  'PUT /workers/scripts/msp-music': () => ok({}),
+  'GET /workers/subdomain': () => bad(404, 10007),
+  'PUT /workers/subdomain': () => ok({ subdomain: 'nora' }),
+  'POST /workers/scripts/msp-music/subdomain': () => ok({ enabled: true })
+};
+let calls: { at: string; init: RequestInit }[];
+const serve = (change: Answers = {}) => {
+  const answers = { ...START, ...change };
+  mockFetch.mockImplementation(async (url: string, init: RequestInit) => {
+    const { pathname } = new URL(url);
+    const at = `${init.method} ${pathname.replace('/client/v4', '').replace(`/accounts/${ACCOUNT}`, '')}`;
+    calls.push({ at, init });
+    if (!answers[at]) throw new Error(`not expected: ${at}`);
+    return answers[at]();
+  });
+};
+let ip = 0;
+async function call(method: string, body?: unknown) {
+  const res = { statusCode: 0, body: null as unknown, setHeader: vi.fn(), status(code: number) { this.statusCode = code; return this; }, json(value: unknown) { this.body = value; return this; } };
+  ip += 1;
+  await handler({ method, body, headers: { 'x-forwarded-for': `10.0.0.${ip}` }, socket: {}, query: {} } as never, res as never);
+  return res;
+}
+const GOOD = { code: 'c0de', verifier: 'v'.repeat(43), redirect: 'https://musicsideproject.com/add', artist: 'Nóra & the Band' };
+const made = () => calls.map(({ at }) => at);
+
+beforeEach(() => { calls = []; vi.stubEnv('CLOUDFLARE_CLIENT_ID', 'client-1'); serve(); });
+
+describe('/api/storage-connect', () => {
+  it('tells the client id, or null when it is not set up', async () => {
+    expect((await call('GET')).body).toMatchObject({ clientId: 'client-1' });
+    vi.stubEnv('CLOUDFLARE_CLIENT_ID', '');
+    expect((await call('GET')).body).toMatchObject({ clientId: null });
+    expect((await call('POST', GOOD)).statusCode).toBe(404);
+    expect(calls).toEqual([]);
+  });
+
+  it('makes the storage, ends the sign-in, and never gives the token away', async () => {
+    const res = await call('POST', GOOD);
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({ site: 'https://msp-music.nora.workers.dev', key: expect.stringMatching(/^[\w-]{43}$/) });
+    expect(JSON.stringify(res.body)).not.toContain(TOKEN);
+    expect(made()).toContain('POST /r2/buckets');
+    expect(made().at(-1)).toBe('POST /oauth2/revoke');
+    expect(String(calls.at(-1)!.init.body)).toContain(TOKEN);
+    expect(calls.every(({ init }) => (init.headers as Record<string, string>)['User-Agent'] === USER_AGENT)).toBe(true);
+    // The name of the artist, in letters that an address can have.
+    expect(JSON.parse(String(calls.find(({ at }) => at === 'PUT /workers/subdomain')!.init.body))).toEqual({ subdomain: 'nora-the-band' });
+    const form = calls.find(({ at }) => at.startsWith('PUT /workers/scripts'))!.init.body as FormData;
+    const { bindings } = JSON.parse(await (form.get('metadata') as Blob).text()) as { bindings: { name: string; text?: string; bucket_name?: string }[] };
+    expect(bindings).toContainEqual({ type: 'r2_bucket', name: 'MUSIC', bucket_name: 'msp-music' });
+    expect(bindings.find(({ name }) => name === 'UPLOAD_KEY')!.text).toBe((res.body as { key: string }).key);
+    const until = Number(bindings.find(({ name }) => name === 'UPLOAD_UNTIL')!.text) - Date.now();
+    expect(until).toBeGreaterThan(11 * 3600_000);
+    expect(until).toBeLessThanOrEqual(12 * 3600_000);
+  });
+
+  it('finds the storage of the last time, and gives a new key', async () => {
+    serve({
+      'GET /r2/buckets': () => ok({ buckets: [{ name: 'msp-music' }] }),
+      'GET /workers/scripts': () => ok([{ id: 'other' }, { id: 'msp-music' }]),
+      'GET /workers/scripts/msp-music/settings': () => ok({ bindings: [{ type: 'r2_bucket', name: 'MUSIC', bucket_name: 'msp-music' }] }),
+      'GET /workers/subdomain': () => ok({ subdomain: 'mine' })
+    });
+    expect((await call('POST', GOOD)).body).toMatchObject({ site: 'https://msp-music.mine.workers.dev' });
+    expect(made()).not.toContain('POST /r2/buckets');
+    expect(made()).not.toContain('PUT /workers/subdomain');
+  });
+
+  it('takes another name when another artist has it', async () => {
+    let asked = 0;
+    serve({ 'PUT /workers/subdomain': () => (++asked === 1 ? bad(409, 10031) : ok({ subdomain: 'nora-the-band-1a2b3c' })) });
+    expect((await call('POST', GOOD)).body).toMatchObject({ site: 'https://msp-music.nora-the-band-1a2b3c.workers.dev' });
+  });
+
+  it.each([
+    ['r2-off', { 'GET /r2/buckets': () => bad(403, 10042) }],
+    ['accounts', { 'GET /accounts': () => ok([{ id: ACCOUNT }, { id: 'b'.repeat(32) }]) }],
+    ['no-account', { 'GET /accounts': () => ok([]) }],
+    ['email', { 'PUT /workers/scripts/msp-music': () => bad(403, 10034) }],
+    ['name-taken', { 'GET /workers/scripts': () => ok([{ id: 'msp-music' }]), 'GET /workers/scripts/msp-music/settings': () => ok({ bindings: [] }) }],
+    ['refused', { 'PUT /workers/scripts/msp-music': () => bad(403, 0) }]
+  ] as [string, Answers][])('says "%s", writes no program over another one, and ends the sign-in', async (problem, change) => {
+    serve(change);
+    const res = await call('POST', GOOD);
+    expect([res.statusCode, res.body]).toEqual([422, { problem }]);
+    expect(made().at(-1)).toBe('POST /oauth2/revoke');
+    if (problem === 'name-taken') expect(made().some(at => at.startsWith('PUT'))).toBe(false);
+    if (problem === 'accounts') expect(made()).toHaveLength(3);
+  });
+
+  it('says that an old sign-in is too old', async () => {
+    serve({ 'POST /oauth2/token': () => new Response('{"error":"invalid_grant"}', { status: 400 }) });
+    expect((await call('POST', GOOD)).body).toEqual({ problem: 'expired' });
+    expect(made()).toEqual(['POST /oauth2/token']);
+  });
+
+  it('writes no account number in the log', async () => {
+    serve({ 'PUT /workers/scripts/msp-music': () => bad(500, 1) });
+    await call('POST', GOOD);
+    const line = vi.mocked(console.error).mock.calls.at(-1)!.join(' ');
+    expect(line).toContain('<account>');
+    expect(line).not.toContain(ACCOUNT);
+    expect(line).not.toContain(TOKEN);
+  });
+
+  it.each([{}, null, { ...GOOD, code: '' }, { ...GOOD, verifier: 'short' }, { ...GOOD, redirect: 5 }, { ...GOOD, artist: 'x'.repeat(301) }])('refuses a wrong request', async body => {
+    expect((await call('POST', body)).statusCode).toBe(400);
+    expect(calls).toEqual([]);
+  });
+});

@@ -129,3 +129,6 @@
 .drop-site .start-field { margin: .5rem 0 .75rem; }
 .drop-site h3 { margin: 1rem 0 .35rem; font-size: 1.05rem; }
 .drop-site [role="status"] p { margin: 0 0 .5rem; }
+.drop-bar { display: block; width: 100%; height: 12px; margin: .75rem 0; accent-color: var(--accent-primary); }
+.drop-sending { margin-bottom: 1rem; }
+.start-page .drop-less .btn { min-height: 44px; margin-top: .5rem; }

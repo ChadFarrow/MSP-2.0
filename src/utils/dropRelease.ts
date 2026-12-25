@@ -99,7 +99,7 @@ export function musicFolderUrl(site: string): string {
   return url.endsWith(`/${MUSIC_FOLDER}`) ? url : `${url}/${MUSIC_FOLDER}`;
 }
 
-/** Places that give an artist a page, but no folder for files. A web name of the artist's own does not show it. */
+/** Places that give an artist a page, but no folder for files. A domain of the artist's own does not show it. */
 const NO_FOLDER: [RegExp, string][] = [
   [/(^|\.)(bandcamp\.com|wavlake\.com|soundcloud\.com|spotify\.com|youtube\.com|youtu\.be|distrokid\.com)$/, 'This page plays your music, but it is not a place for your files: you cannot upload a folder there. Use your own website or your own storage.'],
   [/(^|\.)(wixsite\.com|wixstudio\.com|squarespace\.com|instagram\.com|facebook\.com|linktr\.ee|tiktok\.com)$/, 'You cannot upload a folder of files there. Choose “My website is made with Wix, Squarespace or a similar tool” to see what you can do.']

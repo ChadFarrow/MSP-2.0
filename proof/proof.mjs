@@ -20,12 +20,12 @@ async function connected(code) {
   pending = undefined;
   log(`signed in; permissions: ${got.scope}; good for ${got.seconds} s; refresh token: ${got.refresh}`);
   const cf = api(got.token);
-  session = { token: got.token, cf };
+  session = { token: got.token, cf, made: new Set() };
   try {
     const id = await testAccount(cf, accountId);
     log('it is the test account, with no program in it');
     session.id = id;
-    Object.assign(session, await setUp(cf, id, log));
+    Object.assign(session, await setUp(cf, id, log, session.made));
     log(`address: ${session.site}`);
     state = 'ready';
   } catch (error) {
@@ -59,7 +59,7 @@ const page = `<!doctype html><meta charset="utf-8"><title>MSP proof</title><styl
 const $=id=>document.getElementById(id);const post=p=>fetch(p,{method:'POST'}).then(r=>r.json());
 async function show(){const s=await (await fetch('/state')).json();$('log').textContent=s.lines.join('\\n');$('do').innerHTML='';
 const b=(t,f)=>{const e=document.createElement('button');e.textContent=t;e.onclick=async()=>{e.disabled=true;await f();show()};$('do').append(e)};
-if(s.state==='start'||s.state==='stopped')b('1. Connect Cloudflare',()=>new Promise(()=>location='/connect'));
+if(['start','stopped','done'].includes(s.state))b('1. Connect Cloudflare',()=>new Promise(()=>location='/connect'));
 if(s.state==='ready')b('2. Upload and check',async()=>{for(const [to,from] of Object.entries(s.files)){const f=await (await fetch('/file?'+encodeURIComponent(from))).blob();const t=performance.now();let got;for(let i=0;i<12;i++){try{got=await fetch(s.site+'/'+to,{method:'PUT',headers:{authorization:'Bearer '+s.key},body:f});if(got.status===201)break}catch(e){got={status:String(e)}}await new Promise(r=>setTimeout(r,2500))}await fetch('/note',{method:'POST',body:(got.status===201?'ok  ':'FAIL')+' browser upload '+to+': '+got.status+', '+Math.round(performance.now()-t)+' ms'})}
 await post('/check');const a=$('a');a.hidden=false;a.muted=true;a.src=s.site+'/'+Object.keys(s.files)[0];const r=await new Promise(r=>{a.onseeked=()=>r('jumped to '+a.currentTime.toFixed(1)+' s of '+a.duration.toFixed(1));a.onerror=()=>r('error '+a.error?.message);a.onloadedmetadata=()=>a.play().then(()=>{a.currentTime=30},e=>r(String(e)));setTimeout(()=>r('no answer'),15000)});await new Promise(r=>setTimeout(r,800));
 await fetch('/note',{method:'POST',body:(r.startsWith('jumped')&&a.currentTime>30.2?'ok  ':'FAIL')+' the browser plays and jumps: '+r})});
@@ -91,7 +91,7 @@ createServer(async (req, res) => {
     if (at === 'POST /note') { let text = ''; for await (const part of req) text += part; log(text.slice(0, 300)); return send(200, {}); }
     if (at === 'POST /check' && state === 'ready') { await check(); return send(200, {}); }
     if (at === 'POST /clean' && session?.id) {
-      const failed = await cleanUp(session.cf, session.id, [...Object.keys(FILES), FEED], log);
+      const failed = await cleanUp(session.cf, session.id, [...Object.keys(FILES), FEED], log, session.made);
       if (!failed.length) { log(`sign-in ended: ${await revoke(clientId, session.token)}`); log('All clean.'); session = undefined; state = 'done'; }
       return send(200, {});
     }

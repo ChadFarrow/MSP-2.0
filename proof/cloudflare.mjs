@@ -6,7 +6,7 @@ export const AGENT = 'MusicSideProjectStudio/0.1 (+https://musicsideproject.com)
 const DASH = process.env.CF_DASH ?? 'https://dash.cloudflare.com';
 const API = process.env.CF_API ?? 'https://api.cloudflare.com/client/v4';
 export const NAME = 'msp-proof-music';
-export const SCOPES = (process.env.CF_SCOPES ?? 'account-settings.read workers-r2.write workers-scripts.edit').split(/\s+/);
+export const SCOPES = (process.env.CF_SCOPES ?? 'account-settings.read workers-r2.write workers-scripts.write').split(/\s+/);
 
 export function signIn(clientId, redirect) {
   const verifier = randomBytes(48).toString('base64url');
@@ -71,8 +71,9 @@ export async function testAccount(cf, only) {
   return id;
 }
 
-export async function setUp(cf, id, log) {
+export async function setUp(cf, id, log, made) {
   await cf('POST', `/accounts/${id}/r2/buckets`, { name: NAME });
+  made.add('storage');
   log('made the storage');
   const uploadKey = randomBytes(32).toString('base64url');
   const form = new FormData();
@@ -82,6 +83,7 @@ export async function setUp(cf, id, log) {
   })], { type: 'application/json' }));
   form.set('worker.js', new Blob([await readFile(new URL('./worker.js', import.meta.url))], { type: 'application/javascript+module' }), 'worker.js');
   await cf('PUT', `/accounts/${id}/workers/scripts/${NAME}`, form);
+  made.add('program');
   log('made the small program');
   let subdomain;
   try { ({ subdomain } = await cf('GET', `/accounts/${id}/workers/subdomain`)); } catch (error) { log(`no free address yet (${error.message})`); }
@@ -92,10 +94,11 @@ export async function setUp(cf, id, log) {
 }
 
 /** Takes away only what this proof made, by its name. */
-export async function cleanUp(cf, id, files, log) {
+export async function cleanUp(cf, id, files, log, made) {
   const failed = [];
-  const step = async (what, run) => { try { await run(); log(`deleted ${what}`); } catch (error) { failed.push(what); log(`NOT deleted ${what}: ${error.message}`); } };
-  await step('the small program', () => cf('DELETE', `/accounts/${id}/workers/scripts/${NAME}`));
+  const step = async (what, run) => { try { await run(); log(`deleted ${what}`); } catch (error) { if (error.codes?.includes(10007)) return log(`${what} was not there`); failed.push(what); log(`NOT deleted ${what}: ${error.message}`); } };
+  if (made.has('program')) await step('the small program', () => cf('DELETE', `/accounts/${id}/workers/scripts/${NAME}`));
+  if (!made.has('storage')) return failed;
   for (const file of files) await step(file, () => cf('DELETE', `/accounts/${id}/r2/buckets/${NAME}/objects/${file.split('/').map(encodeURIComponent).join('/')}`));
   await step('the storage', () => cf('DELETE', `/accounts/${id}/r2/buckets/${NAME}`));
   return failed;

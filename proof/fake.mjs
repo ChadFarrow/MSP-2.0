@@ -1,4 +1,4 @@
-// A small copy of the Cloudflare calls that the proof uses, on this Mac only. CASE: empty | busy | nor2 | two
+// A small copy of the Cloudflare calls that the proof uses, on this Mac only. CASE: empty | busy | nor2 | two | noscript
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { Miniflare } from 'miniflare';
@@ -35,7 +35,9 @@ createServer(async (req, res) => {
   if (p === 'POST /r2/buckets') { buckets.add(JSON.parse(raw).name); return good({}); }
   if (p === 'GET /workers/subdomain') return subdomain ? good({ subdomain }) : bad(404, 10007, 'no subdomain');
   if (p === 'PUT /workers/subdomain') { ({ subdomain } = JSON.parse(raw)); return good({ subdomain }); }
+  if (p.startsWith('PATCH /oauth_clients/')) return good({ redirect_uris: ['http://localhost:5180/callback'], token_endpoint_auth_method: 'none', ...JSON.parse(raw) });
   if (p === 'PUT /workers/scripts/msp-proof-music') {
+    if (CASE === 'noscript') return bad(403, undefined, 'No access to the specified resource.');
     const form = await new Response(raw, { headers: { 'content-type': req.headers['content-type'] } }).formData();
     const meta = JSON.parse(await form.get('metadata').text());
     mf = new Miniflare({ port: 5182, host: '127.0.0.1', modules: true, script: await form.get('worker.js').text(), compatibilityDate: meta.compatibility_date,
@@ -45,11 +47,12 @@ createServer(async (req, res) => {
   if (p === 'POST /workers/scripts/msp-proof-music/subdomain') return good({ enabled: true });
   if (p === 'DELETE /workers/scripts/msp-proof-music') { script = undefined; return good({}); }
   const object = /^DELETE \/r2\/buckets\/msp-proof-music\/objects\/(.+)$/.exec(p);
+  if (object && !mf) return json(200, { success: false, errors: [{ code: 10007, message: 'The specified key does not exist.' }] });
   if (object) { await (await mf.getR2Bucket('MUSIC')).delete(decodeURIComponent(object[1])); return good({}); }
   if (p === 'DELETE /r2/buckets/msp-proof-music') {
-    const { objects } = await (await mf.getR2Bucket('MUSIC')).list();
+    const { objects } = mf ? await (await mf.getR2Bucket('MUSIC')).list() : { objects: [] };
     if (objects.length) return bad(409, 10008, 'The bucket you tried to delete is not empty');
-    buckets.delete('msp-proof-music'); await mf.dispose(); return good({});
+    buckets.delete('msp-proof-music'); await mf?.dispose(); return good({});
   }
   return bad(404, 7003, `not made: ${p}`);
 }).listen(5181, '127.0.0.1', () => console.log('fake ready', CASE));

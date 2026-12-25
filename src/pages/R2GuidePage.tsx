@@ -93,7 +93,8 @@ export function R2GuidePage() {
 
         <section>
           <h2>Do you need this?</h2>
-          <p><strong>Yes, if you have no website,</strong> or if your website is on Wix, Squarespace, Bandzoogle or something similar. Those websites give you no place to upload a folder of songs. Keep your website as it is: your songs live here, next to it.</p>
+          <p><strong>Yes, if you have no website,</strong> or if your website is on Wix, Squarespace or something similar. Those websites give you no place to upload a folder of songs. Keep your website as it is: your songs live here, next to it.</p>
+          <p><strong>Yes, if your website is on Bandzoogle.</strong> You can upload songs there, but we do not recommend it for the music apps. Its song links are temporary, so a song can stop playing.</p>
           <p><strong>No, if you can upload files to your own website.</strong> Then your songs can live there, and you can skip this guide.</p>
           <p>Not sure? <a href="/add#place">MSP can check your website for you</a>.</p>
         </section>

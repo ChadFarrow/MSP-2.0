@@ -149,10 +149,10 @@ export async function readFiles(given: File[], have: DropSong[]): Promise<FoundF
   if (!cover && picture) cover = await readCover(new Blob([new Uint8Array(picture.data)], { type: /png/i.test(picture.format) ? 'image/png' : 'image/jpeg' }), true);
 
   const notes: string[] = [];
-  if (huge.length > 0) notes.push(`Left out: ${names(huge)}. MSP takes no WAV or AIFF files, because they are huge. Save the song as an MP3 or a FLAC, then add it here.`);
+  if (huge.length > 0) notes.push(`Left out: ${names(huge)}. MSP takes no WAV or AIFF files, because they are huge. Save the song as an MP3, best at 320 kbps, then add it here.`);
   if (big.length > 0) notes.push(`Left out: ${names(big)}. A file can be 100 MB at most. An MP3 is much smaller.`);
   if (bad.length > 0) notes.push(`Left out: ${names(bad.map(one => one.song.file))}. MSP cannot read this as a song. Try an MP3.`);
-  if (others.length > 0) notes.push(`Left out: ${names(others)}. Use MP3 or FLAC for songs, and JPG or PNG for art.`);
+  if (others.length > 0) notes.push(`Left out: ${names(others)}. Use MP3 for songs, and JPG or PNG for art.`);
   if (twice > 0) notes.push(twice === 1 ? 'One song was in the list already.' : `${twice} songs were in the list already.`);
   if (best && (!cover || cover.fromSong)) notes.push(`This picture does not open: ${best.name}.`);
   else if (pictures.length > 1) notes.push(`You gave ${pictures.length} pictures. MSP uses ${best.name} as the art.`);

@@ -41,8 +41,10 @@ export function siteAdvice(seen: SiteCheck | null): SiteAdvice {
     return {
       title: `Your website is made with ${seen.builder}`,
       lines: [
-        'You cannot upload a folder there. Keep your website as it is, and give your songs a place of their own.',
-        ...(seen.builder === 'Bandzoogle' ? ['Do not use the song links of Bandzoogle for the music apps: they lead to temporary links, and a song can stop playing.'] : []),
+        // Bandzoogle does take songs (Chad, 2026-12-24), so do not say that it cannot.
+        seen.builder === 'Bandzoogle'
+          ? 'You can upload songs there, but MSP does not recommend it for the music apps: the song links are temporary, so a song can stop playing. Keep your website as it is, and give your songs a place of their own.'
+          : 'You cannot upload a folder there. Keep your website as it is, and give your songs a place of their own.',
         ...named
       ],
       answer: 'builder'

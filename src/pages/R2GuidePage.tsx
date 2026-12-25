@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { OTHER_HOSTS, type OtherHost } from '../data/otherHosts';
 import './start.css';
 
 // The 192px logo in public/, never assets/msp-logo.png (1.8 MB, see CLAUDE.md).
@@ -44,6 +45,25 @@ function CopyPolicy() {
         <span role="status">{said}</span>
       </p>
     </>
+  );
+}
+
+/** Preview branch only: shows how an entry looks while the list is empty. */
+const EXAMPLE: OtherHost = {
+  name: 'Example: the name of the place', url: '', price: 'What it costs each month or year', card: 'Yes or no', ownName: 'Yes or no',
+  folder: 'Yes or no', sentBy: 'The artist who uses it', checked: 'The day of the last check'
+};
+
+function HostCard({ host }: { host: OtherHost }) {
+  const facts = [
+    ['Price', host.price], ['Asks for a payment card', host.card], ['Your own web name', host.ownName],
+    ['Upload of a whole folder', host.folder], ['Sent by', host.sentBy], ['Last checked', host.checked]
+  ];
+  return (
+    <li className="start-card">
+      <h3>{host.url ? <Outside href={host.url}>{host.name}</Outside> : host.name}</h3>
+      <dl className="start-facts">{facts.map(([what, value]) => <div key={what}><dt>{what}</dt><dd>{value}</dd></div>)}</dl>
+    </li>
   );
 }
 
@@ -144,6 +164,13 @@ export function R2GuidePage() {
           <h2>Now go back to MSP</h2>
           <p>Choose <strong>Check my files</strong>. When everything is online, tell the music apps.</p>
           <p>For your next release, MSP makes a new ZIP file. Upload its folder <code>music</code> over the old one.</p>
+        </section>
+        <section>
+          <h2>Other places that work</h2>
+          <p>{OTHER_HOSTS.length > 0
+            ? 'Other artists use these places, and MSP checked each one with a real song.'
+            : 'There is no other place here yet. Later, this list shows places that other artists use and that MSP checked with a real song.'}</p>
+          <ul className="start-hosts">{(OTHER_HOSTS.length > 0 ? OTHER_HOSTS : [EXAMPLE]).map(host => <HostCard key={host.name} host={host} />)}</ul>
         </section>
         <div className="start-nav"><a className="btn btn-secondary" href="/add#place">Back to the setup</a></div>
       </main>

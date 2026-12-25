@@ -66,6 +66,11 @@
 .start-code { padding: .75rem 1rem; overflow-x: auto; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
 .start-shot { display: block; max-width: 100%; height: auto; border: 1px solid var(--border-color); border-radius: var(--radius-lg); }
 .start-shot-empty { padding: 2.5rem 1.25rem; border-style: dashed; text-align: center; font-size: .9rem; }
+.start-guide .start-hosts { display: grid; gap: 1rem; padding: 0; list-style: none; }
+.start-guide .start-hosts h3 { margin: 0 0 .75rem; font-size: 1.05rem; }
+.start-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .6rem 1.25rem; margin: 0; }
+.start-facts dt { font-size: .85rem; }
+.start-facts dd { margin: 0; color: var(--text-primary); }
 
 .start-share > * { margin-bottom: .9rem; }
 .start-sharer { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); align-items: start; gap: .75rem; padding: .75rem 1rem 1rem; border: 1px solid var(--border-color); border-radius: var(--radius-lg); }

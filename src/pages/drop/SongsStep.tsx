@@ -19,7 +19,7 @@ function CoverNote({ cover, setCover }: { cover: DropCover | null; setCover: (co
   if (width >= ARTWORK_MIN_PX && width <= ARTWORK_MAX_PX) return null;
   return (
     <p className="start-note">
-      {cover.fromSong ? 'MSP found this cover inside your song. It' : 'This cover'} is {width} pixels wide. It works, but apps want {ARTWORK_MIN_PX} to {ARTWORK_MAX_PX}.
+      {cover.fromSong ? 'MSP found this art inside your song. It' : 'This art'} is {width} pixels wide. It works, but apps want {ARTWORK_MIN_PX} to {ARTWORK_MAX_PX}.
     </p>
   );
 }
@@ -82,9 +82,9 @@ export function SongsStep({ r, set, errors, add, others }: SongsStepProps) {
         {isAlbum(r) && <TextField name="title" label="Album title" value={r.title} error={errors.title} onChange={title => set({ title })} />}
       </div>
       <div className="start-field">
-        <span className="start-label">Cover<RequiredMark /></span>
+        <span className="start-label">Art<RequiredMark /></span>
         <div className="drop-row">
-          {r.cover && <img className="drop-thumb" src={r.cover.url} alt="Your cover" />}
+          {r.cover && <img className="drop-thumb" src={r.cover.url} alt="Your art" />}
           <FileButton id="start-cover" label={r.cover ? 'Choose another picture' : 'Choose a picture'} accept={PICTURE_TYPES} onFiles={add} />
         </div>
         {errors.cover && <p className="start-error">{errors.cover}</p>}

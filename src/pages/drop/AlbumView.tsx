@@ -33,7 +33,7 @@ export function AlbumView({ r }: { r: DropRelease }) {
   return (
     <div className={`drop-app${open ? ' drop-app-open' : ''}`}>
       <div className="drop-app-top">
-        <div className="drop-app-cover">{r.cover ? <img src={r.cover.url} alt="The cover" /> : <span className="drop-no-cover">No cover yet</span>}</div>
+        <div className="drop-app-cover">{r.cover ? <img src={r.cover.url} alt="The art" /> : <span className="drop-no-cover">No art yet</span>}</div>
         <div className="drop-app-words">
           <p className={`drop-app-title${releaseName(r) ? '' : ' drop-dim'}`}>{releaseName(r) || 'Your title'}</p>
           <p className={`drop-app-artist${r.artist.trim() ? '' : ' drop-dim'}`}>{r.artist.trim() || 'Your name'}</p>

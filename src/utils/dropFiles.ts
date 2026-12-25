@@ -152,10 +152,10 @@ export async function readFiles(given: File[], have: DropSong[]): Promise<FoundF
   if (huge.length > 0) notes.push(`Left out: ${names(huge)}. MSP takes no WAV or AIFF files, because they are huge. Save the song as an MP3 or a FLAC, then add it here.`);
   if (big.length > 0) notes.push(`Left out: ${names(big)}. A file can be 100 MB at most. An MP3 is much smaller.`);
   if (bad.length > 0) notes.push(`Left out: ${names(bad.map(one => one.song.file))}. MSP cannot read this as a song. Try an MP3.`);
-  if (others.length > 0) notes.push(`Left out: ${names(others)}. MSP takes songs (MP3, M4A, FLAC, OGG, Opus) and a cover (JPG or PNG).`);
+  if (others.length > 0) notes.push(`Left out: ${names(others)}. MSP takes songs (MP3, M4A, FLAC, OGG, Opus) and art (JPG or PNG).`);
   if (twice > 0) notes.push(twice === 1 ? 'One song was in the list already.' : `${twice} songs were in the list already.`);
   if (best && (!cover || cover.fromSong)) notes.push(`This picture does not open: ${best.name}.`);
-  else if (pictures.length > 1) notes.push(`You gave ${pictures.length} pictures. MSP uses ${best.name} as the cover.`);
+  else if (pictures.length > 1) notes.push(`You gave ${pictures.length} pictures. MSP uses ${best.name} as the art.`);
   return { songs: good.map(one => one.song), artist: mostUsed(good.map(one => one.artist)), title: mostUsed(good.map(one => one.album)), cover, notes };
 }
 

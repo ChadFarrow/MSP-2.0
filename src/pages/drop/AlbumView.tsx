@@ -41,7 +41,7 @@ export function AlbumView({ r }: { r: DropRelease }) {
           {(r.supportUrl.trim() || r.lightning.trim()) && (
             <div className="drop-app-pay">
               {r.supportUrl.trim() && <p className="drop-app-support">♥ Support</p>}
-              {r.lightning.trim() && <p className="drop-app-support drop-app-boost">⚡ Boost</p>}
+              {r.lightning.trim() && <p className="drop-app-support drop-app-boost"><svg viewBox="0 0 10 16" width="9" height="14" aria-hidden="true"><path fill="currentColor" d="M6.5 0 0 9h4l-1 7 7-10H5.6z" /></svg> Boost</p>}
             </div>
           )}
         </div>

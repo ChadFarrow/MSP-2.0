@@ -1,24 +1,37 @@
 // "Add your songs" (/add): all the music of the artist in one ZIP, to upload and to open again. The songs are copied as they are.
 import { artistPageXml, CATALOG_FILE, zipName, type Catalog, type Entry } from './dropCatalog';
 import { MUSIC_FOLDER, mediaPaths } from './dropRelease';
-import { buildStartFeeds, startFileNames } from './startFeeds';
+import { buildStartFeeds, releaseTitle, startFileNames } from './startFeeds';
 
 /** A plain ZIP cannot be bigger than 4 GB. */
 export const MAX_ZIP_BYTES = 3_900_000_000;
 
+export interface MusicFile {
+  /** Begins with MUSIC_FOLDER. */
+  path: string;
+  file: Blob;
+  /** For the list on the page. */
+  label: string;
+}
+
+/** Every file of the folder, the songs first: a feed must not be online before its songs. */
+export function musicFiles(entries: Entry[], catalog: Catalog): MusicFile[] {
+  const { releases } = catalog;
+  const text = (name: string, words: string, label: string) => ({ path: `${MUSIC_FOLDER}/${name}`, file: new Blob([words]), label });
+  return [
+    ...releases.flatMap((draft, i) => mediaPaths(entries[i].r, draft).map((one, n) => ({ ...one, label: draft.songs[n]?.title ?? `Art of “${releaseTitle(draft)}”` }))),
+    ...(releases[0].folderUrl ? [
+      ...releases.map(draft => text(draft.releaseFile, buildStartFeeds(draft).releaseXml, `“${releaseTitle(draft)}” for the apps`)),
+      text(startFileNames(releases[0]).artist, artistPageXml(releases, catalog.changedAt), 'Your artist page for the apps')
+    ] : []),
+    text(CATALOG_FILE, JSON.stringify(catalog), 'The list that MSP opens again')
+  ];
+}
+
 /** `entries` in the order of the releases of `catalog`. Without a website the feeds have no addresses yet, so the ZIP is only a copy to open again. */
 export async function makeZip(entries: Entry[], catalog: Catalog): Promise<{ blob: Blob; name: string; files: string[] }> {
   const { Zip, ZipPassThrough } = await import('fflate');
-  const { releases } = catalog;
-  const text = (name: string, words: string) => ({ path: `${MUSIC_FOLDER}/${name}`, file: new Blob([words]) });
-  const files = [
-    ...releases.flatMap((draft, i) => mediaPaths(entries[i].r, draft)),
-    ...(releases[0].folderUrl ? [
-      ...releases.map(draft => text(draft.releaseFile, buildStartFeeds(draft).releaseXml)),
-      text(startFileNames(releases[0]).artist, artistPageXml(releases, catalog.changedAt))
-    ] : []),
-    text(CATALOG_FILE, JSON.stringify(catalog))
-  ];
+  const files = musicFiles(entries, catalog);
   const parts: Blob[] = [];
   let chunks: BlobPart[] = [];
   let failed: Error | null = null;

@@ -63,5 +63,10 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/storage-connect.ts": {
+      "maxDuration": 60
+    }
+  }
 }

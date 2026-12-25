@@ -8,7 +8,9 @@ interface MusicStepProps {
   entries: Entry[];
   /** What a download now would make, or null while something is missing. */
   now: Catalog | null;
-  /** Is all of it in the last ZIP? */
+  /** MSP sends the files to the artist's own storage. */
+  direct: boolean;
+  /** Is all of it in the last ZIP, or in the storage? */
   saved: boolean;
   /** The first page that still needs something. */
   next: string;
@@ -27,10 +29,10 @@ function state({ base, r }: Entry, now: Catalog | null): { text: string; look: s
 }
 
 /** Everything of the artist: change a release, add one, take one out. */
-export function MusicStep({ entries, now, saved, next, add, takeOut, forget }: MusicStepProps) {
+export function MusicStep({ entries, now, direct, saved, next, add, takeOut, forget }: MusicStepProps) {
   return (
     <>
-      <p>{saved ? 'All of this is in your last ZIP file.' : 'This browser holds your changes. They are not in a ZIP file yet.'}</p>
+      <p>{direct ? (saved ? 'All of this is in your storage.' : 'This browser holds your changes. They are not in your storage yet.') : saved ? 'All of this is in your last ZIP file.' : 'This browser holds your changes. They are not in a ZIP file yet.'}</p>
       <ul className="drop-releases">
         {entries.map(entry => {
           const { r, base } = entry;

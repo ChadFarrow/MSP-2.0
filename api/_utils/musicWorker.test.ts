@@ -1,0 +1,87 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
+import { MUSIC_WORKER } from './musicWorker';
+
+type Worker = { fetch: (request: Request, env: object) => Promise<Response> };
+const { default: worker } = await import(/* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(MUSIC_WORKER).toString('base64')}`) as { default: Worker };
+
+const KEY = 'k'.repeat(43);
+const HOUR = 3600_000;
+const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+let stored: Map<string, { text: string; sha256: string; type: string }>;
+let env: Record<string, unknown>;
+const object = (key: string, range?: { offset: number; length: number }) => {
+  const one = stored.get(key);
+  return one ? {
+    size: one.text.length, httpEtag: '"e"', range, checksums: { toJSON: () => ({ sha256: one.sha256 }) },
+    writeHttpMetadata: (headers: Headers) => headers.set('content-type', one.type), body: range ? one.text.slice(range.offset, range.offset + range.length) : one.text
+  } : null;
+};
+
+beforeEach(() => {
+  stored = new Map();
+  env = {
+    UPLOAD_KEY: KEY, UPLOAD_UNTIL: String(Date.now() + HOUR),
+    MUSIC: {
+      put: async (key: string, body: ReadableStream, { sha256, httpMetadata }: { sha256: string; httpMetadata: { contentType: string } }) => {
+        const text = await new Response(body).text();
+        if (sha(text) !== sha256) throw new Error('checksum (10037)');
+        stored.set(key, { text, sha256, type: httpMetadata.contentType });
+      },
+      head: async (key: string) => object(key),
+      get: async (key: string, { range }: { range?: Headers }) => {
+        const wanted = /bytes=(\d+)-(\d+)/.exec(range?.get('range') ?? '');
+        if (wanted && stored.has(key) && Number(wanted[1]) >= stored.get(key)!.text.length) throw new Error('get: The requested range is not satisfiable (10039)');
+        return object(key, wanted ? { offset: Number(wanted[1]), length: Number(wanted[2]) - Number(wanted[1]) + 1 } : undefined);
+      }
+    }
+  };
+});
+const ask = (path: string, init?: RequestInit) => worker.fetch(new Request(`https://msp-music.nora.workers.dev/${path}`, init), env);
+const put = (path: string, text = 'song', key = KEY, sum = sha(text)) => ask(path, { method: 'PUT', body: text, headers: { authorization: `Bearer ${key}`, 'x-sha256': sum } });
+const SONG = 'music/small_hours/01-first-light.mp3';
+
+describe('the program in the storage of the artist', () => {
+  it('takes a file with the key, and gives it to everyone', async () => {
+    expect((await put(SONG)).status).toBe(201);
+    const response = await ask(SONG);
+    expect([response.status, await response.text(), response.headers.get('content-type'), response.headers.get('x-sha256')]).toEqual([200, 'song', 'audio/mpeg', sha('song')]);
+    expect(response.headers.get('access-control-allow-origin')).toBe('*');
+    expect((await ask(SONG, { method: 'HEAD' })).headers.get('content-length')).toBe('4');
+  });
+
+  it('takes nothing with a wrong key, with an old key, or with no end of the key', async () => {
+    expect((await put(SONG, 'song', 'wrong')).status).toBe(401);
+    env.UPLOAD_UNTIL = String(Date.now() - 1);
+    expect((await put(SONG)).status).toBe(401);
+    delete env.UPLOAD_UNTIL;
+    expect((await put(SONG)).status).toBe(401);
+    expect(stored.size).toBe(0);
+  });
+
+  it('keeps no half file', async () => {
+    expect((await put(SONG, 'son', KEY, sha('song'))).status).toBe(422);
+    expect((await put(SONG, 'song', KEY, '')).status).toBe(400);
+    expect(stored.size).toBe(0);
+  });
+
+  it.each(['', 'other.mp3', 'private/a.mp3', 'music/a.html', 'music/a.svg', 'music/.env', 'music/a/b/c.mp3', 'music/a%2F..%2Fb.mp3'])('serves and takes nothing at "%s"', async path => {
+    expect((await put(path)).status).toBe(404);
+    stored.set(path, { text: 'x', sha256: '', type: 'text/html' });
+    expect((await ask(path)).status).toBe(404);
+  });
+
+  it('plays from the middle of a song', async () => {
+    await put(SONG, '0123456789');
+    const part = await ask(SONG, { headers: { range: 'bytes=2-4' } });
+    expect([part.status, await part.text(), part.headers.get('content-range')]).toEqual([206, '234', 'bytes 2-4/10']);
+    const past = await ask(SONG, { headers: { range: 'bytes=20-29' } });
+    expect([past.status, past.headers.get('content-range')]).toEqual([416, 'bytes */10']);
+  });
+
+  it('deletes nothing', async () => {
+    await put(SONG);
+    expect((await ask(SONG, { method: 'DELETE', headers: { authorization: `Bearer ${KEY}` } })).status).toBe(405);
+    expect(stored.size).toBe(1);
+  });
+});

@@ -3,7 +3,8 @@ import { changeRelease, newEntry, NO_MUSIC, sameContent, settle, takeCatalog, wi
 import { droppedFiles, readFiles, withFound } from '../utils/dropFiles';
 import { isZip, openMusic, unzip, type Given } from '../utils/dropOpen';
 import { isTaken, missingFields, releaseName, siteProblem, supportProblems, type DropRelease } from '../utils/dropRelease';
-import { makeZip, MAX_ZIP_BYTES } from '../utils/dropZip';
+import { isFreeAddress, SendError, sendMusic, type Sending, type Storage } from '../utils/cloudStorage';
+import { makeZip, MAX_ZIP_BYTES, musicFiles, type MusicFile } from '../utils/dropZip';
 import { releaseTitle, type Told } from '../utils/startFeeds';
 import { AlbumView } from './drop/AlbumView';
 import { DoneStep } from './drop/DoneStep';
@@ -14,6 +15,7 @@ import { SongsStep } from './drop/SongsStep';
 import { StartView } from './drop/StartView';
 import { blankEntry, lookCatalog, PAGES } from './drop/look';
 import { useMusic } from './drop/useMusic';
+import { useStorage } from './drop/useStorage';
 import './start.css';
 import './drop/drop.css';
 
@@ -68,6 +70,8 @@ export function DropPage() {
   const look = !real || !!unready || !!wrongSite;
   const now = useMemo(() => (entries.length === 0 ? null : look ? lookCatalog(entries, wrongSite ? null : site) : takeCatalog({ entries, last, sample })), [entries, last, sample, look, wrongSite, site]);
   const taken = look ? pretended : sameContent(now, last);
+  /** MSP sends the files itself. */
+  const direct = isFreeAddress(site);
   // The dates of the download, not of this moment.
   const catalog = taken && !look ? last! : now;
   const first = !entries.some(({ base }) => isTaken(base));
@@ -150,17 +154,36 @@ export function DropPage() {
     const taking = takeCatalog(latest.current);
     const { blob, name: file } = await makeZip(these, taking);
     saveBlob(blob, file);
+    // With its own storage, `last` is what is there. The ZIP is then only a copy.
+    if (!direct) setMusic(before => settle(before, taking));
+  };
+  const link = useStorage(loading ? null : entries[0]?.r.artist ?? '', () => { setHome('cloudflare'); goTo('place'); }, ({ site: made }: Storage) => {
+    const one = latest.current.entries[0] ?? blank;
+    set(one.base.releaseFeedGuid, { site: made });
+    goTo('online');
+  });
+  const send = async (onStart: (files: MusicFile[]) => void, onChange: (now: Sending) => void) => {
+    // An artist with two accounts can sign in to the other one: its storage has another address.
+    if (!link.storage || link.storage.site !== site) throw new SendError('connect');
+    const taking = takeCatalog(latest.current);
+    const files = musicFiles(latest.current.entries, taking);
+    onStart(files);
+    await sendMusic(files, link.storage, onChange);
     setMusic(before => settle(before, taking));
+    return taking;
   };
   const setTold = (about: Music['last'], told: Record<string, Told>) => (look ? goTo('done') : setMusic(before => (before.last && sameContent(before.last, about) ? settle(before, withTold(before.last, told)) : before)));
 
   const takeOut = (id: string) => {
     const entry = entries.find(({ base }) => base.releaseFeedGuid === id);
-    if (!entry || !window.confirm(`Take “${releaseName(entry.r) || 'this release'}” out of your music? ${isTaken(entry.base) ? 'It also goes off your artist page. Its files stay on your website until you delete them there, and in your old ZIP files.' : 'It is in no ZIP file yet.'}`)) return;
+    if (!entry || !window.confirm(`Take “${releaseName(entry.r) || 'this release'}” out of your music? ${isTaken(entry.base) ? `It also goes off your artist page. Its files stay ${direct ? 'in your storage' : 'on your website'} until you delete them there, and in your old ZIP files.` : 'It is in no ZIP file yet.'}`)) return;
     setMusic(before => ({ ...before, entries: before.entries.filter(({ base }) => base.releaseFeedGuid !== id) }));
   };
   const forget = () => {
-    if (!sample && !window.confirm(taken ? 'Take your music out of this browser? You can open it again from your ZIP file.' : 'Take your music out of this browser? You changed something that is in no ZIP file yet. That is lost.')) return;
+    const question = taken && direct ? 'Take your music out of this browser? It stays online in your storage. To change it again later, you need a ZIP file of it: MSP gives you one on the page “Put it online”.'
+      : taken ? 'Take your music out of this browser? You can open it again from your ZIP file.'
+        : `Take your music out of this browser? You changed something that is ${direct ? 'not in your storage' : 'in no ZIP file'} yet. That is lost.`;
+    if (!sample && !window.confirm(question)) return;
     setMusic(NO_MUSIC);
     setNotes([]);
     setHome(null);
@@ -191,7 +214,7 @@ export function DropPage() {
     heading.current?.focus({ preventScroll: true });
   }, [title, page, loading]);
 
-  const place = home ?? (site.trim() ? 'folder' : null);
+  const place = home ?? (direct ? 'cloudflare' : site.trim() ? 'folder' : null);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     goTo({ start: 'songs', songs: real && !first ? 'music' : 'place', place: 'online', online: 'done', done: 'music', music: 'online' }[view]);
@@ -215,7 +238,7 @@ export function DropPage() {
 
   return (
     <div className="start-page" {...drop}>
-      <p className="drop-preview"><strong>Preview.</strong> The songs stay on your computer, and the music apps are never told. Every page opens, also with empty fields:{' '}
+      <p className="drop-preview"><strong>Preview.</strong> MSP sends your songs only to your own Cloudflare storage, when you connect it. The music apps are never told. Every page opens, also with empty fields:{' '}
         <span className="drop-pages">{PAGES.map(one => <a key={one.hash} href={`#${one.hash}`} aria-current={one.hash === (view === 'start' ? '' : view) ? 'page' : undefined}>{one.name}</a>)}<a href="/start/r2">Cloudflare guide</a></span></p>
       <header className="start-header">
         <img src={mspLogo} alt="" width={40} height={40} />
@@ -240,16 +263,16 @@ export function DropPage() {
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
               {view === 'start' && <StartView over={over} busy={reading > 0} message={message} add={files => void addFiles(files)} sample={() => void addSample()} />}
               {view === 'music' && message}
-              {view === 'music' && <MusicStep entries={entries} now={catalog} saved={taken} next={next} add={files => void addFiles(files)} takeOut={takeOut} forget={forget} />}
+              {view === 'music' && <MusicStep entries={entries} now={catalog} direct={direct} saved={taken} next={next} add={files => void addFiles(files)} takeOut={takeOut} forget={forget} />}
               {view === 'songs' && shown && message}
               {view === 'songs' && shown && (
                 <SongsStep r={shown.r} others={entries.length > 1} set={change => set(shown.base.releaseFeedGuid, change)} errors={errors} add={files => void addFiles(files, shown.base.releaseFeedGuid)} />
               )}
               {view === 'place' && catalog && (
-                <PlaceStep home={place} setHome={setHome} site={site} setSite={value => set(entries[0].base.releaseFeedGuid, { site: value })} now={catalog} wrong={false}
+                <PlaceStep link={link} kept={kept === 'yes'} home={place} setHome={setHome} site={site} setSite={value => set(entries[0].base.releaseFeedGuid, { site: value })} now={catalog} wrong={false}
                   error={site.trim().length > 12 && wrongSite ? wrongSite : undefined} asked={false} saveCopy={download} />
               )}
-              {view === 'online' && catalog && <OnlineStep catalog={catalog} taken={taken} look={look} before={last !== null} download={download} setTold={setTold} />}
+              {view === 'online' && catalog && <OnlineStep catalog={catalog} taken={taken} look={look} before={last !== null} download={download} link={link} kept={kept === 'yes'} send={send} setTold={setTold} />}
               {view === 'done' && catalog && <DoneStep catalog={allTold ? catalog : { ...catalog, told: 'yes', releases: catalog.releases.map(draft => ({ ...draft, told: { release: 'yes', artist: 'yes' } })) }} checkAgain={() => setMusic(before => (before.last ? settle(before, { ...before.last, told: 'no', releases: before.last.releases.map(draft => ({ ...draft, told: { release: 'no', artist: 'no' } })) }) : before))} />}
               {view !== 'music' && (
                 <div className="start-nav">

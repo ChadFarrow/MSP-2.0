@@ -230,6 +230,7 @@ export function DropPage() {
     if (!entry || !window.confirm(`Take “${releaseName(entry.r) || 'this release'}” out of your music? ${isTaken(entry.base) ? `It also goes off your artist page. Its files stay ${direct ? 'in your storage' : 'on your website'} until you delete them there, and in your old ZIP files.` : 'It is in no ZIP file yet.'}`)) return;
     // The place stays, also after the last song.
     setMusic(before => ({ ...before, site: entry.r.site, entries: before.entries.filter(({ base }) => base.releaseFeedGuid !== id) }));
+    if (entries.length === 1) goTo('songs');
   };
   const forget = () => {
     const question = taken && direct ? 'Take your music out of this browser? It stays online in your storage. To change it again later, you need a ZIP file of it: MSP gives you one on the page “Put it online”.'

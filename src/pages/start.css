@@ -23,7 +23,8 @@
 .start-page form > h2 { margin-top: 2rem; }
 .start-page form > p, .start-page form > ul { margin-bottom: 1rem; }
 .start-page strong { color: var(--text-primary); }
-.start-page code { font-size: .9em; color: var(--text-primary); overflow-wrap: anywhere; }
+/* An address or a file name in a sentence: the letters of the sentence, not a small typewriter font (Chad, 2026-12-24). */
+.start-page code { font: inherit; font-weight: 600; color: var(--text-primary); overflow-wrap: anywhere; }
 .start-lead { font-size: 1.05rem; }
 
 .start-apps { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: 0 0 1.25rem; padding: 0; list-style: none; }

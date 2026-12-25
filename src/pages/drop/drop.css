@@ -98,6 +98,9 @@
 
 /* The start, and all the music. */
 .start-page .start-main form > h1 { margin-bottom: .75rem; }
+.start-page .drop-begin { min-width: 12rem; color: #fff; min-height: 48px; text-decoration: none; }
+.drop-pick .drop-list { margin-top: 1rem; }
+.drop-pick .drop-list > li { align-items: center; color: var(--text-primary); }
 .drop-stay { max-width: 32rem; color: var(--text-primary); }
 .drop-again { margin: 1.25rem 0; }
 .drop-again > * + * { margin-top: .75rem; }

@@ -25,15 +25,15 @@ interface PlaceStepProps {
   setHome: (home: Home | null) => void;
   site: string;
   setSite: (site: string) => void;
-  /** What a download now would make, with the address in it. */
-  now: Catalog;
+  /** What a download now would make, with the address in it. Null before the first song. */
+  now: Catalog | null;
   wrong: boolean;
   error?: string;
   asked: boolean;
   saveCopy: () => Promise<void>;
 }
 
-/** One question before the ZIP, so that nobody learns after the download that their website cannot hold a folder. */
+/** The first question, because the place decides how many songs fit (Chad, 2026-12-25). Nobody learns later that their website cannot hold a folder. */
 export function PlaceStep({ link, kept, home, setHome, site, setSite, now, wrong, error, asked, saveCopy }: PlaceStepProps) {
   const [copy, setCopy] = useState<'busy' | 'done' | 'failed' | null>(null);
   /** The website that MSP found. It is the address only when the artist says that a folder can go there. */
@@ -75,13 +75,15 @@ export function PlaceStep({ link, kept, home, setHome, site, setSite, now, wrong
         <section className="start-card drop-addresses">
           <h2>Your folder <code>{MUSIC_FOLDER}</code> will be at</h2>
           <p><code>{musicFolderUrl(site)}</code></p>
-          <details>
-            <summary>See the address of each file for the apps</summary>
-            <ul>
-              {now.releases.map(draft => <li key={draft.releaseFeedGuid}><code>{startFeedUrls(draft).release}</code></li>)}
-              <li><code>{startFeedUrls(now.releases[0]).artist}</code></li>
-            </ul>
-          </details>
+          {now && (
+            <details>
+              <summary>See the address of each file for the apps</summary>
+              <ul>
+                {now.releases.map(draft => <li key={draft.releaseFeedGuid}><code>{startFeedUrls(draft).release}</code></li>)}
+                <li><code>{startFeedUrls(now.releases[0]).artist}</code></li>
+              </ul>
+            </details>
+          )}
         </section>
       )}
       {(home === 'builder' || home === 'none') && (
@@ -90,8 +92,8 @@ export function PlaceStep({ link, kept, home, setHome, site, setSite, now, wrong
           <p>{home === 'builder' ? 'Keep your website as it is. Your songs can live beside it, in storage that you own.' : 'You can have storage that you own, without a website.'} Cloudflare R2 is one. The first 10 GB are free. Cloudflare still asks for a way to pay, such as a card or PayPal, but you pay only when you use more than that. You also need a domain of your own, such as yourband.com.</p>
           {direct ? <p><button type="button" className="start-link" onClick={() => choose('cloudflare')}>Use my own storage at Cloudflare</button></p>
             : <p><a href="/start/r2" target="_blank" rel="noopener noreferrer">Read the guide for Cloudflare R2</a>. You do that setup only once. When you have your address, come back and choose the first answer.</p>}
-          <p>Take a copy of your work with you. It is one ZIP file, and MSP opens it again on any computer.</p>
-          <button type="button" className="btn btn-primary" disabled={copy === 'busy'} onClick={() => void save()}>{copy === 'busy' ? 'Making your ZIP file…' : 'Save a copy'}</button>
+          {now && <p>Take a copy of your work with you. It is one ZIP file, and MSP opens it again on any computer.</p>}
+          {now && <button type="button" className="btn btn-primary" disabled={copy === 'busy'} onClick={() => void save()}>{copy === 'busy' ? 'Making your ZIP file…' : 'Save a copy'}</button>}
           {copy === 'done' && <p className="start-ok">✓ The ZIP file is in your downloads.</p>}
           {copy === 'failed' && <p className="start-error">MSP could not make the ZIP file. Close other programs or tabs, then try again.</p>}
         </section>

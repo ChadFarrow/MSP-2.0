@@ -28,6 +28,8 @@ export interface Music {
   /** The last download. */
   last: Catalog | null;
   sample: boolean;
+  /** Where the music will live, while there is no song yet. Later each release has it. */
+  site?: string;
 }
 
 export const NO_MUSIC: Music = { entries: [], last: null, sample: false };
@@ -36,11 +38,11 @@ export const NO_MUSIC: Music = { entries: [], last: null, sample: false };
 export const CATALOG_FILE = 'msp-catalog.json';
 
 /** A new release of the same artist: the same artist page, and the answers that are about the artist. */
-export function newEntry({ entries, last }: Music, language: string): Entry {
+export function newEntry({ entries, last, site = '' }: Music, language: string): Entry {
   const known = entries[0]?.base ?? last?.releases[0];
   const base = createStartDraft(language);
   if (known) Object.assign(base, { artistFeedGuid: known.artistFeedGuid, language: known.language });
-  const r = emptyRelease(base);
+  const r = { ...emptyRelease(base), site };
   for (const field of entries[0] ? ARTIST_FIELDS : []) r[field] = entries[0].r[field];
   return { base, r };
 }

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-import { isFreeAddress, makeStorage, sendMusic, signInUrl, takeAnswer, type Sending } from './cloudStorage';
+import { isFreeAddress, isOverFreeLimit, makeStorage, sendMusic, signInUrl, takeAnswer, type Sending } from './cloudStorage';
 
 const SITE = 'https://msp-music.nora.workers.dev';
 const STORAGE = { site: SITE, key: 'k' };
@@ -108,5 +108,6 @@ describe('the sign-in', () => {
 
   it('knows its own free address', () => {
     expect([SITE, `${SITE}/music`, 'https://nora.example', `${SITE}.evil.example`, 'https://other.nora.workers.dev'].map(isFreeAddress)).toEqual([true, true, false, false, false]);
+    expect([[SITE, 1], [SITE, 2], ['https://nora.example', 40]].map(([site, songs]) => isOverFreeLimit(site as string, songs as number))).toEqual([false, true, false]);
   });
 });

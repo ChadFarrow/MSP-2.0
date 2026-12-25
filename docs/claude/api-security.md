@@ -54,7 +54,7 @@ Seven guards replaced the old allowlist; dropping one of 1-6 reopens an SSRF rea
 - **It stops** at more than one account, and at a Worker named `msp-music` without the binding `MUSIC` → `msp-music`: that one is not MSP's, and a live site can be behind it.
 - **The Worker** (`api/_utils/musicWorker.ts`) reads and writes only `music/…` with a plain name and a known type (no HTML, no SVG: its address must not serve a page of a stranger). It has no delete. An upload needs the key and a SHA-256 that fits.
 - **The upload key** is new at each sign-in, stays in the memory of the page, and the Worker refuses it 12 hours after the sign-in (`UPLOAD_UNTIL`), because MSP keeps no token to take it away.
-- A new workers.dev name has no TLS certificate for about 2 minutes, so the page waits for the address (`sendMusic`). That address is for tests only (Cloudflare's words), so `/add` does not tell the apps of it.
+- A new workers.dev name has no TLS certificate for about 2 minutes, so the page waits for the address (`sendMusic`). That address is for tests only (Cloudflare's words), so `/add` does not tell the apps of it, and sends one song at most there (`isOverFreeLimit`; Chad, 2026-12-24). The page holds this limit, not the Worker: the storage belongs to the artist.
 - Cloudflare's dashboard cannot give a client the scope `workers-scripts.write`: it offers `workers-scripts.edit`, which gets a 403 on the upload of a program. Its API can (`PATCH /accounts/{id}/oauth_clients/{client}`). Proven in a real account on 2026-12-24.
 
 ### `api/site-check.ts`

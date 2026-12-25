@@ -4,6 +4,7 @@ import { droppedFiles, readFiles, withFound } from '../utils/dropFiles';
 import { isZip, openMusic, unzip, type Given } from '../utils/dropOpen';
 import { isTaken, missingFields, releaseName, siteProblem, supportProblems, type DropRelease } from '../utils/dropRelease';
 import { isFreeAddress, SendError, sendMusic, type Sending, type Storage } from '../utils/cloudStorage';
+import { missingSupport } from '../utils/supportCheck';
 import { makeZip, MAX_ZIP_BYTES, musicFiles, type MusicFile } from '../utils/dropZip';
 import { releaseTitle, type Told } from '../utils/startFeeds';
 import { AlbumView } from './drop/AlbumView';
@@ -31,6 +32,21 @@ const SAMPLE = ['01-first-light.mp3', '02-slow-train-home.mp3', '03-kitchen-radi
 
 const problems = (r: DropRelease, base: Music['entries'][number]['base']): string[] => [...missingFields(r), ...Object.keys(supportProblems(r, base))];
 
+const NOT_FOUND = {
+  supportUrl: 'There is no page at your support link.',
+  lightningAddress: 'MSP does not find your Lightning address.'
+};
+
+/** After the render, and also for a field in a part that is folded. */
+const focusField = (field: string): void => {
+  window.requestAnimationFrame(() => {
+    const element = document.getElementById(`start-${field}`);
+    const details = element?.closest('details');
+    if (details) details.open = true;
+    element?.focus();
+  });
+};
+
 const goTo = (to: string): void => { window.location.hash = to; };
 
 function saveBlob(blob: Blob, name: string): void {
@@ -56,6 +72,9 @@ export function DropPage() {
   const [notes, setNotes] = useState<string[]>([]);
   const [hash, setHash] = useState(window.location.hash.slice(1));
   const [home, setHome] = useState<Home | null>(null);
+  /** A support field that names something that does not exist. The artist may go on with it, but not unseen. */
+  const [doubt, setDoubt] = useState<{ about: string; field: keyof typeof NOT_FOUND } | null>(null);
+  const [asking, setAsking] = useState(false);
   const [over, setOver] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const latest = useRef(music);
@@ -215,8 +234,23 @@ export function DropPage() {
   }, [title, page, loading]);
 
   const place = home ?? (direct ? 'cloudflare' : site.trim() ? 'folder' : null);
-  const submit = (event: FormEvent) => {
+  const support = shown && view === 'songs' ? `${page} ${shown.r.supportUrl} ${shown.r.lightning}` : '';
+  const doubted = doubt && doubt.about === support ? doubt.field : null;
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (asking) return;
+    if (view === 'songs' && shown && !doubted) {
+      const at = window.location.hash;
+      setAsking(true);
+      const lost = await missingSupport(shown.r);
+      setAsking(false);
+      if (window.location.hash !== at) return;
+      if (lost) {
+        setDoubt({ about: support, field: lost });
+        focusField(lost);
+        return;
+      }
+    }
     goTo({ start: 'songs', songs: real && !first ? 'music' : 'place', place: 'online', online: 'done', done: 'music', music: 'online' }[view]);
   };
 
@@ -259,7 +293,7 @@ export function DropPage() {
           {entries.length > 0 && kept === 'no' && <p className="start-note" role="alert">This browser cannot keep your music. Leave this page open until you have the ZIP file.</p>}
           {entries.length > 0 && kept === 'other' && <p className="start-note" role="alert">Your music is open in another tab too. Work there: changes here are not kept.</p>}
           <div className={view === 'songs' ? 'drop-two' : undefined}>
-            <form className={over && view !== 'start' ? 'drop-over' : undefined} onSubmit={submit} noValidate>
+            <form className={over && view !== 'start' ? 'drop-over' : undefined} onSubmit={event => void submit(event)} noValidate>
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
               {view === 'start' && <StartView over={over} busy={reading > 0} message={message} add={files => void addFiles(files)} sample={() => void addSample()} />}
               {view === 'music' && message}
@@ -274,10 +308,11 @@ export function DropPage() {
               )}
               {view === 'online' && catalog && <OnlineStep catalog={catalog} taken={taken} look={look} before={last !== null} download={download} link={link} kept={kept === 'yes'} send={send} setTold={setTold} />}
               {view === 'done' && catalog && <DoneStep catalog={allTold ? catalog : { ...catalog, told: 'yes', releases: catalog.releases.map(draft => ({ ...draft, told: { release: 'yes', artist: 'yes' } })) }} checkAgain={() => setMusic(before => (before.last ? settle(before, { ...before.last, told: 'no', releases: before.last.releases.map(draft => ({ ...draft, told: { release: 'no', artist: 'no' } })) }) : before))} />}
+              {doubted && <p className="start-error" role="alert">{NOT_FOUND[doubted]} Correct it, or press “Next” again to go on with it.</p>}
               {view !== 'music' && (
                 <div className="start-nav">
                   {view !== 'start' && (view !== 'songs' || !first || entries.length > 1) && <a className="btn btn-secondary" href={view === 'done' || !first || view === 'songs' ? '#music' : view === 'online' ? '#place' : '#songs'}>{view === 'done' ? 'See all my music' : 'Back'}</a>}
-                  {view !== 'done' && <button type="submit" className="btn btn-primary">Next</button>}
+                  {view !== 'done' && <button type="submit" className="btn btn-primary" disabled={asking}>{asking ? 'MSP looks at your links…' : 'Next'}</button>}
                 </div>
               )}
             </form>

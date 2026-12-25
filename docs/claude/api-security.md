@@ -63,6 +63,13 @@ Seven guards replaced the old allowlist; dropping one of 1-6 reopens an SSRF rea
 - Takes a host name only: no scheme, port, path or userinfo. It reads at most 300 KB of `https://<host>/` (and the `www.` twin) through `safeFetchFollow()`, and asks DNS for the `CNAME` and `NS` records.
 - The marks were seen on real sites on 2026-12-24, all but GoDaddy's. A mark in the page counts only when an embedded player or shop button does not carry it too.
 
+### `api/support-check.ts`
+
+- For "Add your songs" (`/add`): do the support link and the Lightning address exist? Returns `{ found: 'yes' | 'no' | 'unknown' }` and nothing else. A private address looks the same as a name that does not exist (`no`).
+- A Lightning address is asked at `https://<host>/.well-known/lnurlp/<name>` (LUD-16), as a wallet does before a payment. It never calls the `callback`, so there is no invoice and no payment.
+- `no` only when the site says so: a 404 or 410, no DNS, a wallet's `status: ERROR`, Coinos' 500 "User … not found". Everything else (403, a time-out, a sign-in page) is `unknown`. PayPal answers 200 for every name, and Ko-fi answers MSP with 403 (both seen on 2026-12-25).
+- The page warns, and "Next" stops once. It never refuses: a wallet service can be down.
+
 ### `_utils/feedProbe.ts`
 
 - One probe for `/api/verify-feed-url` and the submit guard, so the warning and the refusal never disagree.
@@ -84,7 +91,7 @@ Seven guards replaced the old allowlist; dropping one of 1-6 reopens an SSRF rea
 
 ## Rate limits (`_utils/rateLimiter.ts`)
 
-One shared `Map`: always prefix the key, or two endpoints share a bucket and one trips on the other's traffic. Per hour unless noted: `pisearch:` 300, `pisubmit:` 30, `pubnotify:` 60, `podping:` 10, `podping-verify:` 60, `verify-feed-url:` 30, `proxy-feed:` 60, `media-size:` 120, `site-check:` 60, `storage-connect:` 20, `place-search:` 30 per 10 min, `feed-guard:` 60, `boost-ingest:` 600, `boost-chart:` 120, `magiclink:ip:` and `magiclink:email:` 5 per 15 min.
+One shared `Map`: always prefix the key, or two endpoints share a bucket and one trips on the other's traffic. Per hour unless noted: `pisearch:` 300, `pisubmit:` 30, `pubnotify:` 60, `podping:` 10, `podping-verify:` 60, `verify-feed-url:` 30, `proxy-feed:` 60, `media-size:` 120, `site-check:` 60, `support-check:` 120, `storage-connect:` 20, `place-search:` 30 per 10 min, `feed-guard:` 60, `boost-ingest:` 600, `boost-chart:` 120, `magiclink:ip:` and `magiclink:email:` 5 per 15 min.
 
 - Per warm lambda, not global. They stop casual abuse, not attackers; real limits need shared state.
 - No limit: `/api/hosted` and `/api/hosted/{id}` (all verbs), `/api/auth/verify`, `/api/account/feeds`, `/api/feed/{npub}/{guid}` (3 relay sockets), `/api/boosts/coverage`, `/api/admin/*`, `/api/op3check`.

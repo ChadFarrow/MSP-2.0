@@ -38,7 +38,12 @@ export function AlbumView({ r }: { r: DropRelease }) {
           <p className={`drop-app-title${releaseName(r) ? '' : ' drop-dim'}`}>{releaseName(r) || 'Your title'}</p>
           <p className={`drop-app-artist${r.artist.trim() ? '' : ' drop-dim'}`}>{r.artist.trim() || 'Your name'}</p>
           <p className="drop-app-count">{isAlbum(r) ? `Album, ${plural(r.songs.length, 'song')}` : 'Song'}, {clock(r.songs.reduce((sum, song) => sum + song.seconds, 0))}</p>
-          {(r.supportUrl.trim() || r.lightning.trim()) && <p className="drop-app-support">♥ Support</p>}
+          {(r.supportUrl.trim() || r.lightning.trim()) && (
+            <div className="drop-app-pay">
+              {r.supportUrl.trim() && <p className="drop-app-support">♥ Support</p>}
+              {r.lightning.trim() && <p className="drop-app-support drop-app-boost">⚡ Boost</p>}
+            </div>
+          )}
         </div>
       </div>
       {r.about.trim() && <p className="drop-app-about">{r.about.trim()}</p>}

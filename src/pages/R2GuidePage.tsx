@@ -89,7 +89,7 @@ export function R2GuidePage() {
         <h1>Put your music on Cloudflare R2</h1>
         <p className="start-lead">R2 is storage on the internet that belongs to you. Your songs, your art and your RSS feed all go there.</p>
         <p>The first 10 GB are free, which is room for about 800 songs as MP3 files, with their art. Use MP3, because every app plays it.</p>
-        <p>You do this setup only once.</p>
+        <p>You do this setup only once. After that, you sign in with the same Cloudflare account each time you add or change your music in MSP.</p>
 
         <section>
           <h2>Do you need this?</h2>

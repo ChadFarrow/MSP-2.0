@@ -33,6 +33,7 @@ import { PublisherEditor } from './components/Editor/PublisherEditor';
 import { AdminPage } from './components/admin/AdminPage';
 import { VerifyMagicLink } from './pages/VerifyMagicLink';
 import { ChartsPage } from './pages/ChartsPage';
+import { DropPage } from './pages/DropPage';
 import { R2GuidePage } from './pages/R2GuidePage';
 import { StartPage } from './pages/StartPage';
 import type { Album, Track } from './types/feed';
@@ -609,6 +610,15 @@ function App() {
     return (
       <ThemeProvider>
         <StartPage />
+      </ThemeProvider>
+    );
+  }
+
+  if (window.location.pathname === '/add') {
+    // "Add your songs". Outside FeedProvider, for the same reason.
+    return (
+      <ThemeProvider>
+        <DropPage />
       </ThemeProvider>
     );
   }

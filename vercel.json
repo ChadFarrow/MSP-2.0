@@ -37,6 +37,10 @@
       "destination": "/"
     },
     {
+      "source": "/add",
+      "destination": "/"
+    },
+    {
       "source": "/start/r2",
       "destination": "/"
     }
@@ -53,6 +57,15 @@
     },
     {
       "source": "/start",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    },
+    {
+      "source": "/add",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -88,6 +101,9 @@
     },
     "api/pubnotify.ts": {
       "maxDuration": 130
+    },
+    "api/storage-connect.ts": {
+      "maxDuration": 60
     }
   }
 }

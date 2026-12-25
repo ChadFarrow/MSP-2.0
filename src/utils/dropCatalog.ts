@@ -1,0 +1,125 @@
+// "Add your songs" (/add): everything of one artist. The browser holds it while the artist works, and
+// one folder keeps it: the songs, the feeds and CATALOG_FILE, from which MSP opens it again.
+import { toFileNamePart } from './downloadName';
+import { formatRFC822Date } from './dateUtils';
+import { ARTIST_FIELDS, emptyRelease, MUSIC_FOLDER, siteProblem, takeDraft, type DropRelease } from './dropRelease';
+import { buildStartFeeds, createStartDraft, readStartDraft, startFeedUrls, type StartDraft, type Told } from './startFeeds';
+import { generatePublisherRssFeed } from './xmlGenerator';
+
+/** One release: what the artist works on, and its draft of the last download (or a new one). */
+export interface Entry {
+  base: StartDraft;
+  r: DropRelease;
+}
+
+/** What a download holds. The date and the answer are those of the artist page, which lists every release. */
+export interface Catalog {
+  version: 1;
+  /** Made from MSP's sample songs. The apps are never told of it. */
+  sample: boolean;
+  changedAt: string;
+  told: Told;
+  /** The newest first. */
+  releases: StartDraft[];
+}
+
+export interface Music {
+  entries: Entry[];
+  /** The last download. */
+  last: Catalog | null;
+  sample: boolean;
+  /** Where the music will live, while there is no song yet. Later each release has it. */
+  site?: string;
+}
+
+export const NO_MUSIC: Music = { entries: [], last: null, sample: false };
+
+/** Inside the folder, so that the ZIP, the folder and the artist's own storage all open the same way. It has nothing that the feeds do not say. */
+export const CATALOG_FILE = 'msp-catalog.json';
+
+/** A new release of the same artist: the same artist page, and the answers that are about the artist. */
+export function newEntry({ entries, last, site = '' }: Music, language: string): Entry {
+  const known = entries[0]?.base ?? last?.releases[0];
+  const base = createStartDraft(language);
+  if (known) Object.assign(base, { artistFeedGuid: known.artistFeedGuid, language: known.language });
+  const r = { ...emptyRelease(base), site };
+  for (const field of entries[0] ? ARTIST_FIELDS : []) r[field] = entries[0].r[field];
+  return { base, r };
+}
+
+/** Change one release. What is about the artist changes in every release. */
+export function changeRelease(entries: Entry[], guid: string, change: Partial<DropRelease>): Entry[] {
+  const shared = Object.fromEntries(ARTIST_FIELDS.filter(field => field in change).map(field => [field, change[field]]));
+  const all = Object.keys(shared).length > 0;
+  return entries.map(entry => (entry.base.releaseFeedGuid === guid ? { ...entry, r: { ...entry.r, ...change } } : all ? { ...entry, r: { ...entry.r, ...shared } } : entry));
+}
+
+/** The artist page of all releases. startFeeds.ts writes it for one release; the others go in its list. */
+export function artistPageXml(releases: StartDraft[], changedAt: string): string {
+  const pages = releases.map(draft => buildStartFeeds(draft).publisher);
+  const first = releases.reduce((a, b) => (Date.parse(b.publishedAt) < Date.parse(a.publishedAt) ? b : a));
+  return generatePublisherRssFeed({
+    ...pages[0],
+    explicit: pages.some(page => page.explicit),
+    pubDate: first.publishedAt,
+    lastBuildDate: changedAt,
+    remoteItems: pages.flatMap(page => page.remoteItems)
+  });
+}
+
+/** Everything as a download fixes it. Only what changed gets a new date, and the apps are not told of that yet. */
+export function takeCatalog({ entries, last, sample }: Music, now = new Date()): Catalog {
+  const names = new Set(entries.map(({ base }) => base.releaseFile));
+  const releases = entries.map(({ r, base }) => {
+    const draft = takeDraft(r, base, now, names);
+    names.add(draft.releaseFile);
+    return draft;
+  });
+  const same = last !== null && artistPageXml(releases, last.changedAt) === artistPageXml(last.releases, last.changedAt);
+  return { version: 1, sample, releases, changedAt: same ? last.changedAt : formatRFC822Date(now), told: same ? last.told : 'no' };
+}
+
+/** Without the dates and the answers of the apps: two downloads with the same files are equal here. */
+const content = ({ releases }: Catalog): string => JSON.stringify(releases.map(draft => ({ ...draft, changedAt: '', told: '' })));
+export const sameContent = (a: Catalog | null, b: Catalog | null): boolean => !!a && !!b && content(a) === content(b);
+
+/** The music after a download, or after the apps were told. */
+export function settle(music: Music, catalog: Catalog): Music {
+  const drafts = new Map(catalog.releases.map(draft => [draft.releaseFeedGuid, draft]));
+  return { ...music, last: catalog, entries: music.entries.map(entry => ({ ...entry, base: drafts.get(entry.base.releaseFeedGuid) ?? entry.base })) };
+}
+
+export const artistPageUrl = (catalog: Catalog): string => startFeedUrls(catalog.releases[0]).artist;
+
+/** The answers of the apps, by the address of the feed. */
+export function withTold(catalog: Catalog, told: Record<string, Told>): Catalog {
+  return {
+    ...catalog,
+    told: told[artistPageUrl(catalog)] ?? catalog.told,
+    releases: catalog.releases.map(draft => ({ ...draft, told: { ...draft.told, release: told[startFeedUrls(draft).release] ?? draft.told.release } }))
+  };
+}
+
+/** Dated, so that the artist finds the newest one. */
+export const zipName = (catalog: Catalog, now = new Date()): string =>
+  `${toFileNamePart(catalog.releases[0].artistName, { fallback: 'my' })}-music-${now.toISOString().slice(0, 10)}.zip`;
+
+/**
+ * CATALOG_FILE, or null when it is none. The file comes from outside, so its names must be plain
+ * names: they become paths in the next ZIP, and each address must be inside the one folder.
+ */
+export function readCatalog(stored: unknown): Catalog | null {
+  if (typeof stored !== 'object' || stored === null) return null;
+  const { version, changedAt, told, sample, releases } = stored as Record<string, unknown>;
+  if (version !== 1 || typeof changedAt !== 'string' || !Number.isFinite(Date.parse(changedAt)) || !Array.isArray(releases)) return null;
+  const drafts = releases.map(readStartDraft);
+  if (drafts.length === 0 || !drafts.every(draft => draft !== null)) return null;
+  const { artistFeedGuid, folderUrl } = drafts[0];
+  if (folderUrl && (!folderUrl.endsWith(`/${MUSIC_FOLDER}`) || siteProblem(folderUrl, drafts[0]))) return null;
+  const inside = (url: string) => url.startsWith(`${folderUrl}/`) && /^\w[\w.-]*\/\w[\w.-]*$/.test(url.slice(folderUrl.length + 1));
+  const good = drafts.every(draft => /^\w[\w.-]*\.xml$/.test(draft.releaseFile) && draft.artistFeedGuid === artistFeedGuid && draft.folderUrl === folderUrl
+    && [draft.coverUrl, ...draft.songs.map(song => song.mp3Url)].every(inside));
+  const unique = (values: string[]) => new Set(values).size === values.length;
+  if (!good || !unique(drafts.map(draft => draft.releaseFile)) || !unique(drafts.map(draft => draft.releaseFeedGuid))) return null;
+  return { version: 1, sample: sample === true, changedAt, told: told === 'yes' || told === 'unsure' ? told : 'no', releases: drafts };
+}

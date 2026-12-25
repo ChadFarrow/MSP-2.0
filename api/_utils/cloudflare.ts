@@ -1,0 +1,158 @@
+import { randomBytes } from 'node:crypto';
+import { MUSIC_WORKER } from './musicWorker.js';
+import { USER_AGENT } from './userAgent.js';
+
+/**
+ * What MSP does in an artist's own Cloudflare account after they press "Authorize": one bucket and one
+ * small program, both named STORAGE_NAME. Nothing else in the account is read or changed, although the
+ * permission covers all of its storage and programs. Keep it so: an artist can have a live site there.
+ */
+const DASH = 'https://dash.cloudflare.com/oauth2';
+const API = 'https://api.cloudflare.com/client/v4';
+
+/** The page takes the sign-in's scopes from here. The dashboard cannot give a client `workers-scripts.write`; the API can. */
+export const SCOPES = 'account-settings.read workers-r2.write workers-scripts.write';
+export const STORAGE_NAME = 'msp-music';
+/** Long enough for a whole catalog on a slow line. */
+const KEY_LIFE_MS = 12 * 3600_000;
+const TIMEOUT_MS = 15_000;
+
+/** What went wrong, as a word that the page has a text for. */
+export type StorageProblem = 'expired' | 'no-account' | 'accounts' | 'r2-off' | 'email' | 'name-taken' | 'refused';
+export class StorageError extends Error {
+  readonly problem: StorageProblem;
+  constructor(problem: StorageProblem) {
+    super(problem);
+    this.problem = problem;
+  }
+}
+
+/** The path has no account number, so that a log line can hold the message. */
+class CfError extends Error {
+  readonly status: number;
+  readonly codes: number[];
+  constructor(what: string, status: number, codes: number[]) {
+    super(`${what.replace(/[0-9a-f]{32}/g, '<account>')}: ${status} ${codes.join(' ')}`);
+    this.status = status;
+    this.codes = codes;
+  }
+}
+
+const post = (path: string, body: Record<string, string>) => fetch(`${DASH}/${path}`, {
+  method: 'POST', headers: { 'User-Agent': USER_AGENT }, body: new URLSearchParams(body), signal: AbortSignal.timeout(TIMEOUT_MS)
+});
+
+/** The answer of the sign-in for a token. `verifier` proves that the same browser asked (PKCE). */
+export async function getToken(clientId: string, { code, verifier, redirect }: { code: string; verifier: string; redirect: string }): Promise<string> {
+  const response = await post('token', { grant_type: 'authorization_code', client_id: clientId, redirect_uri: redirect, code, code_verifier: verifier });
+  const body = await response.json().catch(() => null) as { access_token?: unknown } | null;
+  if (!response.ok || typeof body?.access_token !== 'string') throw new StorageError('expired');
+  return body.access_token;
+}
+
+/** MSP needs the token for one request only. It also ends by itself after an hour. */
+export async function endToken(clientId: string, token: string): Promise<void> {
+  await post('revoke', { token, client_id: clientId }).catch(() => undefined);
+}
+
+type Call = <T>(method: string, path: string, body?: object | FormData) => Promise<T>;
+
+const caller = (token: string): Call => async <T>(method: string, path: string, body?: object | FormData): Promise<T> => {
+  const isForm = body instanceof FormData;
+  const response = await fetch(`${API}${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, 'User-Agent': USER_AGENT, ...(body && !isForm ? { 'Content-Type': 'application/json' } : {}) },
+    body: isForm ? body : body && JSON.stringify(body),
+    signal: AbortSignal.timeout(TIMEOUT_MS)
+  });
+  const json = await response.json().catch(() => null) as { success?: boolean; result?: T; errors?: { code?: number }[] } | null;
+  if (!response.ok || !json || json.success === false) throw new CfError(`${method} ${path}`, response.status, (json?.errors ?? []).map(({ code }) => Number(code)));
+  return json.result as T;
+};
+
+/** The one account that the artist chose on Cloudflare's page. */
+async function onlyAccount(cf: Call): Promise<string> {
+  const accounts = await cf<{ id: string }[]>('GET', '/accounts?per_page=5');
+  if (accounts.length !== 1) throw new StorageError(accounts.length === 0 ? 'no-account' : 'accounts');
+  if (!/^[0-9a-f]{32}$/.test(accounts[0].id)) throw new StorageError('refused');
+  return accounts[0].id;
+}
+
+async function makeBucket(cf: Call, account: string): Promise<void> {
+  try {
+    const { buckets } = await cf<{ buckets: { name: string }[] }>('GET', `${account}/r2/buckets?name_contains=${STORAGE_NAME}`);
+    if (!buckets.some(({ name }) => name === STORAGE_NAME)) await cf('POST', `${account}/r2/buckets`, { name: STORAGE_NAME });
+  } catch (error) {
+    throw error instanceof CfError && error.codes.includes(10042) ? new StorageError('r2-off') : error;
+  }
+}
+
+interface Binding { type: string; name: string; bucket_name?: string }
+
+/** Puts the program there, or a new one over MSP's old one. Another program with this name stays as it is. */
+async function putWorker(cf: Call, account: string, key: string): Promise<void> {
+  const script = `${account}/workers/scripts/${STORAGE_NAME}`;
+  const scripts = await cf<{ id: string }[]>('GET', `${account}/workers/scripts`);
+  if (scripts.some(({ id }) => id === STORAGE_NAME)) {
+    const { bindings = [] } = await cf<{ bindings?: Binding[] }>('GET', `${script}/settings`);
+    const isOurs = bindings.some(({ type, name, bucket_name }) => type === 'r2_bucket' && name === 'MUSIC' && bucket_name === STORAGE_NAME);
+    if (!isOurs) throw new StorageError('name-taken');
+  }
+  const form = new FormData();
+  form.set('metadata', new Blob([JSON.stringify({
+    main_module: 'worker.js',
+    compatibility_date: '2026-07-30',
+    bindings: [
+      { type: 'r2_bucket', name: 'MUSIC', bucket_name: STORAGE_NAME },
+      { type: 'secret_text', name: 'UPLOAD_KEY', text: key },
+      { type: 'plain_text', name: 'UPLOAD_UNTIL', text: String(Date.now() + KEY_LIFE_MS) }
+    ]
+  })], { type: 'application/json' }));
+  form.set('worker.js', new Blob([MUSIC_WORKER], { type: 'application/javascript+module' }), 'worker.js');
+  await cf('PUT', script, form);
+}
+
+/** The free address of the account: the one it has, or a new one with the name of the artist. */
+async function accountName(cf: Call, account: string, artist: string): Promise<string> {
+  const path = `${account}/workers/subdomain`;
+  const has = await cf<{ subdomain?: string } | null>('GET', path).catch((error: unknown) => {
+    if (error instanceof CfError && error.status === 404) return null;
+    throw error;
+  });
+  if (has?.subdomain) return has.subdomain;
+  const plain = artist.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '').slice(0, 40).replace(/-+$/, '');
+  const other = `${plain || 'music'}-${randomBytes(3).toString('hex')}`;
+  const ask = async (subdomain: string) => (await cf<{ subdomain: string }>('PUT', path, { subdomain })).subdomain;
+  if (plain.length < 3) return ask(other);
+  // All of Cloudflare shares these names, so another artist can have this one.
+  return ask(plain).catch((error: unknown) => {
+    if (error instanceof CfError && error.status < 500) return ask(other);
+    throw error;
+  });
+}
+
+export interface Storage {
+  /** The public address of the bucket. The folder `music` is in it. */
+  site: string;
+  /** Lets this browser upload for some hours. */
+  key: string;
+}
+
+/** Safe to repeat: a second time it finds the same storage and only makes a new key. */
+export async function makeStorage(token: string, artist: string): Promise<Storage> {
+  try {
+    return await setUp(caller(token), artist);
+  } catch (error) {
+    throw error instanceof CfError && error.codes.includes(10034) ? new StorageError('email') : error;
+  }
+}
+
+async function setUp(cf: Call, artist: string): Promise<Storage> {
+  const account = `/accounts/${await onlyAccount(cf)}`;
+  await makeBucket(cf, account);
+  const key = randomBytes(32).toString('base64url');
+  await putWorker(cf, account, key);
+  const name = await accountName(cf, account, artist);
+  await cf('POST', `${account}/workers/scripts/${STORAGE_NAME}/subdomain`, { enabled: true, previews_enabled: false });
+  return { site: `https://${STORAGE_NAME}.${name}.workers.dev`, key };
+}

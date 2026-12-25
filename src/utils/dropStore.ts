@@ -1,0 +1,80 @@
+// "Add your songs" (/add): keeps the artist's music in this browser, songs included, until the artist takes it out.
+// IndexedDB, because localStorage holds no files. Each file is written once: a song never changes, only its title.
+import { NO_MUSIC, type Music } from './dropCatalog';
+import type { DropCover, DropRelease, DropSong } from './dropRelease';
+
+const NAME = 'msp2-music';
+const open = (): Promise<IDBDatabase> => new Promise((ok, no) => {
+  const request = indexedDB.open(NAME, 1);
+  request.onupgradeneeded = () => { request.result.createObjectStore('music'); request.result.createObjectStore('files'); };
+  request.onsuccess = () => ok(request.result);
+  request.onerror = () => no(request.error);
+});
+const answer = <T>(request: IDBRequest<T>): Promise<T> => new Promise((ok, no) => {
+  request.onsuccess = () => ok(request.result);
+  request.onerror = () => no(request.error);
+});
+
+type StoredRelease = Omit<DropRelease, 'songs' | 'cover'> & { songs: Omit<DropSong, 'file' | 'url'>[]; cover: Omit<DropCover, 'file' | 'url'> | null };
+type Stored = Omit<Music, 'entries'> & { entries: { base: Music['entries'][number]['base']; r: StoredRelease }[] };
+
+function strip<T extends { file: Blob; url: string }>(part: T): Omit<T, 'file' | 'url'> {
+  const { file, url, ...rest } = part;
+  void [file, url];
+  return rest;
+}
+const coverKey = (cover: { id: string }): string => `cover-${cover.id}`;
+
+export async function loadMusic(): Promise<Music> {
+  const db = await open();
+  try {
+    const store = db.transaction(['music', 'files']);
+    const stored = await answer<Stored | undefined>(store.objectStore('music').get('now'));
+    if (!stored) return NO_MUSIC;
+    const files = store.objectStore('files');
+    const withFile = async <T, F extends Blob>(part: T, key: string): Promise<T & { file: F; url: string }> => {
+      const file = await answer<F | undefined>(files.get(key));
+      if (!file) throw new Error('a file is gone');
+      return { ...part, file, url: URL.createObjectURL(file) };
+    };
+    const entries = await Promise.all(stored.entries.map(async ({ base, r }) => {
+      const [cover, ...songs] = await Promise.all([
+        r.cover && withFile<typeof r.cover, Blob>(r.cover, coverKey(r.cover)),
+        ...r.songs.map(song => withFile<typeof song, File>(song, song.id))
+      ]);
+      return { base, r: { ...r, cover, songs: songs as DropSong[] } };
+    }));
+    return { ...stored, entries };
+  } finally {
+    db.close();
+  }
+}
+
+/** Also deletes the files of songs that are no longer there. */
+export async function saveMusic(music: Music): Promise<void> {
+  const db = await open();
+  try {
+    const work = db.transaction(['music', 'files'], 'readwrite');
+    const done = new Promise<void>((ok, no) => { work.oncomplete = () => ok(); work.onabort = () => no(work.error); });
+    const files = work.objectStore('files');
+    const wanted = new Map(music.entries.flatMap(({ r }) => [...r.songs.map((song): [string, Blob] => [song.id, song.file]), ...(r.cover ? [[coverKey(r.cover), r.cover.file] as [string, Blob]] : [])]));
+    const stored: Stored = { ...music, entries: music.entries.map(({ base, r }) => ({ base, r: { ...r, cover: r.cover && strip(r.cover), songs: r.songs.map(strip) } })) };
+    if (music.entries.length > 0 || music.last || music.site) work.objectStore('music').put(stored, 'now');
+    else work.objectStore('music').delete('now');
+    const have = new Set(await answer(files.getAllKeys()) as string[]);
+    for (const key of have) if (!wanted.has(key)) files.delete(key);
+    for (const [key, file] of wanted) if (!have.has(key)) files.put(file, key);
+    await done;
+  } finally {
+    db.close();
+  }
+}
+
+/** Only one tab keeps the music: two would write over each other. True for the first one, as long as it is open. */
+let owner: Promise<boolean> | null = null;
+export const ownsMusic = (): Promise<boolean> => (owner ??= !navigator.locks ? Promise.resolve(true) : new Promise(ok => {
+  void navigator.locks.request(NAME, { ifAvailable: true }, lock => {
+    ok(!!lock);
+    return lock ? new Promise<void>(() => {}) : undefined;
+  }).catch(() => ok(true));
+}));

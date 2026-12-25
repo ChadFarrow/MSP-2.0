@@ -45,6 +45,31 @@ Seven guards replaced the old allowlist; dropping one of 1-6 reopens an SSRF rea
 - Only a media or generic download `Content-Type`, or none, counts: an HTML or JSON page is not the file. A compressed body has no usable length.
 - Restricted CORS (the desktop app's origins are in the list), userinfo refused, 8 s deadline, `no-store` so Check again asks the host again. The client (`src/utils/mediaSizeApi.ts`) stops asking after a 429 until `Retry-After`.
 
+### `api/storage-connect.ts`
+
+"Connect Cloudflare" on "Add your songs" (`/add`): the artist signs in at Cloudflare, and MSP makes a bucket and a small program (a Worker), both named `msp-music`, in **their** account. The songs then go from the browser to that Worker; no file passes MSP.
+
+- **The token is the danger.** Its scopes (`account-settings.read workers-r2.write workers-scripts.write`) reach every bucket and every Worker of the account, and Cloudflare has no smaller ones. It lives in one request: code → token → set-up → revoke. Never return, log or store it. `CfError` takes the account number out of its message, because the message goes in the log.
+- **PKCE, no client secret.** The browser makes `state` and the verifier (`src/utils/cloudStorage.ts`, `sessionStorage`), and Cloudflare compares the redirect address with the list of the client. No CORS headers: only MSP's own page may call the function.
+- **It stops** at more than one account, and at a Worker named `msp-music` without the binding `MUSIC` → `msp-music`: that one is not MSP's, and a live site can be behind it.
+- **The Worker** (`api/_utils/musicWorker.ts`) reads and writes only `music/…` with a plain name and a known type (no HTML, no SVG: its address must not serve a page of a stranger). It has no delete. An upload needs the key and a SHA-256 that fits.
+- **The upload key** is new at each sign-in, stays in the memory of the page, and the Worker refuses it 12 hours after the sign-in (`UPLOAD_UNTIL`), because MSP keeps no token to take it away.
+- A new workers.dev name has no TLS certificate for about 2 minutes, so the page waits for the address (`sendMusic`). That address is for tests only (Cloudflare's words), so `/add` does not tell the apps of it, and sends one song at most there (`isOverFreeLimit`; Chad, 2026-12-24). The page holds this limit, not the Worker: the storage belongs to the artist.
+- Cloudflare's dashboard cannot give a client the scope `workers-scripts.write`: it offers `workers-scripts.edit`, which gets a 403 on the upload of a program. Its API can (`PATCH /accounts/{id}/oauth_clients/{client}`). Proven in a real account on 2026-12-24.
+
+### `api/site-check.ts`
+
+- For "Add your songs" (`/add`): what is this website made with? Returns `{ answers, builder, cloudflare }` and nothing else. `builder` is one of the fixed names in `BUILDERS`, never text from the site. A private address looks the same as a site that does not answer.
+- Takes a host name only: no scheme, port, path or userinfo. It reads at most 300 KB of `https://<host>/` (and the `www.` twin) through `safeFetchFollow()`, and asks DNS for the `CNAME` and `NS` records.
+- The marks were seen on real sites on 2026-12-24, all but GoDaddy's. A mark in the page counts only when an embedded player or shop button does not carry it too.
+
+### `api/support-check.ts`
+
+- For "Add your songs" (`/add`): do the support link and the Lightning address exist? Returns `{ found: 'yes' | 'no' | 'unknown' }` and nothing else. A private address looks the same as a name that does not exist (`no`).
+- A Lightning address is asked at `https://<host>/.well-known/lnurlp/<name>` (LUD-16), as a wallet does before a payment. It never calls the `callback`, so there is no invoice and no payment.
+- `no` only when the site says so: a 404 or 410, no DNS, a wallet's `status: ERROR`, Coinos' 500 "User … not found". Everything else (403, a time-out, a sign-in page) is `unknown`. PayPal answers 200 for every name, and Ko-fi answers MSP with 403 (both seen on 2026-12-25).
+- The page warns, and "Next" stops once. It never refuses: a wallet service can be down.
+
 ### `_utils/feedProbe.ts`
 
 - One probe for `/api/verify-feed-url` and the submit guard, so the warning and the refusal never disagree.
@@ -66,7 +91,7 @@ Seven guards replaced the old allowlist; dropping one of 1-6 reopens an SSRF rea
 
 ## Rate limits (`_utils/rateLimiter.ts`)
 
-One shared `Map`: always prefix the key, or two endpoints share a bucket and one trips on the other's traffic. Per hour unless noted: `pisearch:` 300, `pisubmit:` 30, `pubnotify:` 60, `podping:` 10, `podping-verify:` 60, `verify-feed-url:` 30, `proxy-feed:` 60, `media-size:` 120, `place-search:` 30 per 10 min, `feed-guard:` 60, `boost-ingest:` 600, `boost-chart:` 120, `magiclink:ip:` and `magiclink:email:` 5 per 15 min.
+One shared `Map`: always prefix the key, or two endpoints share a bucket and one trips on the other's traffic. Per hour unless noted: `pisearch:` 300, `pisubmit:` 30, `pubnotify:` 60, `podping:` 10, `podping-verify:` 60, `verify-feed-url:` 30, `proxy-feed:` 60, `media-size:` 120, `site-check:` 60, `support-check:` 120, `storage-connect:` 20, `place-search:` 30 per 10 min, `feed-guard:` 60, `boost-ingest:` 600, `boost-chart:` 120, `magiclink:ip:` and `magiclink:email:` 5 per 15 min.
 
 - Per warm lambda, not global. They stop casual abuse, not attackers; real limits need shared state.
 - No limit: `/api/hosted` and `/api/hosted/{id}` (all verbs), `/api/auth/verify`, `/api/account/feeds`, `/api/feed/{npub}/{guid}` (3 relay sockets), `/api/boosts/coverage`, `/api/admin/*`, `/api/op3check`.

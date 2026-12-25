@@ -52,5 +52,15 @@ export function siteAdvice(seen: SiteCheck | null, guide = false): SiteAdvice {
       answer: 'builder'
     };
   }
-  return { title: 'Your website can work', lines: [`MSP finds your website, but it cannot see if you can upload a folder there. If your web host gives you a file manager or FTP, ${guide ? 'your songs can live there, and you can skip this guide' : 'choose “On my website, where I can upload a folder”'}. If you do not know, ask your web host.`, ...named], answer: 'maybe' };
+  // Always a clear next step: an artist who does not know what FTP is, is better off with storage of their own (Chad, 2026-12-24).
+  return {
+    title: 'Did you ever upload files to this website yourself?',
+    lines: [
+      'It is not made with Wix, Squarespace, Bandzoogle or another tool that MSP knows, so it may have a place for your songs.',
+      `If you did, with a file manager or FTP: ${guide ? 'your songs can live there, and you can skip this guide.' : 'choose “On my website, where I can upload a folder”.'}`,
+      `If you did not, or you do not know what that is: ${guide ? 'use this guide. It works with every website, and your website stays as it is.' : 'give your songs a place of their own. Your website stays as it is.'}`,
+      ...named
+    ],
+    answer: 'maybe'
+  };
 }

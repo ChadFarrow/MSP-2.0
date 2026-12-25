@@ -5,11 +5,12 @@ import type { DropCover, DropRelease, DropSong } from './dropRelease';
 /** Per file. Cloudflare's free plan takes no bigger upload, and a phone would load it slowly. */
 export const MAX_FILE_BYTES = 100_000_000;
 
-export const SONG = /\.(mp3|m4a|flac|ogg|opus)$/i;
-/** Uncompressed sound: huge. WAV by Chad's rule (2026-12-22); AIFF is the same thing from Apple. */
-const HUGE = /\.(wav|wave|aiff?|aifc)$/i;
+/** Only MP3: every app plays it (Chad, 2026-12-24). A better version of a song can come later, as an alternate enclosure. */
+export const SONG = /\.mp3$/i;
+/** Other sound. The page names no other format, it only asks for an MP3. */
+const OTHER_SOUND = /\.(wav|wave|aiff?|aifc|flac|m4a|aac|ogg|oga|opus|wma|alac)$/i;
 export const PICTURE = /\.(jpe?g|png)$/i;
-export const SONG_TYPES = '.mp3,.m4a,.flac,.ogg,.opus,audio/mpeg,audio/mp4,audio/x-m4a,audio/flac,audio/ogg';
+export const SONG_TYPES = '.mp3,audio/mpeg';
 export const PICTURE_TYPES = '.jpg,.jpeg,.png,image/jpeg,image/png';
 
 /** Every file of a drop, also those inside a dropped folder. The entries must be taken before the first await. */
@@ -99,7 +100,7 @@ const names = (files: { name: string }[]): string =>
 export async function readFiles(given: File[], have: DropSong[]): Promise<FoundFiles> {
   // .DS_Store and the "._" files of a Mac are not the artist's.
   const files = given.filter(file => !file.name.startsWith('.') && !/^(thumbs\.db|desktop\.ini)$/i.test(file.name));
-  const huge = files.filter(file => HUGE.test(file.name));
+  const otherSound = files.filter(file => OTHER_SOUND.test(file.name));
   const big = files.filter(file => (SONG.test(file.name) || PICTURE.test(file.name)) && file.size > MAX_FILE_BYTES);
   const known = new Set(have.map(({ file }) => `${file.name} ${file.size}`));
   let twice = 0;
@@ -111,7 +112,7 @@ export async function readFiles(given: File[], have: DropSong[]): Promise<FoundF
     return isNew;
   });
   const pictures = files.filter(file => PICTURE.test(file.name) && !big.includes(file));
-  const others = files.filter(file => ![SONG, HUGE, PICTURE].some(kind => kind.test(file.name)));
+  const others = files.filter(file => ![SONG, OTHER_SOUND, PICTURE].some(kind => kind.test(file.name)));
 
   // When every name starts with a number, those are track numbers, however high.
   const count = audio.length > 1 && audio.every(file => /^\d{1,3}\D/.test(file.name)) ? 999 : audio.length + have.length;
@@ -127,15 +128,15 @@ export async function readFiles(given: File[], have: DropSong[]): Promise<FoundF
       artist: meta?.common.albumArtist || meta?.common.artist,
       album: meta?.common.album,
       picture: meta?.common.picture?.find(one => /^image\/(jpe?g|png)$/i.test(one.format)),
-      // A WAV with the name of an MP3.
-      disguised: /^(wave|aiff|aifc)/i.test(meta?.format.container ?? ''),
+      // Another format with the name of an MP3.
+      disguised: !!meta?.format.container && meta.format.container !== 'MPEG',
       song: {
         id: crypto.randomUUID(), title: tag || name.title, guessed: !tag, explicit: false,
         seconds: meta?.format.duration || await playedSeconds(url), file, url
       } satisfies DropSong
     };
   }));
-  huge.push(...read.filter(one => one.disguised).map(one => one.song.file));
+  otherSound.push(...read.filter(one => one.disguised).map(one => one.song.file));
   const good = read.filter(one => !one.disguised && one.song.seconds > 0);
   const bad = read.filter(one => !one.disguised && one.song.seconds <= 0);
   for (const one of read) if (!good.includes(one)) URL.revokeObjectURL(one.song.url);
@@ -149,8 +150,8 @@ export async function readFiles(given: File[], have: DropSong[]): Promise<FoundF
   if (!cover && picture) cover = await readCover(new Blob([new Uint8Array(picture.data)], { type: /png/i.test(picture.format) ? 'image/png' : 'image/jpeg' }), true);
 
   const notes: string[] = [];
-  if (huge.length > 0) notes.push(`Left out: ${names(huge)}. MSP takes no WAV or AIFF files, because they are huge. Save the song as an MP3, best at 320 kbps, then add it here.`);
-  if (big.length > 0) notes.push(`Left out: ${names(big)}. A file can be 100 MB at most. An MP3 is much smaller.`);
+  if (otherSound.length > 0) notes.push(`Left out: ${names(otherSound)}. MSP takes songs as MP3 files. Save ${otherSound.length === 1 ? 'the song' : 'the songs'} as MP3, best at 320 kbps, then add ${otherSound.length === 1 ? 'it' : 'them'} here.`);
+  if (big.length > 0) notes.push(`Left out: ${names(big)}. A file can be 100 MB at most.`);
   if (bad.length > 0) notes.push(`Left out: ${names(bad.map(one => one.song.file))}. MSP cannot read this as a song. Try an MP3.`);
   if (others.length > 0) notes.push(`Left out: ${names(others)}. Use MP3 for songs, and JPG or PNG for art.`);
   if (twice > 0) notes.push(twice === 1 ? 'One song was in the list already.' : `${twice} songs were in the list already.`);

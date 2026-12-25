@@ -49,7 +49,7 @@ export async function makeZip(entries: Entry[], catalog: Catalog): Promise<{ blo
       entry.push(value);
     }
     entry.push(new Uint8Array(0), true);
-    // The browser can keep a Blob on the disk, so an album of FLAC files does not fill the memory.
+    // The browser can keep a Blob on the disk, so a big catalog does not fill the memory.
     parts.push(new Blob(chunks));
     chunks = [];
   }

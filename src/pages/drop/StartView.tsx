@@ -20,7 +20,7 @@ export function StartView({ over, busy, message, add, sample }: StartViewProps) 
         <p>Drag them here, or a whole folder.</p>
         <FileButton label="Choose files" primary multiple accept={`${SONG_TYPES},${PICTURE_TYPES},.zip`} onFiles={add} />
         <p className="drop-stay"><strong>Nothing goes online now.</strong> Your songs stay in this browser while you make your release.</p>
-        <p className="start-hint">Use MP3 files, best at 320 kbps: every music and podcast app plays them. FLAC works too, but some podcast apps may not play it. 100 MB each at most. No WAV files: they are too big.</p>
+        <p className="start-hint">Use MP3 files, best at 320 kbps: every music and podcast app plays them. 100 MB each at most.</p>
       </div>
       {message}
       <p>No songs here now? <button type="button" className="start-link" disabled={busy} onClick={sample}>Try it with three sample songs</button></p>

@@ -46,18 +46,18 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('readFiles', () => {
-  it('takes no WAV, also when it has the name of an MP3', async () => {
-    const found = await readFiles([wav('a.wav'), wav('b.mp3'), new File(['x'], 'c.AIFF'), mp3('d.mp3')], []);
+  it('takes only MP3 files, and looks into them: a name can be wrong', async () => {
+    const found = await readFiles([wav('a.wav'), wav('b.mp3'), new File(['x'], 'c.FLAC'), mp3('d.mp3')], []);
     expect(found.songs.map(song => song.file.name)).toEqual(['d.mp3']);
-    expect(found.notes).toEqual([expect.stringMatching(/^Left out: a\.wav, c\.AIFF, b\.mp3\. MSP takes no WAV/)]);
+    expect(found.notes).toEqual(['Left out: a.wav, c.FLAC, b.mp3. MSP takes songs as MP3 files. Save the songs as MP3, best at 320 kbps, then add them here.']);
   });
 
   it('takes a file of 100 MB and none above it', async () => {
     const sized = (name: string, size: number) => Object.defineProperty(mp3(name), 'size', { value: size });
-    const over = await readFiles([sized('over.flac', MAX_FILE_BYTES + 1), sized('huge.png', MAX_FILE_BYTES + 1)], []);
+    const over = await readFiles([sized('over.mp3', MAX_FILE_BYTES + 1), sized('huge.png', MAX_FILE_BYTES + 1)], []);
     expect(over.songs).toEqual([]);
     expect(over.cover).toBeNull();
-    expect(over.notes).toEqual(['Left out: over.flac, huge.png. A file can be 100 MB at most. An MP3 is much smaller.']);
+    expect(over.notes).toEqual(['Left out: over.mp3, huge.png. A file can be 100 MB at most.']);
     expect((await readFiles([sized('edge.mp3', MAX_FILE_BYTES)], [])).notes.join()).not.toMatch(/100 MB/);
   });
 

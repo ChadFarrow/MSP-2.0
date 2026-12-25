@@ -49,7 +49,7 @@ export function SiteCheckCard({ guide = false, onSeen }: SiteCheckCardProps) {
       void look();
     }}>
       {!guide && <h2>Do you already have a website?</h2>}
-      <TextField name="look" label={guide ? 'What is the address of your website?' : 'See if it can hold your songs'} optional kind="url" value={typed} error={error} placeholder="yourband.com" onChange={change} />
+      <TextField name="look" label={guide ? 'What is the address of your website?' : 'See if it can hold your songs'} optional={!guide} kind="url" value={typed} error={error} placeholder="yourband.com" onChange={change} />
       <button type="button" className="btn btn-secondary" disabled={said === 'busy'} onClick={() => void look()}>{said === 'busy' ? 'MSP looks at it…' : 'Check my website'}</button>
       <div role="status">
         {said && said !== 'busy' && <><h3>{said.title}</h3>{said.lines.map(line => <p key={line}>{line}</p>)}</>}

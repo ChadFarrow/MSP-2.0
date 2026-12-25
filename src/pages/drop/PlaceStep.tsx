@@ -1,11 +1,11 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import type { Catalog } from '../../utils/dropCatalog';
-import { musicFolderUrl, MUSIC_FOLDER, siteProblem } from '../../utils/dropRelease';
-import { checkSite, siteAdvice, type SiteAdvice } from '../../utils/siteCheck';
+import { musicFolderUrl, MUSIC_FOLDER } from '../../utils/dropRelease';
 import { startFeedUrls } from '../../utils/startFeeds';
 import { isFreeAddress } from '../../utils/cloudStorage';
 import { TextField } from '../start/fields';
 import { ConnectCard } from './ConnectCard';
+import { SiteCheckCard } from './SiteCheckCard';
 import type { StorageLink } from './useStorage';
 
 /** Where can the folder go? */
@@ -33,50 +33,6 @@ interface PlaceStepProps {
   saveCopy: () => Promise<void>;
 }
 
-/** An artist often does not know what their website is made with, so MSP looks. */
-function SiteCheckCard({ base, onSeen }: { base: Catalog['releases'][0]; onSeen: (site: string, advice: SiteAdvice) => void }) {
-  const [typed, setTyped] = useState('');
-  const [said, setSaid] = useState<SiteAdvice | 'busy' | null>(null);
-  const [error, setError] = useState<string>();
-  const latest = useRef('');
-  const change = (value: string) => {
-    // The field tidies its text when it loses the focus, also when the artist presses the button.
-    if (value.trim() !== latest.current) {
-      setSaid(null);
-      setError(undefined);
-    }
-    latest.current = value.trim();
-    setTyped(value);
-  };
-  const look = async () => {
-    const asked = latest.current;
-    const wrong = siteProblem(asked, base);
-    setError(wrong ?? undefined);
-    if (wrong || said === 'busy') return;
-    setSaid('busy');
-    const advice = siteAdvice(await checkSite(new URL(musicFolderUrl(asked)).hostname));
-    // Another address was typed while MSP looked.
-    if (latest.current !== asked) return;
-    setSaid(advice);
-    onSeen(asked, advice);
-  };
-  return (
-    <section className="start-card drop-site" onKeyDown={e => {
-      // Enter asks for the check. In the form it would go to the next page.
-      if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return;
-      e.preventDefault();
-      void look();
-    }}>
-      <h2>Do you already have a website?</h2>
-      <TextField name="look" label="See if it can hold your songs" optional kind="url" value={typed} error={error} placeholder="yourband.com" onChange={change} />
-      <button type="button" className="btn btn-secondary" disabled={said === 'busy'} onClick={() => void look()}>{said === 'busy' ? 'MSP looks at it…' : 'Check my website'}</button>
-      <div role="status">
-        {said && said !== 'busy' && <><h3>{said.title}</h3>{said.lines.map(line => <p key={line}>{line}</p>)}</>}
-      </div>
-    </section>
-  );
-}
-
 /** One question before the ZIP, so that nobody learns after the download that their website cannot hold a folder. */
 export function PlaceStep({ link, kept, home, setHome, site, setSite, now, wrong, error, asked, saveCopy }: PlaceStepProps) {
   const [copy, setCopy] = useState<'busy' | 'done' | 'failed' | null>(null);
@@ -94,7 +50,7 @@ export function PlaceStep({ link, kept, home, setHome, site, setSite, now, wrong
   return (
     <>
       <p className="start-lead">The apps play your songs from a place that is yours. MSP does not keep a copy.</p>
-      <SiteCheckCard base={now.releases[0]} onSeen={(seen, { answer }) => {
+      <SiteCheckCard onSeen={(seen, { answer }) => {
         if (answer === 'builder') setHome('builder');
         // Another website than the one before: that answer was not about this one.
         else if (answer === 'maybe' && home === 'builder') setHome(null);

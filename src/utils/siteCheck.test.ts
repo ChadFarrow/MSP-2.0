@@ -21,6 +21,10 @@ describe('the website check of "Add your songs"', () => {
     expect(siteAdvice(seen).lines.join()).not.toContain('Cloudflare');
   });
 
+  it('does not speak of the answers of the other page in the guide', () => {
+    for (const one of [null, { ...seen, answers: false }, seen, { ...seen, builder: 'Wix' }]) expect(siteAdvice(one, true).lines.join()).not.toMatch(/choose|below/);
+  });
+
   it('is null when MSP cannot look', async () => {
     const answer = vi.fn();
     vi.stubGlobal('fetch', answer);

@@ -66,7 +66,7 @@ export function PlaceStep({ home, setHome, site, setSite, now, wrong, error, ask
         <section className="start-card drop-again" role="status">
           <h2>{home === 'builder' ? 'Such a website has no place for a folder' : 'You need a place for your songs'}</h2>
           <p>{home === 'builder' ? 'Keep your website as it is. Your songs can live beside it, in storage that you own.' : 'You can have storage that you own, without a website.'} Cloudflare R2 is one. The first 10 GB are free, but Cloudflare asks for a payment card, and you need a web name of your own.</p>
-          <p><a href="/start/r2" target="_blank" rel="noopener noreferrer">Read the guide for Cloudflare R2</a>. It takes about 30 minutes. When you have your address, come back and choose the first answer.</p>
+          <p><a href="/start/r2" target="_blank" rel="noopener noreferrer">Read the guide for Cloudflare R2</a>. You do that setup only once. When you have your address, come back and choose the first answer.</p>
           <p>Take a copy of your work with you. It is one ZIP file, and MSP opens it again on any computer.</p>
           <button type="button" className="btn btn-primary" disabled={copy === 'busy'} onClick={() => void save()}>{copy === 'busy' ? 'Making your ZIP file…' : 'Save a copy'}</button>
           {copy === 'done' && <p className="start-ok">✓ The ZIP file is in your downloads.</p>}

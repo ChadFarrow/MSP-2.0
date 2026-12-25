@@ -25,7 +25,7 @@ export function ConnectCard({ link: { client, busy, problem, storage, connect },
       {address ? <p>Its address is <code>{address}</code>.</p> : (
         <>
           <ol className="drop-plain">
-            <li>Do you have a Cloudflare account with R2 turned on? If not, <a href="/start/r2" target="_blank" rel="noopener noreferrer">the guide shows how</a>. You do this only once.</li>
+            <li>Do you have a Cloudflare account with R2 turned on? If not, <a href="/start/r2" target="_blank" rel="noopener noreferrer">the guide shows how</a>. You do this only once. After that, you only sign in.</li>
             <li>Choose “Connect Cloudflare”, and sign in there.</li>
             <li>Choose “Authorize”. Cloudflare then brings you back to this page.</li>
           </ol>

@@ -68,11 +68,13 @@ interface SongsStepProps extends DropStepProps {
   others: boolean;
   /** By the id of the field. Empty until the artist tries to go on. */
   errors: Record<string, string>;
+  /** The free address takes one song. */
+  oneSong: boolean;
   add: (files: File[]) => void;
 }
 
 /** Page 1: what MSP read from the files, to correct. */
-export function SongsStep({ r, set, errors, add, others }: SongsStepProps) {
+export function SongsStep({ r, set, errors, oneSong, add, others }: SongsStepProps) {
   const noun = releaseNoun(r);
   return (
     <>
@@ -95,7 +97,8 @@ export function SongsStep({ r, set, errors, add, others }: SongsStepProps) {
         <span className="start-label">{plural(r.songs.length, 'song')}<RequiredMark /></span>
         <SongList r={r} set={set} errors={errors} />
         {errors.songs && <p className="start-error">{errors.songs}</p>}
-        <div className="drop-row"><FileButton id="start-songs" label="Add songs" multiple accept={SONG_TYPES} onFiles={add} /><span className="start-hint">Or drag them anywhere on this page.</span></div>
+        {oneSong && r.songs.length > 0 ? <p className="start-hint">This is a test with one song. For more songs you need a domain of your own.</p>
+          : <div className="drop-row"><FileButton id="start-songs" label={oneSong ? 'Add a song' : 'Add songs'} multiple accept={SONG_TYPES} onFiles={add} /><span className="start-hint">Or drag {oneSong ? 'it' : 'them'} anywhere on this page.</span></div>}
       </div>
       <TextField name="about" label={`A few words about the ${noun}`} optional multiline value={r.about}
         placeholder={`${releaseName(r) || 'Your title'} by ${r.artist.trim() || 'your name'}`} onChange={about => set({ about })} />

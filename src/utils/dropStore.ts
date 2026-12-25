@@ -59,7 +59,7 @@ export async function saveMusic(music: Music): Promise<void> {
     const files = work.objectStore('files');
     const wanted = new Map(music.entries.flatMap(({ r }) => [...r.songs.map((song): [string, Blob] => [song.id, song.file]), ...(r.cover ? [[coverKey(r.cover), r.cover.file] as [string, Blob]] : [])]));
     const stored: Stored = { ...music, entries: music.entries.map(({ base, r }) => ({ base, r: { ...r, cover: r.cover && strip(r.cover), songs: r.songs.map(strip) } })) };
-    if (music.entries.length > 0 || music.last) work.objectStore('music').put(stored, 'now');
+    if (music.entries.length > 0 || music.last || music.site) work.objectStore('music').put(stored, 'now');
     else work.objectStore('music').delete('now');
     const have = new Set(await answer(files.getAllKeys()) as string[]);
     for (const key of have) if (!wanted.has(key)) files.delete(key);

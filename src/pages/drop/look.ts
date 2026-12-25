@@ -4,7 +4,7 @@ import { emptyRelease } from '../../utils/dropRelease';
 import { createStartDraft } from '../../utils/startFeeds';
 
 export const PAGES = [
-  { hash: '', name: 'Start' }, { hash: 'songs', name: 'Your songs' }, { hash: 'place', name: 'Where they live' },
+  { hash: 'start', name: 'Start' }, { hash: 'place', name: 'Where it lives' }, { hash: 'songs/look', name: 'Your songs' },
   { hash: 'online', name: 'Put it online' }, { hash: 'done', name: 'The end' }, { hash: 'music', name: 'Your music' }
 ];
 

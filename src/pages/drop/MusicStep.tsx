@@ -56,11 +56,15 @@ export function MusicStep({ entries, now, direct, saved, next, add, takeOut, for
       </ul>
       <section className="start-card drop-again">
         <h2>Add a release</h2>
-        <p>Choose the songs and the art of one song or one album. You can also drag them here.</p>
-        <div className="drop-row">
-          <FileButton label="Choose a folder" folder accept="" onFiles={add} />
-          <FileButton label="Choose files" multiple accept={`${SONG_TYPES},${PICTURE_TYPES}`} onFiles={add} />
-        </div>
+        {direct ? <p>Your free address is for a test with one song. For more music you need a domain of your own.</p> : (
+          <>
+            <p>Choose the songs and the art of one song or one album. You can also drag them here.</p>
+            <div className="drop-row">
+              <FileButton label="Choose a folder" folder accept="" onFiles={add} />
+              <FileButton label="Choose files" multiple accept={`${SONG_TYPES},${PICTURE_TYPES}`} onFiles={add} />
+            </div>
+          </>
+        )}
       </section>
       <div className="start-nav">
         <a className="btn btn-primary" href={next}>{now ? saved ? now.told !== 'no' && now.releases.every(draft => draft.told.release !== 'no') ? 'See your links' : 'See if it is online' : 'Save and put it online' : 'See what is missing'}</a>

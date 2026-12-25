@@ -160,6 +160,12 @@ export async function readFiles(given: File[], have: DropSong[]): Promise<FoundF
   return { songs: good.map(one => one.song), artist: mostUsed(good.map(one => one.artist)), title: mostUsed(good.map(one => one.album)), cover, notes };
 }
 
+/** Only this song of what MSP found. The art stays. */
+export function withOne(found: FoundFiles, id: string): FoundFiles {
+  for (const song of found.songs) if (song.id !== id) URL.revokeObjectURL(song.url);
+  return { ...found, songs: found.songs.filter(song => song.id === id) };
+}
+
 /** New songs come after the present ones. What the artist typed stays. */
 export function withFound(r: DropRelease, found: FoundFiles): DropRelease {
   return {

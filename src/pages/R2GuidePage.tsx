@@ -16,11 +16,15 @@ const CORS_POLICY = `[
   }
 ]`;
 
-/** A screenshot of Cloudflare. Without `src` its place says what will be there: put the file in public/guide/r2/ and name it here. */
-function Shot({ what, src }: { what: string; src?: string }) {
-  return src
-    ? <img className="start-shot" src={src} alt={what} loading="lazy" />
-    : <p className="start-shot start-shot-empty">Picture to come: {what}</p>;
+/** A screenshot of Cloudflare from public/guide/r2/. All have one size and one zoom; the numbers in them are those of `what`. A press shows it bigger. */
+function Shot({ name, what }: { name: string; what: string }) {
+  const src = `/guide/r2/${name}.webp`;
+  return (
+    <figure className="start-figure">
+      <a href={src} target="_blank" rel="noopener noreferrer"><img className="start-shot" src={src} alt={what} width={1000} height={625} loading="lazy" /></a>
+      <figcaption>{what}</figcaption>
+    </figure>
+  );
 }
 
 function Outside({ href, children }: { href: string; children: ReactNode }) {
@@ -56,7 +60,7 @@ const EXAMPLE: OtherHost = {
 
 function HostCard({ host }: { host: OtherHost }) {
   const facts = [
-    ['Price', host.price], ['Asks for a payment card', host.card], ['Your own web name', host.ownName],
+    ['Price', host.price], ['Asks for a payment card', host.card], ['Your own domain', host.ownName],
     ['Upload of a whole folder', host.folder], ['Sent by', host.sentBy], ['Last checked', host.checked]
   ];
   return (
@@ -84,54 +88,81 @@ export function R2GuidePage() {
       <main className="start-main start-guide">
         <h1>Put your music on Cloudflare R2</h1>
         <p className="start-lead">R2 is storage on the internet that belongs to you. Your songs, your art and your RSS feed all go there.</p>
-        <p>The first 10 GB are free, which is room for about 800 songs as MP3 files, with their art. Use MP3, because every app plays it. FLAC files are two to three times as big, and WAV files are bigger still. Cloudflare can still ask for a card. You also need a web name of your own, such as <code>yourband.com</code>, which you pay for each year.</p>
+        <p>The first 10 GB are free, which is room for about 800 songs as MP3 files, with their art. Use MP3, because every app plays it. FLAC files are two to three times as big, and WAV files are bigger still.</p>
         <p>You do this setup only once.</p>
+
+        <section>
+          <h2>Do you need this?</h2>
+          <ul>
+            <li><strong>You have a website where you can upload a folder:</strong> no. Put your songs there.</li>
+            <li><strong>Your website is made with Wix, Squarespace or a similar tool:</strong> yes. Keep that website as it is, and buy a second, cheap domain for your songs.</li>
+            <li><strong>You have no website:</strong> yes. Buy one domain here. If you can, take the name of your band, so that you can also make a website with it later.</li>
+          </ul>
+          <p>You are not sure? <a href="/add#place">Let MSP look at your website</a>.</p>
+        </section>
 
         <section>
           <h2>1. Turn on R2</h2>
           <ol>
             <li><Outside href="https://dash.cloudflare.com/sign-up">Make a Cloudflare account</Outside>, or sign in.</li>
-            <li>In the menu, choose <strong>Storage &amp; databases</strong>, then <strong>R2</strong>, then <strong>Overview</strong>.</li>
-            <li>Follow the steps on the screen to add R2 to your account.</li>
+            <li>Open <Outside href="https://dash.cloudflare.com/?to=/:account/r2/overview">R2 Object Storage</Outside>. In the menu on the left it is below <strong>Storage &amp; databases</strong>.</li>
           </ol>
-          <Shot what="the Cloudflare menu, with R2 and Overview open" />
+          <Shot name="menu-r2" what="The menu on the left: 1. Storage & databases, 2. R2 Object Storage." />
+          <ol start={3}>
+            <li>Choose <strong>Activate R2</strong>.</li>
+          </ol>
+          <Shot name="activate-r2" what="The button Activate R2 is below the list of prices." />
+          <ol start={4}>
+            <li>Cloudflare asks how you want to pay, for example with a card or PayPal. The price today is $0. You pay only when you use more than the free part.</li>
+            <li>Fill in your address, choose the two boxes, and choose <strong>Activate R2</strong>.</li>
+          </ol>
+          <Shot name="pay-0" what="1. Choose one way to pay. 2. The price today is $0." />
         </section>
 
         <section>
-          <h2>2. Get a web name</h2>
+          <h2>2. Buy a domain</h2>
+          <p>A domain is a name such as <code>yourband.com</code>. Your songs need one of your own, because the music apps remember the address of each song. With your own domain that address stays the same for all time.</p>
+          <p>Listeners almost never see it, so a cheap one is fine. Choose a name that you can remember, and keep it. One domain is enough for all your releases.</p>
           <ol>
-            <li>Open <Outside href="https://dash.cloudflare.com/?to=/:account/registrar/register">Register domains</Outside> in Cloudflare.</li>
-            <li>Search for a name that you like, and choose <strong>Purchase</strong>.</li>
+            <li>Open <Outside href="https://dash.cloudflare.com/?to=/:account/registrar/register">Register domains</Outside>. In the menu on the left it is below <strong>Domains</strong>, then <strong>Registrations</strong>.</li>
+            <li>Type a name, and choose <strong>Search</strong>.</li>
           </ol>
-          <p>Is your name in this Cloudflare account already? Then go to step 3.</p>
-          <p className="start-note">Does your name belong to a website somewhere else? Do not move it without help, because a mistake can take the website offline. A second name is simpler.</p>
-          <Shot what="the page Register domains, with a search result" />
+          <Shot name="find-domain" what="1. Type a name. 2. Choose Search." />
+          <ol start={3}>
+            <li>Look at the small text <strong>Renews at</strong>. That is the price for each year after the first one.</li>
+            <li>Choose a name, and buy it. Let it renew by itself each year: without the domain your songs stop.</li>
+          </ol>
+          <Shot name="domain-price" what="The small text below the price shows what you pay each year after the first one." />
+          <p>Is a domain of yours in this Cloudflare account already? Then you do not have to buy one.</p>
+          <p className="start-note">Does your domain belong to a website somewhere else? Do not move it without help, because a mistake can take the website offline. A second domain is simpler.</p>
+          <p>Do you only want to try it? Then go on without a domain. Step 4 gives you a free address for a test.</p>
         </section>
 
         <section>
           <h2>3. Make a bucket</h2>
-          <p>A bucket is the folder that holds all your files. Everyone will be able to open each file in it, so put only files for your releases there.</p>
+          <p>A bucket is the place in R2 that holds all your files. Everyone will be able to open each file in it, so put only files for your releases there.</p>
           <ol>
-            <li>Go back to the R2 page, and choose <strong>Create bucket</strong>.</li>
+            <li>Go back to <Outside href="https://dash.cloudflare.com/?to=/:account/r2/overview">R2 Object Storage</Outside>, and choose <strong>Create bucket</strong>.</li>
             <li>Type a name with small letters and hyphens, such as <code>my-band-music</code>.</li>
             <li>Leave the other answers as they are, and choose <strong>Create bucket</strong>.</li>
           </ol>
-          <Shot what="the page Create bucket, with a name typed in" />
+          <Shot name="make-bucket" what="1. Type a name for the bucket. 2. Choose Create bucket." />
         </section>
 
         <section>
-          <h2>4. Connect your web name</h2>
+          <h2>4. Connect your domain</h2>
           <ol>
-            <li>Open your bucket, and choose <strong>Settings</strong>.</li>
-            <li>Under <strong>Custom Domains</strong>, choose <strong>Add</strong>.</li>
-            <li>Type your name with <code>music.</code> in front of it, such as <code>music.yourband.com</code>.</li>
+            <li>In your bucket, choose <strong>Settings</strong>.</li>
+            <li>Next to <strong>Custom Domains</strong>, choose <strong>Add</strong>.</li>
+            <li>Type your domain with <code>music.</code> in front of it, such as <code>music.yourband.com</code>.</li>
             <li>Choose <strong>Continue</strong>, then <strong>Connect Domain</strong>.</li>
             <li>Wait some minutes, until it says <strong>Active</strong>.</li>
           </ol>
-          <Shot what="Custom Domains in the bucket settings, with an active name" />
+          <Shot name="bucket-settings" what="1. Settings. 2. Add your domain. 3. Add the CORS policy, which is step 5." />
+          <p>Does Cloudflare show you a help page here? Then this account has no domain yet. Go back to step 2.</p>
           <details className="start-details">
-            <summary>Do you only want to try it, with no name yet?</summary>
-            <p>In the same settings, under <strong>Public Development URL</strong>, choose <strong>Enable</strong>. Type <code>allow</code>, and choose <strong>Allow</strong>. You get a long address that ends with <code>r2.dev</code>.</p>
+            <summary>Do you only want to try it, with no domain yet?</summary>
+            <p>In the same settings, next to <strong>Public Development URL</strong>, choose <strong>Enable</strong>. Type <code>allow</code>, and choose <strong>Allow</strong>. You get a long address that ends with <code>r2.dev</code>.</p>
             <p>Use it for a test only. Cloudflare limits how many people can listen there, and music apps remember the first address that they get.</p>
           </details>
         </section>
@@ -139,25 +170,24 @@ export function R2GuidePage() {
         <section>
           <h2>5. Let music players open your files</h2>
           <ol>
-            <li>In the same settings, under <strong>CORS Policy</strong>, choose <strong>Add CORS policy</strong>.</li>
-            <li>Choose <strong>JSON</strong>, and take out the text that is there.</li>
+            <li>In the same settings, next to <strong>CORS Policy</strong>, choose <strong>Add</strong>.</li>
+            <li>Take out the text that is there.</li>
             <li>Paste this text, and choose <strong>Save</strong>.</li>
           </ol>
           <CopyPolicy />
+          <Shot name="cors-policy" what="1. The text goes here. 2. Choose Save." />
           <p>With this, players on other websites can read your files. Nobody can change them.</p>
-          <Shot what="the CORS policy with this text in it" />
         </section>
 
         <section>
           <h2>6. Upload your music</h2>
           <ol>
-            <li>In MSP, choose <strong>On my website, where I can upload a folder</strong>. Type your web name: <code>https://music.yourband.com</code></li>
+            <li>In MSP, choose <strong>On my website, where I can upload a folder</strong>. Type your domain: <code>https://music.yourband.com</code></li>
             <li>Download your ZIP file, and open it. The folder <code>music</code> is in it.</li>
             <li>In Cloudflare, open your bucket, and choose <strong>Upload</strong>.</li>
             <li>Drag the whole folder <code>music</code> onto the page. Keep every name as it is.</li>
           </ol>
           <p>Your files are then at <code>https://music.yourband.com/music/</code>, each with its own name.</p>
-          <Shot what="the bucket with the folder music in it" />
         </section>
 
         <section>

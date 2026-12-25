@@ -29,7 +29,7 @@ export function ConnectCard({ link: { client, busy, problem, storage, connect },
             <li>Choose “Connect Cloudflare”, and sign in there.</li>
             <li>Choose “Authorize”. Cloudflare then brings you back to this page.</li>
           </ol>
-          <p>The first 10 GB are free, but Cloudflare asks for a way to pay, such as a card or PayPal.</p>
+          <p>The first 10 GB are free. Cloudflare still asks for a way to pay, such as a card or PayPal, but you pay only when you use more than that.</p>
         </>
       )}
       {problem && <p className="start-error" role="alert">{problem}</p>}

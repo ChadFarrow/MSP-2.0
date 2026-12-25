@@ -30,12 +30,13 @@ export interface SiteAdvice {
 }
 
 /** What the artist reads after the check. */
-export function siteAdvice(seen: SiteCheck | null): SiteAdvice {
-  if (!seen) return { title: 'MSP could not look at your website now', lines: ['Try again later, or choose one of the answers below.'] };
-  if (!seen.answers) return { title: 'MSP finds no website at this address', lines: ['Look at the spelling. If you have only the domain and no website yet, choose “I have no website”.'] };
+export function siteAdvice(seen: SiteCheck | null, guide = false): SiteAdvice {
+  if (!seen) return { title: 'MSP could not look at your website now', lines: [guide ? 'Try again later.' : 'Try again later, or choose one of the answers below.'] };
+  if (!seen.answers) return { title: 'MSP finds no website at this address', lines: [`Look at the spelling. If you have only the domain and no website yet, ${guide ? 'this guide is for you' : 'choose “I have no website”'}.`] };
   const named = seen.cloudflare ? ['Cloudflare manages this domain already. If you can sign in to that Cloudflare account, you can use the domain for your songs too, and you do not have to buy one.'] : [];
+  const forYou = guide ? ['This guide is for you.'] : [];
   if (seen.builder === 'Bandcamp') {
-    return { title: 'This is a Bandcamp page', lines: ['It plays your music, but you cannot upload a folder there. Keep it, and give your songs a place of their own.', ...named], answer: 'builder' };
+    return { title: 'This is a Bandcamp page', lines: ['It plays your music, but you cannot upload a folder there. Keep it, and give your songs a place of their own.', ...forYou, ...named], answer: 'builder' };
   }
   if (seen.builder) {
     return {
@@ -45,10 +46,11 @@ export function siteAdvice(seen: SiteCheck | null): SiteAdvice {
         seen.builder === 'Bandzoogle'
           ? 'You can upload songs there, but MSP does not recommend it for the music apps: the song links are temporary, so a song can stop playing. Keep your website as it is, and give your songs a place of their own.'
           : 'You cannot upload a folder there. Keep your website as it is, and give your songs a place of their own.',
+        ...forYou,
         ...named
       ],
       answer: 'builder'
     };
   }
-  return { title: 'Your website can work', lines: ['MSP finds your website, but it cannot see if you can upload a folder there. Does your web host give you a file manager or FTP? Then choose the first answer below. If you do not know, ask your web host.', ...named], answer: 'maybe' };
+  return { title: 'Your website can work', lines: [`MSP finds your website, but it cannot see if you can upload a folder there. If your web host gives you a file manager or FTP, ${guide ? 'your songs can live there, and you can skip this guide' : 'choose “On my website, where I can upload a folder”'}. If you do not know, ask your web host.`, ...named], answer: 'maybe' };
 }

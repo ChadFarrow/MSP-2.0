@@ -4,6 +4,7 @@ import { PICTURE_TYPES, SONG_TYPES, squareCover } from '../../utils/dropFiles';
 import { isAlbum, releaseName, releaseNoun, type DropCover, type DropRelease, type DropSong } from '../../utils/dropRelease';
 import { RequiredHint, RequiredMark, TextField } from '../start/fields';
 import { FileButton } from './FileButton';
+import { SupportNote } from './SupportNote';
 import { clock, plural } from './words';
 
 export interface DropStepProps {
@@ -103,9 +104,11 @@ export function SongsStep({ r, set, errors, add, others }: SongsStepProps) {
         {others && <p>These two are for all your releases.</p>}
         <TextField name="supportUrl" label="A support link" optional kind="url" placeholder="https://" hint="Patreon, PayPal, Ko-fi, or your shop."
           value={r.supportUrl} error={errors.supportUrl} onChange={supportUrl => set({ supportUrl })} />
+        {!errors.supportUrl && <SupportNote kind="url" value={r.supportUrl} />}
         <TextField name="lightningAddress" label="A Lightning address" optional kind="email" value={r.lightning} error={errors.lightningAddress}
           hint="For small payments inside the music apps. It looks like an email address: name@wallet.com. You get 98%; MSP 2.0 and Podcast Index get 1% each. No wallet? Leave it empty, and add it later."
           onChange={lightning => set({ lightning })} />
+        {!errors.lightningAddress && <SupportNote kind="address" value={r.lightning} />}
       </details>
       <details className="start-details">
         <summary>Language and explicit words (optional)</summary>

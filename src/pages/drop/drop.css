@@ -48,7 +48,9 @@
 .drop-app-title { font-size: 1.4rem; font-weight: 700; line-height: 1.2; color: var(--text-primary); overflow-wrap: anywhere; }
 .drop-app-artist { color: var(--text-primary); overflow-wrap: anywhere; }
 .drop-app-count { font-size: .85rem; }
-.drop-app-support { margin-top: .3rem; padding: .35rem 1rem; border: 1px solid var(--accent-secondary); border-radius: 999px; color: var(--text-primary); font-size: .9rem; }
+.drop-app-pay { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .3rem; }
+.drop-app-support { padding: .35rem 1rem; border: 1px solid var(--accent-secondary); border-radius: 999px; color: var(--text-primary); font-size: .9rem; }
+.drop-app-boost { border-color: #facc15; background: #facc15; color: #1a1a1a; font-weight: 600; }
 .drop-dim { opacity: .75; }
 .drop-app-about { margin-top: 1rem; white-space: pre-line; overflow-wrap: anywhere; }
 .drop-app-songs { list-style: none; margin: 1rem 0 0; padding: 0; }
@@ -133,3 +135,4 @@
 .drop-bar { display: block; width: 100%; height: 12px; margin: .75rem 0; accent-color: var(--accent-primary); }
 .drop-sending { margin-bottom: 1rem; }
 .start-page .drop-less .btn { min-height: 44px; margin-top: .5rem; }
+.drop-support > p { margin: -.75rem 0 1.25rem; }

@@ -149,8 +149,6 @@ export function R2GuidePage() {
             <li>Choose a name, and buy it. Let it renew by itself each year: without the domain your songs stop.</li>
           </ol>
           <Shot name="domain-price" what="The small text below the price shows what you pay each year after the first one." />
-          <p>If you already have a domain in this Cloudflare account, you can use that one.</p>
-          <p className="start-note">If your website already uses a domain somewhere else, leave it there and buy a second, cheap one for your songs. A mistake while you move a domain can take your website offline.</p>
           <p>If you only want to try it first, you can skip the domain for now. Step 4 shows you how to get a free address for a test.</p>
         </section>
 

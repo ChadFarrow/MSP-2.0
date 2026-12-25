@@ -15,7 +15,7 @@ const HOMES: { value: Home; label: string; hint: string }[] = [
 
 interface PlaceStepProps {
   home: Home | null;
-  setHome: (home: Home) => void;
+  setHome: (home: Home | null) => void;
   site: string;
   setSite: (site: string) => void;
   /** What a download now would make, with the address in it. */
@@ -73,6 +73,12 @@ function SiteCheckCard({ base, onSeen }: { base: Catalog['releases'][0]; onSeen:
 /** One question before the ZIP, so that nobody learns after the download that their website cannot hold a folder. */
 export function PlaceStep({ home, setHome, site, setSite, now, wrong, error, asked, saveCopy }: PlaceStepProps) {
   const [copy, setCopy] = useState<'busy' | 'done' | 'failed' | null>(null);
+  /** The website that MSP found. It is the address only when the artist says that a folder can go there. */
+  const [found, setFound] = useState('');
+  const choose = (value: Home) => {
+    setHome(value);
+    if (value === 'folder' && found && !site.trim()) setSite(found);
+  };
   const save = async () => {
     setCopy('busy');
     setCopy(await saveCopy().then(() => 'done' as const, () => 'failed' as const));
@@ -82,13 +88,15 @@ export function PlaceStep({ home, setHome, site, setSite, now, wrong, error, ask
       <p className="start-lead">The apps play your songs from a place that is yours. MSP does not keep a copy.</p>
       <SiteCheckCard base={now.releases[0]} onSeen={(seen, { answer }) => {
         if (answer === 'builder') setHome('builder');
-        else if (answer === 'maybe') setSite(seen);
+        // Another website than the one before: that answer was not about this one.
+        else if (answer === 'maybe' && home === 'builder') setHome(null);
+        setFound(answer === 'maybe' ? seen : '');
       }} />
       <fieldset className="start-choice drop-homes">
         <legend className="start-sr">Where will your songs live?</legend>
         {HOMES.map(({ value, label, hint }, i) => (
           <label key={value} className={`start-check${home === value ? ' drop-home-now' : ''}`}>
-            <input id={i === 0 ? 'start-home' : undefined} type="radio" name="home" checked={home === value} onChange={() => setHome(value)} />
+            <input id={i === 0 ? 'start-home' : undefined} type="radio" name="home" checked={home === value} onChange={() => choose(value)} />
             <span><strong>{label}</strong><br />{hint}</span>
           </label>
         ))}

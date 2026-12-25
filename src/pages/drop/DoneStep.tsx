@@ -45,7 +45,7 @@ export function DoneStep({ catalog, checkAgain }: { catalog: Catalog; checkAgain
   return (
     <>
       <p className="start-lead">{sure ? 'MSP told the music apps. The links below work as soon as the apps have read your files. That can take some time.' : 'MSP told the music apps, but is not sure that they can read your files.'}</p>
-      <p className="start-note">Preview: nobody was told, so these links find nothing.</p>
+      <p className="start-note">Preview: MSP told nobody, so the apps will not find this music.</p>
       {!sure && (
         <div className="start-unsure">
           <p>Look for your music in a music app tomorrow. If it is not there, the website may block the apps: look for "bot protection" in its settings, or ask your website host. Then check your files again here.</p>

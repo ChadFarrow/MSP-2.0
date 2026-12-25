@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { artistPageUrl, type Catalog } from '../../utils/dropCatalog';
+import { isInApps } from '../../utils/inApps';
 import { releaseTitle, startFeedUrls } from '../../utils/startFeeds';
 
 /** The one app that says in public that a link with the GUID of an album works (boostmebitch.com/llms.txt). */
@@ -13,6 +14,28 @@ function CopyButton({ text, label, about }: { text: string; label: string; about
         onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true), () => setCopied(false))}>{copied ? 'Copied' : label}</button>
       <span role="status" className={copied === false ? 'start-error' : 'start-sr'}>{copied === null ? '' : copied ? 'Copied' : 'Copy it by hand from the address below.'}</span>
     </>
+  );
+}
+
+/** The link to the album, once the app can open it. */
+function ListenButton({ guid, title, primary }: { guid: string; title: string; primary: boolean }) {
+  const [there, setThere] = useState<boolean | null | 'asking'>('asking');
+  const [asked, setAsked] = useState(0);
+  useEffect(() => {
+    let current = true;
+    void isInApps(guid).then(found => { if (current) setThere(found); });
+    return () => { current = false; };
+  }, [guid, asked]);
+  return (
+    <span role="status" className="drop-row">
+      {there === 'asking' ? <span className="start-hint">MSP looks if the apps have it…</span>
+        : there === false ? (
+          <>
+            <span className="start-hint">Not in the apps yet.</span>
+            <button type="button" className="btn btn-secondary" aria-label={`Look again: ${title}`} onClick={() => { setThere('asking'); setAsked(asked + 1); }}>Look again</button>
+          </>
+        ) : <a className={`btn ${primary ? 'btn-primary' : 'btn-secondary'}`} href={listenUrl(guid)} target="_blank" rel="noopener noreferrer" aria-label={`Listen to it: ${title}`}>Listen to it</a>}
+    </span>
   );
 }
 
@@ -37,7 +60,7 @@ export function DoneStep({ catalog, checkAgain }: { catalog: Catalog; checkAgain
             <li key={draft.releaseFeedGuid}>
               <div className="drop-release-words"><h2>{title}</h2><p><code>{url}</code></p></div>
               <div className="drop-row">
-                <a className={`btn ${sure ? 'btn-primary' : 'btn-secondary'}`} href={url} target="_blank" rel="noopener noreferrer" aria-label={`Listen to it: ${title}`}>Listen to it</a>
+                <ListenButton guid={draft.releaseFeedGuid} title={title} primary={sure} />
                 <CopyButton text={url} label="Copy the link for your fans" about={title} />
               </div>
             </li>

@@ -129,7 +129,7 @@ export function R2GuidePage() {
           </ol>
           <Shot name="activate-r2" what="The button Activate R2 is below the list of prices." />
           <ol start={4}>
-            <li>Cloudflare asks how you want to pay, for example with a card or PayPal. The price today is $0. You pay only when you use more than the free part.</li>
+            <li>Cloudflare asks how you want to pay, for example with a card or PayPal. The price today is $0. You pay only when you use more than the free part, which shouldn't happen.</li>
             <li>Fill in your address, choose the two boxes, and choose <strong>Activate R2</strong>.</li>
           </ol>
           <Shot name="pay-0" what="1. Choose one way to pay. 2. The price today is $0." />

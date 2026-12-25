@@ -1,12 +1,12 @@
-// The proof on this Mac: node proof/proof.mjs <client id>   then open http://localhost:5180
-// It holds the token in memory only, never prints it, and stops at an account that is not empty.
+// The proof on this Mac: node proof/proof.mjs <client id> <account id>   then open http://localhost:5180
+// It holds the token in memory only, never prints it, and stops at every account but the one named.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { AGENT, api, cleanUp, emptyAccount, getToken, revoke, setUp, signIn } from './cloudflare.mjs';
+import { AGENT, api, cleanUp, getToken, revoke, setUp, signIn, testAccount } from './cloudflare.mjs';
 
 const PORT = Number(process.env.PORT ?? 5180);
-const clientId = process.argv[2];
-if (!/^[\w-]{8,100}$/.test(clientId ?? '')) { console.error('Give the public client ID.'); process.exit(1); }
+const [, , clientId, accountId] = process.argv;
+if (!/^[\w-]{8,100}$/.test(clientId ?? '') || !/^[0-9a-f]{32}$/.test(accountId ?? '')) { console.error('Give the public client ID and the ID of the test account.'); process.exit(1); }
 const redirect = `http://localhost:${PORT}/callback`;
 const songs = new URL('../public/workshop/', import.meta.url);
 const FILES = { 'small-hours/01-first-light.mp3': '01 First Light.mp3', 'small-hours/02-slow-train-home.mp3': '02 Slow Train Home.mp3', 'small-hours/cover.jpg': 'cover.jpg' };
@@ -22,8 +22,8 @@ async function connected(code) {
   const cf = api(got.token);
   session = { token: got.token, cf };
   try {
-    const id = await emptyAccount(cf);
-    log('one account, and it is empty');
+    const id = await testAccount(cf, accountId);
+    log('it is the test account, with no program in it');
     session.id = id;
     Object.assign(session, await setUp(cf, id, log));
     log(`address: ${session.site}`);
@@ -55,7 +55,7 @@ async function check() {
 }
 
 const page = `<!doctype html><meta charset="utf-8"><title>MSP proof</title><style>body{font:18px/1.5 system-ui;max-width:44rem;margin:3rem auto;padding:0 1rem;background:#0b0b10;color:#eee}button{font:inherit;padding:.6rem 1.2rem;margin:.3rem .3rem .3rem 0}pre{white-space:pre-wrap;background:#181820;padding:1rem;font-size:14px}</style>
-<h1>Proof: Connect Cloudflare</h1><p>Use the new, empty Cloudflare account only.</p><div id="do"></div><audio id="a" controls hidden></audio><pre id="log"></pre><script type="module">
+<h1>Proof: Connect Cloudflare</h1><p>Use the new Cloudflare account only.</p><div id="do"></div><audio id="a" controls hidden></audio><pre id="log"></pre><script type="module">
 const $=id=>document.getElementById(id);const post=p=>fetch(p,{method:'POST'}).then(r=>r.json());
 async function show(){const s=await (await fetch('/state')).json();$('log').textContent=s.lines.join('\\n');$('do').innerHTML='';
 const b=(t,f)=>{const e=document.createElement('button');e.textContent=t;e.onclick=async()=>{e.disabled=true;await f();show()};$('do').append(e)};

@@ -6,7 +6,7 @@ export const AGENT = 'MusicSideProjectStudio/0.1 (+https://musicsideproject.com)
 const DASH = process.env.CF_DASH ?? 'https://dash.cloudflare.com';
 const API = process.env.CF_API ?? 'https://api.cloudflare.com/client/v4';
 export const NAME = 'msp-proof-music';
-export const SCOPES = (process.env.CF_SCOPES ?? 'account.read workers-r2.write workers-scripts.write').split(/\s+/);
+export const SCOPES = (process.env.CF_SCOPES ?? 'account-settings.read workers-r2.write workers-scripts.edit').split(/\s+/);
 
 export function signIn(clientId, redirect) {
   const verifier = randomBytes(48).toString('base64url');
@@ -52,11 +52,12 @@ export const api = token => async (method, path, body) => {
   return json.result;
 };
 
-/** One account, and an empty one: a live site must never be in reach of this proof. */
-export async function emptyAccount(cf) {
+/** Only the test account that Chad named, and no program in it: a live site must never be in reach of this proof. Other storage in it stays as it is. */
+export async function testAccount(cf, only) {
   const accounts = await cf('GET', '/accounts?per_page=50');
-  if (accounts.length !== 1) throw new Error(`STOP: the sign-in reaches ${accounts.length} accounts. It must reach one, the empty one.`);
+  if (accounts.length !== 1) throw new Error(`STOP: the sign-in reaches ${accounts.length} accounts. It must reach one, the test account.`);
   const { id } = accounts[0];
+  if (id !== only) throw new Error('STOP: this is not the test account. Nothing was changed.');
   const scripts = await cf('GET', `/accounts/${id}/workers/scripts`);
   if (scripts.length) throw new Error(`STOP: this account has ${scripts.length} program(s) already. Nothing was changed.`);
   let buckets;
@@ -66,7 +67,7 @@ export async function emptyAccount(cf) {
     if (error.codes?.includes(10042)) throw new Error('Storage (R2) is not turned on in this account yet. Nothing was changed.', { cause: error });
     throw error;
   }
-  if (buckets.length) throw new Error(`STOP: this account has ${buckets.length} storage bucket(s) already. Nothing was changed.`);
+  if (buckets.some(({ name }) => name === NAME)) throw new Error(`STOP: a storage "${NAME}" is there already. Nothing was changed.`);
   return id;
 }
 

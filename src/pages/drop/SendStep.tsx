@@ -1,6 +1,6 @@
 import type { Sending } from '../../utils/cloudStorage';
 import type { StorageLink } from './useStorage';
-import { megabytes } from './words';
+import { megabytes, PERMISSION } from './words';
 
 export interface SendState extends Sending {
   files: { label: string; size: number }[];
@@ -29,6 +29,7 @@ export function SendStep({ address, link, kept, sending, sent, disabled, problem
     <li>
       <h2>Send your music to your storage</h2>
       <p>Its address is <code>{address}</code>. {!sending && <a href="#place">Another place?</a>}</p>
+      {!sending && <p className="start-hint">{PERMISSION}</p>}
       {!sending && (link.storage ? (
         <button type="button" className={`btn ${sent ? 'btn-secondary' : 'btn-primary'}`} disabled={disabled} onClick={send}>{sent ? 'Send it again' : 'Send my music'}</button>
       ) : (

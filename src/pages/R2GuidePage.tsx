@@ -93,12 +93,9 @@ export function R2GuidePage() {
 
         <section>
           <h2>Do you need this?</h2>
-          <ul>
-            <li><strong>You have a website where you can upload a folder:</strong> no. Put your songs there.</li>
-            <li><strong>Your website is made with Wix, Squarespace or a similar tool:</strong> yes. Keep that website as it is, and buy a second, cheap domain for your songs.</li>
-            <li><strong>You have no website:</strong> yes. Buy one domain here. If you can, take the name of your band, so that you can also make a website with it later.</li>
-          </ul>
-          <p>You are not sure? <a href="/add#place">Let MSP look at your website</a>.</p>
+          <p><strong>Yes, if you have no website,</strong> or if your website is on Wix, Squarespace, Bandzoogle or something similar. Those websites give you no place to upload a folder of songs. Keep your website as it is: your songs live here, next to it.</p>
+          <p><strong>No, if you can upload files to your own website.</strong> Then your songs can live there, and you can skip this guide.</p>
+          <p>Not sure? <a href="/add#place">MSP can check your website for you</a>.</p>
         </section>
 
         <section>
@@ -122,7 +119,7 @@ export function R2GuidePage() {
         <section>
           <h2>2. Buy a domain</h2>
           <p>A domain is a name such as <code>yourband.com</code>. Your songs need one of your own, because the music apps remember the address of each song. With your own domain that address stays the same for all time.</p>
-          <p>Listeners almost never see it, so a cheap one is fine. Choose a name that you can remember, and keep it. One domain is enough for all your releases.</p>
+          <p>Listeners almost never see it, so a cheap one is fine. If you have no website yet, take the name of your band: you can use it for a website later too. One domain is enough for all your releases.</p>
           <ol>
             <li>Open <Outside href="https://dash.cloudflare.com/?to=/:account/registrar/register">Register domains</Outside>. In the menu on the left it is below <strong>Domains</strong>, then <strong>Registrations</strong>.</li>
             <li>Type a name, and choose <strong>Search</strong>.</li>
@@ -133,9 +130,9 @@ export function R2GuidePage() {
             <li>Choose a name, and buy it. Let it renew by itself each year: without the domain your songs stop.</li>
           </ol>
           <Shot name="domain-price" what="The small text below the price shows what you pay each year after the first one." />
-          <p>Is a domain of yours in this Cloudflare account already? Then you do not have to buy one.</p>
-          <p className="start-note">Does your domain belong to a website somewhere else? Do not move it without help, because a mistake can take the website offline. A second domain is simpler.</p>
-          <p>Do you only want to try it? Then go on without a domain. Step 4 gives you a free address for a test.</p>
+          <p>If you already have a domain in this Cloudflare account, you can use that one.</p>
+          <p className="start-note">If your website already uses a domain somewhere else, leave it there and buy a second, cheap one for your songs. A mistake while you move a domain can take your website offline.</p>
+          <p>If you only want to try it first, you can skip the domain for now. Step 4 shows you how to get a free address for a test.</p>
         </section>
 
         <section>

@@ -168,7 +168,7 @@ export function AlternateEnclosuresList({ enclosures, onChange, onMeasured, canA
                   />
                   {url.trim() && !isKnownAudioFormat(url) && !matchVideoExtension(url) && (
                     <div style={{ color: 'var(--warning, #b8860b)', fontSize: '0.85em', marginTop: '4px' }}>
-                      URL doesn't end with a recognized audio extension ({AUDIO_EXTENSION_LIST}) or video extension ({VIDEO_EXTENSION_LIST}). Podcast apps may not play it.
+                      ⚠ URL doesn't end with a recognized audio extension ({AUDIO_EXTENSION_LIST}) or video extension ({VIDEO_EXTENSION_LIST}). Podcast apps may not play it.
                     </div>
                   )}
                   {enc.sources.length > 1 && (

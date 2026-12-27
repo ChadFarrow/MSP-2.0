@@ -1758,7 +1758,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
               <LiveStatus id="save-feed-url-status">
                 {podcastIndexUrlError && (
                   <div style={{ marginTop: '6px', fontSize: '0.8rem', color: 'var(--error, #ef4444)' }}>
-                    {podcastIndexUrlError}
+                    ⚠ {podcastIndexUrlError}
                   </div>
                 )}
                 {!podcastIndexUrlError && podcastIndexVerifyWarning && (

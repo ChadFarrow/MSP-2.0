@@ -773,7 +773,7 @@ export function Editor() {
               <LiveStatus id="album-publisherUrl-status">
                 {publisherFeedUrlError && (
                   <p style={{ color: 'var(--error, #ef4444)', fontSize: '12px', marginTop: '6px', marginBottom: 0 }}>
-                    {publisherFeedUrlError}
+                    ⚠ {publisherFeedUrlError}
                   </p>
                 )}
                 {publisherLookup.loading && (

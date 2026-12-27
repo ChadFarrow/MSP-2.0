@@ -245,7 +245,7 @@ export function PodpingModal({ onClose, feedGuid, medium }: PodpingModalProps) {
         <LiveStatus id="podping-url-status">
           {urlError && (
             <div style={{ marginTop: '6px', fontSize: '0.8rem', color: 'var(--error, #ef4444)' }}>
-              {urlError}
+              ⚠ {urlError}
             </div>
           )}
           {!urlError && reachWarning && (

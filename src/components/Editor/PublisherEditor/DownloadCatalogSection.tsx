@@ -325,7 +325,7 @@ export function DownloadCatalogSection({ publisherFeed, feedInstance, linkBack }
         <LiveStatus id="download-publisherUrl-status">
           {publisherFeedUrlError && (
             <p style={{ color: 'var(--error, #ef4444)', fontSize: '12px', marginTop: '4px' }}>
-              {publisherFeedUrlError}
+              ⚠ {publisherFeedUrlError}
             </p>
           )}
           {urlValidation === 'checking' && (

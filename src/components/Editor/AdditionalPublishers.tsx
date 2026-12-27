@@ -126,10 +126,10 @@ export function AdditionalPublishers({
             <LiveStatus>
               {duplicate && (
                 <p style={note('var(--error, #ef4444)')}>
-                  This publisher is already named. Give it one entry, with all its roles.
+                  ⚠ This publisher is already named. Give it one entry, with all its roles.
                 </p>
               )}
-              {urlError && <p style={note('var(--error, #ef4444)')}>{urlError}</p>}
+              {urlError && <p style={note('var(--error, #ef4444)')}>⚠ {urlError}</p>}
               {state?.error && <p style={note('var(--warning-color, #f59e0b)')}>⚠ {state.error}</p>}
               {party.feedGuid ? (
                 <p style={note('var(--success)')}>

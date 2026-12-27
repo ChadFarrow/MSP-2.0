@@ -1173,6 +1173,17 @@ body {
   border-bottom-color: var(--accent-primary);
 }
 
+/* Windows contrast mode gives the clear edge of the other tabs a color too. */
+@media (forced-colors: active) {
+  .modal-tab {
+    border-bottom-color: Canvas;
+  }
+
+  .modal-tab.active {
+    border-bottom-color: Highlight;
+  }
+}
+
 /* Template Cards */
 .template-grid {
   display: grid;
@@ -2028,10 +2039,16 @@ body {
 }
 
 .connect-waiting {
-  color: var(--accent-primary);
+  color: var(--accent-secondary);
   font-size: 0.875rem;
   margin: 0;
   animation: pulse 2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .connect-waiting {
+    animation: none;
+  }
 }
 
 @keyframes pulse {

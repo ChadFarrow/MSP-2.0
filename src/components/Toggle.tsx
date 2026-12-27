@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import type { ReactNode } from 'react';
 import { FieldNameContext } from './fieldName';
+import './Toggle.css';
 
 export function Toggle({ checked, onChange, label, labelSuffix }: {
   checked: boolean;

@@ -15,7 +15,7 @@ import { OnlineStep } from './drop/OnlineStep';
 import { PickSong } from './drop/PickSong';
 import { PlaceStep } from './drop/PlaceStep';
 import { SongsStep } from './drop/SongsStep';
-import { StartView } from './drop/StartView';
+import { StartAlbum, StartMore, StartView } from './drop/StartView';
 import { useMusic } from './drop/useMusic';
 import { useStorage } from './drop/useStorage';
 import './start.css';
@@ -337,7 +337,7 @@ export function DropPage() {
           <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Go on in this tab</button>
         </main>
       ) : (
-        <main className={view === 'songs' && shown ? 'drop-main' : 'start-main'}>
+        <main className={view === 'start' || (view === 'songs' && shown) ? 'drop-main' : 'start-main'}>
           {first && step >= 0 && (
             <ol className="start-steps drop-steps" aria-label="Steps">
               {STEPS.map((one, i) => (
@@ -347,10 +347,10 @@ export function DropPage() {
           )}
           {sample && <p className="start-note drop-sample">These are sample songs. <button type="button" className="start-link" onClick={forget}>Start with your own songs</button></p>}
           {entries.length > 0 && kept === 'no' && <p className="start-note" role="alert">This browser cannot keep your music. Leave this page open until you have the ZIP file.</p>}
-          <div className={view === 'songs' && shown ? 'drop-two' : undefined}>
+          <div className={view === 'start' ? 'drop-two drop-first' : view === 'songs' && shown ? 'drop-two' : undefined}>
             <form className={over && shown ? 'drop-over' : undefined} onSubmit={event => void submit(event)} noValidate>
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
-              {view === 'start' && <StartView busy={reading > 0} message={message} add={files => void addFiles(files)} sample={() => void addSample()} />}
+              {view === 'start' && <StartView busy={reading > 0} message={message} sample={() => void addSample()} />}
               {view === 'songs' && !shown && !picking && <AddView over={over} oneSong={free} site={site} message={message} add={files => void addFiles(files)} />}
               {picking && <PickSong songs={picking.found.songs} pick={id => take(withOne(picking.found, id), picking.to)} cancel={() => setPicking(null)} />}
               {view === 'music' && message}
@@ -373,6 +373,7 @@ export function DropPage() {
                 </div>
               )}
             </form>
+            {view === 'start' && <StartAlbum />}
             {view === 'songs' && shown && (
               <aside aria-label="Preview">
                 <p className="drop-caption">So “{releaseName(shown.r) || 'your music'}” can look in a music app</p>
@@ -380,6 +381,7 @@ export function DropPage() {
               </aside>
             )}
           </div>
+          {view === 'start' && <StartMore add={files => void addFiles(files)} />}
         </main>
       )}
     </div>

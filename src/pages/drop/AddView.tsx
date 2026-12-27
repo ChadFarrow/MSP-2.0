@@ -17,7 +17,7 @@ export function AddView({ over, oneSong, site, message, add }: AddViewProps) {
   const folder = <FileButton label="Choose a folder" primary={!oneSong} folder accept="" onFiles={add} />;
   return (
     <>
-      <p>Your music will live at <code>{site}</code>. <a href="#place">Another place?</a></p>
+      <p>Your music will live at <code>{site}</code>. <a href="#place">Change it</a></p>
       {oneSong && (
         <p className="start-note"><strong>This free address is for a test with one song.</strong> Choose one song and its art. For all your music you need a domain of your own. <a href="#place">Connect your domain</a></p>
       )}

@@ -26,7 +26,7 @@ export function ConnectCard({ link: { client, busy, problem, storage, domain, se
   }
   return (
     <section className="start-card drop-again">
-      <h2>{address ? 'Your storage is ready' : 'Connect your storage'}</h2>
+      {address && <h2>Your storage is ready</h2>}
       {own ? <p>Its address is <code>{address}</code>, on your own domain. All your music can live there.</p> : address ? (
         <>
           <p>Its address is <code>{address}</code>. It is free, for a test with one song. For all your music you need a domain of your own.</p>
@@ -35,12 +35,11 @@ export function ConnectCard({ link: { client, busy, problem, storage, domain, se
       ) : (
         <>
           <ol className="drop-plain">
-            <li>Do you have a Cloudflare account with R2 turned on, and a domain there? If not, <a href="/start/r2" target="_blank" rel="noopener noreferrer">the guide shows how</a>. You do this only once. After that, you only sign in.</li>
             <li>Type your domain below.</li>
             <li>Choose “Connect Cloudflare”, and sign in there.</li>
             <li>Choose “Authorize”. Cloudflare then brings you back to this page.</li>
           </ol>
-          <p>The first 10 GB are free. Cloudflare still asks for a way to pay, such as a card or PayPal, but you pay only when you use more than that.</p>
+          <p className="start-hint">Is R2 not turned on yet, or do you have no domain there? <a href="/start/r2">The guide shows how</a>.</p>
         </>
       )}
       {!own && (
@@ -48,6 +47,7 @@ export function ConnectCard({ link: { client, busy, problem, storage, domain, se
           hint={<>MSP puts your music at <code>music.yourband.com</code>, and changes nothing else on your domain.{!address && ' No domain yet? Leave this empty. You then get a free address, for a test with one song.'}</>} />
       )}
       {problem && <p className="start-error" role="alert">{problem}</p>}
+      {client === null && <p className="start-error" role="alert">MSP cannot open the sign-in of Cloudflare now. Load this page again later.</p>}
       {kept === 'no' && <p className="start-error">This browser cannot keep your songs while you are at Cloudflare. Use another browser, or a window that is not private.</p>}
       <button type="button" className={`btn ${address ? 'btn-secondary' : 'btn-primary'}`} disabled={!client || kept !== 'yes' || busy !== null} onClick={() => connect(own ? new URL(address).hostname : undefined)}>
         {busy ? 'Opening Cloudflare…' : address || storage ? 'Connect again' : 'Connect Cloudflare'}

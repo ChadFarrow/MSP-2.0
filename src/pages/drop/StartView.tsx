@@ -27,7 +27,7 @@ export function StartView({ busy, message, sample }: StartViewProps) {
       <p className="start-lead">StableKraft, Fountain, Podtunes, V4V Music and other open music apps play songs from your own storage, and listeners can support you there directly. This is not Spotify. MSP makes the files that these apps need.</p>
       <p className="drop-row drop-go">
         <a className="btn btn-primary drop-begin" href="#place">Start</a>
-        <button type="button" className="start-link" disabled={busy} onClick={sample}>Try it with three sample songs</button>
+        <button type="button" className="start-link" disabled={busy} onClick={sample}>Look around with sample music</button>
       </p>
       {message}
     </>

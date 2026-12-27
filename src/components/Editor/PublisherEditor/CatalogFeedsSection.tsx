@@ -82,8 +82,11 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
   // Submit to Podcast Index state
   const [hasSearched, setHasSearched] = useState(false);
   const [foundNothing, setFoundNothing] = useState(false);
-  const [justAdded, setJustAdded] = useState('');
+  const [justAdded, setJustAdded] = useState<{ guid: string; title: string } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const browseRef = useRef<HTMLButtonElement>(null);
+  // Only while it is true: not after a remove, and not for another publisher feed.
+  const addedTitle = publisherFeed.remoteItems.some(item => item.feedGuid === justAdded?.guid) ? justAdded?.title : '';
   const [submitUrl, setSubmitUrl] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitResult, setSubmitResult] = useState<{ success: boolean; message: string } | null>(null);
@@ -189,8 +192,19 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
     }
   };
 
+  // `detail` is 0 for a press by key or by a screen reader. The pressed button goes away
+  // with its row or its list, so the focus needs a place; a mouse does not.
+  const focusAfterKey = (e: MouseEvent, target?: HTMLElement | null) => {
+    if (e.detail === 0) target?.focus();
+  };
+  const focusNextRow = (e: MouseEvent, fallback: HTMLElement | null) => {
+    const row = e.currentTarget.parentElement;
+    const next = (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector<HTMLElement>('button:not(:disabled)');
+    focusAfterKey(e, next ?? fallback);
+  };
+
   // Add feed from My MSP Feeds
-  const handleAddFromMyFeeds = (feed: MspFeed) => {
+  const handleAddFromMyFeeds = (feed: MspFeed, e: MouseEvent) => {
     // Check if already in catalog
     const alreadyExists = publisherFeed.remoteItems.some(item => item.feedGuid === feed.feedId);
     if (alreadyExists) return;
@@ -210,6 +224,10 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
 
     // Remove from displayed list
     setMyFeeds(prev => prev.filter(f => f.feedId !== feed.feedId));
+    // An empty list now means "all added", not "nothing found".
+    if (myFeeds.length === 1) setShowMyFeeds(false);
+    setJustAdded({ guid: newItem.feedGuid, title: newItem.title });
+    focusNextRow(e, browseRef.current);
   };
 
   const handleSearch = async () => {
@@ -220,7 +238,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
     setSearchResults([]);
     setHasSearched(false);
     setFoundNothing(false);
-    setJustAdded('');
+    setJustAdded(null);
     setSubmitUrl('');
     setSubmitResult(null);
 
@@ -243,12 +261,6 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
     }
   };
 
-  // `detail` is 0 for a press by key or by a screen reader. Its button goes away with
-  // the list, so the focus goes to the search field; a mouse does not need that.
-  const leaveResults = (e: MouseEvent) => {
-    if (e.detail === 0) searchRef.current?.focus();
-  };
-
   const handleAddFromSearch = (result: SearchResult, e: MouseEvent) => {
     // The button is disabled for these; this is the backstop.
     if (getPlatformHost(result.url)) return;
@@ -264,8 +276,8 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
     dispatch({ type: 'ADD_REMOTE_ITEM', payload: newItem });
     void linkBack.checkItems([newItem]);
     setSearchResults(prev => prev.filter(r => r.id !== result.id));
-    setJustAdded(result.title);
-    if (searchResults.length === 1) leaveResults(e);
+    setJustAdded({ guid: newItem.feedGuid, title: newItem.title });
+    focusNextRow(e, searchRef.current);
   };
 
   const handleSubmitToPI = async () => {
@@ -382,7 +394,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
           {searchError && (
             <p style={{ color: 'var(--danger-color)', fontSize: '14px', marginBottom: '12px' }}>⚠ {searchError}</p>
           )}
-          {justAdded && <span className="spoken-only">{justAdded} is added. </span>}
+          {addedTitle && <span className="spoken-only">{addedTitle} is added. </span>}
           {searchResults.length > 0 && (
             <span className="spoken-only">{searchResults.length} result{searchResults.length !== 1 ? 's' : ''}</span>
           )}
@@ -413,7 +425,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
               </span>
               <button
                 className="btn btn-icon"
-                onClick={e => { setSearchResults([]); setSearchQuery(''); leaveResults(e); }}
+                onClick={e => { setSearchResults([]); setSearchQuery(''); setJustAdded(null); focusAfterKey(e, searchRef.current); }}
                 style={{ padding: '4px 8px', fontSize: '12px' }}
               >
                 Close
@@ -521,6 +533,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
         {nostrState.isLoggedIn && (
           <div style={{ marginBottom: '16px' }}>
             <button
+              ref={browseRef}
               className="btn btn-secondary"
               onClick={handleFetchMyFeeds}
               disabled={loadingMyFeeds}
@@ -561,7 +574,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
                   </span>
                   <button
                     className="btn btn-icon"
-                    onClick={() => { setMyFeeds([]); setShowMyFeeds(false); }}
+                    onClick={e => { setMyFeeds([]); setShowMyFeeds(false); focusAfterKey(e, browseRef.current); }}
                     style={{ padding: '4px 8px', fontSize: '12px' }}
                   >
                     Close
@@ -606,7 +619,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
                         </span>
                         <button
                           className="btn btn-primary"
-                          onClick={() => handleAddFromMyFeeds(feed)}
+                          onClick={e => handleAddFromMyFeeds(feed, e)}
                           disabled={alreadyInCatalog}
                           style={{ padding: '6px 16px' }}
                         >

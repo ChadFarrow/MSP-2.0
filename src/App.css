@@ -1162,6 +1162,12 @@ body {
   gap: 0;
 }
 
+/* Inside: the row cuts off what stands out of it. */
+.modal-tab:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: -3px;
+}
+
 .modal-tab {
   padding: 12px 16px;
   cursor: pointer;

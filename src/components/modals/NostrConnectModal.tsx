@@ -169,8 +169,6 @@ export function NostrConnectModal({ onClose }: NostrConnectModalProps) {
           </div>
         ) : (
           <div className="nostr-connect-remote">
-            {/* Here before the text is, so that the text is spoken; the line below the code shows it. */}
-            <LiveStatus>{connectUri && <span className="spoken-only">Waiting for connection...</span>}</LiveStatus>
             {!connectUri ? (
               <>
                 <p className="connect-description">
@@ -251,6 +249,8 @@ export function NostrConnectModal({ onClose }: NostrConnectModalProps) {
           </div>
         )}
 
+        {/* Always here, so that the text is spoken when it comes; the line below the QR code shows it. */}
+        <LiveStatus>{connectUri && !error && <span className="spoken-only">Waiting for connection...</span>}</LiveStatus>
         <LiveStatus>
           {error && (
             <div className="connect-error">

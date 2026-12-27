@@ -42,6 +42,9 @@ Either works with the installed Chrome:
 - After a change to a dialog: open it by key, check that the focus is on the `[role=dialog]`, Tab and Shift+Tab past both ends, close it with Escape, and check that the focus is back on the control that opened it. With two open (Save → its "i"), Escape closes the front one only.
 - `Accessibility.getPartialAXTree` of `document.activeElement` gives the role, name and state that a screen reader gets.
 - "Save Destination" is a select-only combobox: the focus stays on the button, and `aria-activedescendant` names the option that the arrows are on.
+- Publish on MSP and the catalog search have no test here (no DOM setup; the Desktop fork has `PublishSection.test.tsx` and `CatalogFeedsSection.test.tsx`). After a change, put a stand-in for `/api` in the page and check:
+  - Publish with a 500 answer, then switch "Add publisher references" off and on: "Host publisher feed" stays "Failed".
+  - Search with one result, then Add, and again with Close: the "Feed URL to submit" field is there, "No feeds found" is not, and after a press by key the focus is in the search field. With two results, Add by key puts the focus on the next Add.
 - Run axe-core over the editor and each dialog, dark and light. Load `axe.min.js` from outside the repo: it is no dependency here.
 - Color: CDP `Emulation.setEmulatedVisionDeficiency` (`deuteranopia`, `achromatopsia`), then look at the picture.
 

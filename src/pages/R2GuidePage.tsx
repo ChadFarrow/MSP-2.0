@@ -74,12 +74,12 @@ export function R2GuidePage() {
           <div className="start-cards">
             <div className="start-card">
               <h3>One song, for free</h3>
-              <p>If you only want to try it first, you can skip the domain for now. MSP gives you a free address for a test with one song. You can <a href="#later">buy a domain later</a>.</p>
+              <p>If you only want to try it first, you can skip the domain for now. MSP gives you a free address for one song, and the music apps get that song. You can <a href="#later">buy a domain later</a>.</p>
               <p><a href="#connect">Go to step 3</a></p>
             </div>
             <div className="start-card">
               <h3>All your music, with a domain</h3>
-              <p>With a domain of your own, you can add as many songs as fit, and the music apps get your music.</p>
+              <p>With a domain of your own, you can add as many songs as fit, and their address is yours.</p>
               <p><a href="#domain">Buy a domain</a></p>
             </div>
           </div>
@@ -116,8 +116,9 @@ export function R2GuidePage() {
             <li>In MSP, open <a href="/add#place">your storage</a>.</li>
             <li>Type your domain, and choose <strong>Connect again</strong>.</li>
             <li>Choose <strong>Send my music</strong>. Your song is there already, so this is quick.</li>
+            <li>Choose <strong>Tell the music apps</strong>. MSP tells them that your song moved.</li>
           </ol>
-          <p>The music apps do not know the free address, so nothing breaks. Now you can add all your songs, and tell the apps.</p>
+          <p>From then on, your free address leads to your domain, so the apps find your song there. Now you can add all your songs.</p>
         </section>
 
         <div className="start-nav"><a className="btn btn-secondary" href="/add#place">Back</a></div>

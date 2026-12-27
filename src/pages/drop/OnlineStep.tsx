@@ -47,7 +47,6 @@ export function OnlineStep({ catalog, taken, look, before, download, link, kept,
   const { releases } = catalog;
   const { folderUrl } = releases[0];
   const direct = isDirect(folderUrl, catalog.cloud);
-  /** For a test only: the apps are never told of it. */
   const free = isFreeAddress(folderUrl);
   const tooMany = !isOverFreeLimit(folderUrl, releases.flatMap(draft => draft.songs).length) ? null : releases.length > 1 ? '#music' : `#songs/${releases[0].releaseFeedGuid}`;
   const version = versionOf(files);
@@ -65,7 +64,9 @@ export function OnlineStep({ catalog, taken, look, before, download, link, kept,
   const done = results.filter(Boolean).length;
   const online = busy !== 'check' && results.every(state => state === 'ok' || state === 'unread');
   // Preview branch only: also for the sample songs, because nobody is told.
-  const canTell = online && !free;
+  const canTell = online;
+  /** The apps know the test song at its free address, which leads to the domain now. */
+  const moved = files.some(({ was }) => was);
   const unread = files.filter(({ url }) => checks[url]?.state === 'unread').map(({ url }) => url);
   const wrong = results.filter(state => state === 'wrong').length;
   const nothing = wrong === files.length && busy !== 'check';
@@ -207,10 +208,12 @@ export function OnlineStep({ catalog, taken, look, before, download, link, kept,
       <li>
         <h2>Tell the music apps</h2>
         <p>Your music is then on its way to StableKraft, Fountain, Podtunes, V4V Music and other apps.</p>
-        <button type="button" className={`btn ${canTell ? 'btn-primary' : 'btn-secondary'}`} disabled={busy !== null || free} onClick={() => void tell()}>
+        <button type="button" className={`btn ${canTell ? 'btn-primary' : 'btn-secondary'}`} disabled={busy !== null} onClick={() => void tell()}>
           {busy === 'tell' ? 'Telling the music apps…' : canTell && (unread.length || said?.force) ? 'Tell the music apps anyway (pretend)' : 'Tell the music apps (pretend)'}
         </button>
-        {free ? <p className="start-hint">Your storage has a free address, and that is only for a try-out. The apps remember the address of every song, so you need a domain of your own first. <a href="#place">Connect your domain</a></p> : !canTell && <p className="start-hint">You can do this when your files are online and right.</p>}
+        {!canTell ? <p className="start-hint">You can do this when your files are online and right.</p>
+            : free ? <p className="start-hint">This works with your free address too. When you connect a domain later, your song moves there.</p>
+              : moved && <p className="start-hint">The apps know your test song at its free address. MSP tells them that it is on your domain now.</p>}
         {said && <p className="start-error" role="alert">{said.message}</p>}
       </li>
     </ol>

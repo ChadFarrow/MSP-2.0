@@ -90,15 +90,20 @@ async function makeBucket(cf: Call, account: string): Promise<void> {
 
 interface Binding { type: string; name: string; bucket_name?: string }
 
-/** Puts the program there, or a new one over MSP's old one. Another program with this name stays as it is. */
-async function putWorker(cf: Call, account: string, key: string): Promise<void> {
-  const script = `${account}/workers/scripts/${STORAGE_NAME}`;
+const scriptPath = (account: string): string => `${account}/workers/scripts/${STORAGE_NAME}`;
+
+/** Is MSP's program there? Another program with this name stays as it is. */
+async function hasWorker(cf: Call, account: string): Promise<boolean> {
   const scripts = await cf<{ id: string }[]>('GET', `${account}/workers/scripts`);
-  if (scripts.some(({ id }) => id === STORAGE_NAME)) {
-    const { bindings = [] } = await cf<{ bindings?: Binding[] }>('GET', `${script}/settings`);
-    const isOurs = bindings.some(({ type, name, bucket_name }) => type === 'r2_bucket' && name === 'MUSIC' && bucket_name === STORAGE_NAME);
-    if (!isOurs) throw new StorageError('name-taken');
-  }
+  if (!scripts.some(({ id }) => id === STORAGE_NAME)) return false;
+  const { bindings = [] } = await cf<{ bindings?: Binding[] }>('GET', `${scriptPath(account)}/settings`);
+  const isOurs = bindings.some(({ type, name, bucket_name }) => type === 'r2_bucket' && name === 'MUSIC' && bucket_name === STORAGE_NAME);
+  if (!isOurs) throw new StorageError('name-taken');
+  return true;
+}
+
+/** Puts the program there, or the newest one over MSP's old one. `home`: the free address leads to this domain. */
+async function putWorker(cf: Call, account: string, key: string, home: string | null): Promise<void> {
   const form = new FormData();
   form.set('metadata', new Blob([JSON.stringify({
     main_module: 'worker.js',
@@ -106,11 +111,12 @@ async function putWorker(cf: Call, account: string, key: string): Promise<void> 
     bindings: [
       { type: 'r2_bucket', name: 'MUSIC', bucket_name: STORAGE_NAME },
       { type: 'secret_text', name: 'UPLOAD_KEY', text: key },
-      { type: 'plain_text', name: 'UPLOAD_UNTIL', text: String(Date.now() + KEY_LIFE_MS) }
+      { type: 'plain_text', name: 'UPLOAD_UNTIL', text: String(Date.now() + KEY_LIFE_MS) },
+      ...(home && DOMAIN.test(home) ? [{ type: 'plain_text', name: 'HOME', text: home }] : [])
     ]
   })], { type: 'application/json' }));
   form.set('worker.js', new Blob([MUSIC_WORKER], { type: 'application/javascript+module' }), 'worker.js');
-  await cf('PUT', script, form);
+  await cf('PUT', scriptPath(account), form);
 }
 
 /** The free address of the account: the one it has, or a new one with the name of the artist. */
@@ -187,9 +193,13 @@ async function setUp(cf: Call, artist: string, domain: string): Promise<Storage>
   const account = `/accounts/${await onlyAccount(cf)}`;
   await makeBucket(cf, account);
   const key = randomBytes(32).toString('base64url');
-  await putWorker(cf, account, key);
+  // Only a program that is there can get a domain. One of the last time is replaced after that, in one
+  // go: when the domain fails, it stays as it was, and so does its redirect.
+  const again = await hasWorker(cf, account);
+  if (!again) await putWorker(cf, account, key, null);
   const name = await accountName(cf, account, artist);
   await cf('POST', `${account}/workers/scripts/${STORAGE_NAME}/subdomain`, { enabled: true, previews_enabled: false });
   const own = await ownAddress(cf, account, domain);
+  if (again || own) await putWorker(cf, account, key, own);
   return { site: `https://${own ?? `${STORAGE_NAME}.${name}.workers.dev`}`, key };
 }

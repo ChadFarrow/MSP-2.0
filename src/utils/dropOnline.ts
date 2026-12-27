@@ -2,7 +2,8 @@
 // music apps. The feeds are checked and announced by startFeedCheck.ts, as on /start.
 import type { LinkProbe } from './linkCheck';
 import { getAudioMimeType } from './audioUtils';
-import type { Catalog } from './dropCatalog';
+import { freeUrlOf, type Catalog } from './dropCatalog';
+import { isInAppsAt } from './inApps';
 import { fetchMediaSize } from './mediaSizeApi';
 import { releaseTitle, startFeedUrls, type StartDraft, type Told } from './startFeeds';
 import { checkFile, type FileCheck, type StartFile, type TellResult } from './startFeedCheck';
@@ -16,20 +17,24 @@ export interface OnlineFile {
   /** The release that it belongs to. For the artist page: the newest one, with the date of the page. */
   draft: StartDraft;
   bytes?: number;
+  /** Only a feed: its free address, when the apps know it there. */
+  was?: string;
 }
 
 /** What the apps do not know yet, in the order of the ZIP. A release that did not change is not checked again. */
-export function pendingFiles({ releases, changedAt, told }: Catalog): OnlineFile[] {
+export function pendingFiles(catalog: Catalog): OnlineFile[] {
+  const { releases, changedAt, told } = catalog;
+  const feed = (url: string) => ({ url, was: freeUrlOf(url, catalog) });
   return [
     ...releases.filter(draft => draft.told.release === 'no').flatMap((draft): OnlineFile[] => {
       const about = { group: releaseTitle(draft), draft };
       return [
         ...draft.songs.map(({ title, mp3Url, fileSize }): OnlineFile => ({ ...about, url: mp3Url, label: title, kind: 'song', bytes: Number(fileSize) })),
         { ...about, url: draft.coverUrl, label: 'Art', kind: 'cover' },
-        { ...about, url: startFeedUrls(draft).release, label: `The ${draft.kind === 'album' ? 'album' : 'song'} file for the apps`, kind: 'release' }
+        { ...about, ...feed(startFeedUrls(draft).release), label: `The ${draft.kind === 'album' ? 'album' : 'song'} file for the apps`, kind: 'release' }
       ];
     }),
-    ...(told === 'no' ? [{ group: '', draft: { ...releases[0], changedAt }, url: startFeedUrls(releases[0]).artist, label: 'Your artist page for the apps', kind: 'artist' as const }] : [])
+    ...(told === 'no' ? [{ group: '', draft: { ...releases[0], changedAt }, ...feed(startFeedUrls(releases[0]).artist), label: 'Your artist page for the apps', kind: 'artist' as const }] : [])
   ];
 }
 
@@ -77,16 +82,38 @@ export interface Announced {
   problem?: { url: string; canForce: boolean; message: string };
 }
 
+/** Does the old address lead to the new one? Asked from the browser: both addresses are of the artist's storage. */
+async function leadsTo(was: string, url: string): Promise<boolean> {
+  try {
+    return (await fetch(was, { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(10_000) })).url === url;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The address to announce. DO NOT announce the new address of a moved feed first: Podcast Index keeps one
+ * entry for each address, so it makes a second entry, and then it cannot give the new address to the old one.
+ * Told of the old address, it reads the 301 there and changes its entry. After that the new address is safe.
+ */
+async function addressFor({ url, was }: OnlineFile, { leads, known }: Moves): Promise<string> {
+  return was && (await leads(was, url)) && (await known(url)) !== true ? was : url;
+}
+
+interface Moves { leads: typeof leadsTo; known: typeof isInAppsAt }
+
 /**
  * Tell the apps of each feed, the artist page last. `unread` holds the addresses that MSP could not
  * read in the check: the button said "anyway", so a server that also cannot read them is no surprise.
  */
-export async function announce(files: OnlineFile[], unread: string[], force: string | null, send: Send = pretend): Promise<Announced> {
+export async function announce(files: OnlineFile[], unread: string[], force: string | null, send: Send = pretend, moves: Moves = { leads: leadsTo, known: isInAppsAt }): Promise<Announced> {
   const told: Announced['told'] = {};
-  for (const { url, kind, group, draft } of files) {
+  for (const file of files) {
+    const { url, kind, group, draft } = file;
     if (kind !== 'release' && kind !== 'artist') continue;
-    let result: TellResult = await send(url, kind, draft, force === url);
-    if (unread.includes(url) && result.state === 'refused' && !result.missing) result = await send(url, kind, draft, true);
+    const address = await addressFor(file, moves);
+    let result: TellResult = await send(address, kind, draft, force === url);
+    if (unread.includes(url) && result.state === 'refused' && !result.missing) result = await send(address, kind, draft, true);
     if (result.state !== 'told') {
       const about = kind === 'release' ? `The apps do not know “${group}” yet.` : Object.keys(told).length > 0 ? 'The apps know your music, but not your artist page.' : 'The apps do not know your new artist page yet.';
       return { told, problem: { url, canForce: result.state === 'refused' && !result.missing, message: `${about} ${result.message}` } };

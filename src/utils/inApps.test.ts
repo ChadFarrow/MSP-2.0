@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { isInApps } from './inApps';
+import { isInApps, isInAppsAt } from './inApps';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -13,4 +13,10 @@ it.each<[string, () => unknown, boolean | null]>([
 ])('%s', async (_name, answer, expected) => {
   vi.stubGlobal('fetch', vi.fn(async () => answer()));
   expect(await isInApps('g-1')).toBe(expected);
+});
+
+it('knows an address only when the entry has it now, not when it had it before', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{"feeds":[{"id":7,"url":"https://music.nora.com/music/a.xml"}]}')));
+  expect(await isInAppsAt('https://music.nora.com/music/a.xml')).toBe(true);
+  expect(await isInAppsAt('https://msp-music.nora.workers.dev/music/a.xml')).toBe(false);
 });

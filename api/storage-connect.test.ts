@@ -136,6 +136,44 @@ describe('/api/storage-connect', () => {
       expect(asked()).toEqual([]);
     });
 
+    const there: Answers = {
+      'GET /workers/scripts': () => ok([{ id: 'msp-music' }]),
+      'GET /workers/scripts/msp-music/settings': () => ok({ bindings: [{ type: 'r2_bucket', name: 'MUSIC', bucket_name: 'msp-music' }] })
+    };
+    /** Where each program that MSP wrote sends the free address. */
+    const homes = () => Promise.all(calls.filter(({ at }) => at === 'PUT /workers/scripts/msp-music').map(async ({ init }) => {
+      const { bindings } = JSON.parse(await ((init.body as FormData).get('metadata') as Blob).text()) as { bindings: { name: string; type: string; text?: string }[] };
+      return bindings.find(({ name }) => name === 'HOME')?.text;
+    }));
+
+    it('gets the free address, also from a program that MSP made before', async () => {
+      await call('POST', { ...GOOD, domain: 'nora.com' });
+      expect(await homes()).toEqual([undefined, 'music.nora.com']);
+      calls = [];
+      serve(there);
+      await call('POST', { ...GOOD, domain: 'nora.com' });
+      expect(await homes()).toEqual(['music.nora.com']);
+    });
+
+    it('keeps the free address when the artist types nothing the next time', async () => {
+      serve({ ...there, ...has('music.nora.com') });
+      await call('POST', GOOD);
+      expect(await homes()).toEqual(['music.nora.com']);
+    });
+
+    it('leaves the free address alone without a domain, and when Cloudflare names something that is none', async () => {
+      await call('POST', GOOD);
+      serve(has('music.nora.com/x?'));
+      await call('POST', GOOD);
+      expect(await homes()).toEqual([undefined, undefined, undefined]);
+    });
+
+    it('leaves the program as it is when the new domain does not work', async () => {
+      serve({ ...there, ...has('music.nora.com'), 'PUT /workers/domains': () => bad(409, 100116) });
+      expect((await call('POST', { ...GOOD, domain: 'other.com' })).body).toEqual({ problem: 'domain-taken' });
+      expect(await homes()).toEqual([]);
+    });
+
     it('is not the address of another program', async () => {
       serve({ 'GET /workers/domains': () => ok([{ hostname: 'shop.nora.com', service: 'shop' }]) });
       expect((await call('POST', GOOD)).body).toMatchObject({ site: 'https://msp-music.nora.workers.dev' });

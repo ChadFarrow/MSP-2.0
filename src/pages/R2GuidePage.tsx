@@ -118,9 +118,18 @@ export function R2GuidePage() {
         </section>
 
         <section>
+          <h2>What you need</h2>
+          <ul>
+            <li>About 30 minutes, the first time.</li>
+            <li>A card or PayPal. The storage is free, but Cloudflare asks for a way to pay.</li>
+            <li>A domain of your own. You buy it in step 2, often for $10 to $15 a year.</li>
+          </ul>
+        </section>
+
+        <section>
           <h2>1. Turn on R2</h2>
           <ol>
-            <li><Outside href="https://dash.cloudflare.com/sign-up">Make a Cloudflare account</Outside>, or sign in.</li>
+            <li><Outside href="https://dash.cloudflare.com/sign-up">Make a Cloudflare account</Outside>, or sign in. For a new account, Cloudflare sends you an email. Open it, and confirm your address.</li>
             <li>Open <Outside href="https://dash.cloudflare.com/?to=/:account/r2/overview">R2 Object Storage</Outside>. In the menu on the left it is below <strong>Storage &amp; databases</strong>.</li>
           </ol>
           <Shot name="menu-r2" what="The menu on the left: 1. Storage & databases, 2. R2 Object Storage." />
@@ -130,25 +139,27 @@ export function R2GuidePage() {
           <Shot name="activate-r2" what="The button Activate R2 is below the list of prices." />
           <ol start={4}>
             <li>Cloudflare asks how you want to pay, for example with a card or PayPal. The price today is $0. You pay only when you use more than the free part, which shouldn't happen.</li>
-            <li>Fill in your address, choose the two boxes, and choose <strong>Activate R2</strong>.</li>
+            <li>Fill in your address, check the two boxes, and choose <strong>Activate R2</strong>.</li>
           </ol>
           <Shot name="pay-0" what="1. Choose one way to pay. 2. The price today is $0." />
         </section>
 
         <section>
           <h2 id="domain">2. Buy a domain</h2>
-          <p>A domain is a name such as <code>yourband.com</code>. Your songs need one of your own, because the music apps remember the address of each song. With your own domain that address stays the same for all time.</p>
+          <p>A domain is a name such as <code>yourband.com</code>. Your songs need one of your own, because the music apps remember the address of each song. With your own domain that address stays the same, as long as you keep the domain.</p>
           <p>Listeners almost never see it, so a cheap one is fine. If you have no website yet, take the name of your band: you can use it for a website later too. One domain is enough for all your releases.</p>
           <ol>
             <li>Open <Outside href="https://dash.cloudflare.com/?to=/:account/registrar/register">Register domains</Outside>. In the menu on the left it is below <strong>Domains</strong>, then <strong>Registrations</strong>.</li>
-            <li>Type a name, and choose <strong>Search</strong>.</li>
+            <li>Type a name, and choose <strong>Search</strong>. Use only the letters a to z, numbers and hyphens: Cloudflare does not sell names with letters such as é or ü.</li>
           </ol>
           <Shot name="find-domain" what="1. Type a name. 2. Choose Search." />
           <ol start={3}>
             <li>Look at the small text <strong>Renews at</strong>. That is the price for each year after the first one.</li>
-            <li>Choose a name, and buy it. Let it renew by itself each year: without the domain your songs stop.</li>
+            <li>Choose a name, and buy it. Cloudflare asks for your name, address and phone number. Every domain needs a real owner, so fill in what is true.</li>
+            <li>Leave the automatic renewal on. Without the domain your songs stop.</li>
           </ol>
           <Shot name="domain-price" what="The small text below the price shows what you pay each year after the first one." />
+          <p className="start-note"><strong>Confirm your email address.</strong> If Cloudflare sends you an email about your new domain, open it and choose the link in it. Look in your spam folder too. If you do not confirm the address, Cloudflare must turn your domain off, and your songs stop until you do.</p>
           <p>If you only want to try it first with one song, you can skip the domain for now. MSP then gives you a free address for a test. You can <a href="#later">buy a domain later</a>, when you know that you want to go on.</p>
         </section>
 
@@ -159,7 +170,7 @@ export function R2GuidePage() {
             <li>Go to <a href="/add#place">Add your songs</a>, and choose <strong>In my own storage at Cloudflare</strong>.</li>
             <li>Type your domain, such as <code>yourband.com</code>.</li>
             <li>Choose <strong>Connect Cloudflare</strong>. Sign in with the account in which you bought the domain, and choose <strong>Authorize</strong>.</li>
-            <li>Cloudflare brings you back to MSP. Add your songs, and MSP sends them to your storage.</li>
+            <li>Cloudflare brings you back to MSP. Add your songs, and MSP sends them to your storage. The first time, Cloudflare needs some minutes to make your address.</li>
           </ol>
           <p>Your music lives at <code>music.yourband.com</code>. The name <code>yourband.com</code> itself stays free, for a website now or later.</p>
         </section>

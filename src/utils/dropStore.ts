@@ -70,11 +70,20 @@ export async function saveMusic(music: Music): Promise<void> {
   }
 }
 
-/** Only one tab keeps the music: two would write over each other. True for the first one, as long as it is open. */
-let owner: Promise<boolean> | null = null;
-export const ownsMusic = (): Promise<boolean> => (owner ??= !navigator.locks ? Promise.resolve(true) : new Promise(ok => {
-  void navigator.locks.request(NAME, { ifAvailable: true }, lock => {
-    ok(!!lock);
-    return lock ? new Promise<void>(() => {}) : undefined;
-  }).catch(() => ok(true));
+/**
+ * Only one tab keeps the music: two would write over each other. The newest tab gets it, because that is where the artist looks:
+ * the guide opens in a tab of its own, and its links open this page again. `lost` runs in the older tab.
+ */
+let owner = false;
+let asked: Promise<void> | null = null;
+export const ownsMusic = (): boolean => owner;
+export const takeMusic = (lost: () => void): Promise<void> => (asked ??= new Promise(ok => {
+  const mine = () => { owner = true; ok(); };
+  if (!navigator.locks) return mine();
+  navigator.locks.request(NAME, { steal: true }, () => { mine(); return new Promise<void>(() => {}); }).catch(() => {
+    // Before it had the lock: this browser gives none. After: a newer tab took it.
+    if (!owner) return mine();
+    owner = false;
+    lost();
+  });
 }));

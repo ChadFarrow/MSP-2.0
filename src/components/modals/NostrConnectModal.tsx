@@ -169,6 +169,8 @@ export function NostrConnectModal({ onClose }: NostrConnectModalProps) {
           </div>
         ) : (
           <div className="nostr-connect-remote">
+            {/* Here before the text is, so that the text is spoken; the line below the code shows it. */}
+            <LiveStatus>{connectUri && <span className="spoken-only">Waiting for connection...</span>}</LiveStatus>
             {!connectUri ? (
               <>
                 <p className="connect-description">
@@ -227,7 +229,7 @@ export function NostrConnectModal({ onClose }: NostrConnectModalProps) {
                   <canvas ref={canvasRef} role="img" aria-label="QR code with the connection URI" />
                 </div>
 
-                <p className="connect-waiting" role="status">
+                <p className="connect-waiting" aria-hidden="true">
                   Waiting for connection...
                 </p>
 

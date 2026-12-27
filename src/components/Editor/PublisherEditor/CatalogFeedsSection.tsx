@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { MouseEvent } from 'react';
 import './CatalogFeedsSection.css';
 import type { PublisherFeed } from '../../../types/feed';
 import { createEmptyRemoteItem } from '../../../types/feed';
@@ -80,6 +81,9 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
 
   // Submit to Podcast Index state
   const [hasSearched, setHasSearched] = useState(false);
+  const [foundNothing, setFoundNothing] = useState(false);
+  const [justAdded, setJustAdded] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
   const [submitUrl, setSubmitUrl] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitResult, setSubmitResult] = useState<{ success: boolean; message: string } | null>(null);
@@ -215,6 +219,8 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
     setSearchError('');
     setSearchResults([]);
     setHasSearched(false);
+    setFoundNothing(false);
+    setJustAdded('');
     setSubmitUrl('');
     setSubmitResult(null);
 
@@ -229,6 +235,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
 
       setSearchResults(data.feeds || []);
       setHasSearched(true);
+      setFoundNothing(!data.feeds?.length);
     } catch {
       setSearchError('Failed to search');
     } finally {
@@ -236,7 +243,13 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
     }
   };
 
-  const handleAddFromSearch = (result: SearchResult) => {
+  // `detail` is 0 for a press by key or by a screen reader. Its button goes away with
+  // the list, so the focus goes to the search field; a mouse does not need that.
+  const leaveResults = (e: MouseEvent) => {
+    if (e.detail === 0) searchRef.current?.focus();
+  };
+
+  const handleAddFromSearch = (result: SearchResult, e: MouseEvent) => {
     // The button is disabled for these; this is the backstop.
     if (getPlatformHost(result.url)) return;
     const newItem = {
@@ -251,8 +264,8 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
     dispatch({ type: 'ADD_REMOTE_ITEM', payload: newItem });
     void linkBack.checkItems([newItem]);
     setSearchResults(prev => prev.filter(r => r.id !== result.id));
-    // An empty list now means "all added", not "nothing found".
-    setHasSearched(false);
+    setJustAdded(result.title);
+    if (searchResults.length === 1) leaveResults(e);
   };
 
   const handleSubmitToPI = async () => {
@@ -346,6 +359,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
       <div style={{ marginBottom: '20px' }}>
         <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
           <input
+            ref={searchRef}
             type="text"
             className="form-input"
             aria-label="Search Podcast Index"
@@ -368,10 +382,11 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
           {searchError && (
             <p style={{ color: 'var(--danger-color)', fontSize: '14px', marginBottom: '12px' }}>⚠ {searchError}</p>
           )}
+          {justAdded && <span className="spoken-only">{justAdded} is added. </span>}
           {searchResults.length > 0 && (
             <span className="spoken-only">{searchResults.length} result{searchResults.length !== 1 ? 's' : ''}</span>
           )}
-          {hasSearched && searchResults.length === 0 && !searchError && (
+          {foundNothing && (
             <p style={{ color: 'var(--warning-color, #f59e0b)', fontSize: '14px', margin: '8px 0 12px' }}>
               ⚠ No feeds found in the Podcast Index.
             </p>
@@ -398,7 +413,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
               </span>
               <button
                 className="btn btn-icon"
-                onClick={() => { setSearchResults([]); setSearchQuery(''); setHasSearched(false); }}
+                onClick={e => { setSearchResults([]); setSearchQuery(''); leaveResults(e); }}
                 style={{ padding: '4px 8px', fontSize: '12px' }}
               >
                 Close
@@ -440,7 +455,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
                 </div>
                 <button
                   className="btn btn-primary"
-                  onClick={() => handleAddFromSearch(result)}
+                  onClick={e => handleAddFromSearch(result, e)}
                   disabled={!!platform}
                   style={{ padding: '6px 16px', flexShrink: 0 }}
                 >

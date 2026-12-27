@@ -1158,6 +1158,7 @@ body {
   margin: 0 -20px 20px -20px;
   padding: 0 20px;
   overflow-x: auto;
+  overflow-y: hidden;
   gap: 0;
 }
 
@@ -1342,6 +1343,11 @@ body {
 
   .modal-content {
     padding: 16px;
+  }
+
+  .modal-tabs {
+    margin-inline: -16px;
+    padding-inline: 16px;
   }
 
   .modal-footer {

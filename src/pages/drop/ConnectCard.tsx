@@ -1,5 +1,6 @@
 import { isFreeAddress } from '../../utils/cloudStorage';
 import { TextField } from '../start/fields';
+import type { Kept } from './useMusic';
 import type { StorageLink } from './useStorage';
 
 interface ConnectCardProps {
@@ -7,7 +8,7 @@ interface ConnectCardProps {
   /** The address of the storage that MSP made before, or ''. */
   address: string;
   /** The browser holds the music while the artist is at Cloudflare. */
-  kept: boolean;
+  kept: Kept;
 }
 
 /** Sign in at Cloudflare. MSP then makes the storage in the artist's account. */
@@ -47,8 +48,8 @@ export function ConnectCard({ link: { client, busy, problem, storage, domain, se
           hint={<>MSP puts your music at <code>music.yourband.com</code>, and changes nothing else on your domain.{!address && ' No domain yet? Leave this empty. You then get a free address, for a test with one song.'}</>} />
       )}
       {problem && <p className="start-error" role="alert">{problem}</p>}
-      {!kept && <p className="start-error">This browser cannot keep your songs while you are at Cloudflare. Use another browser, or a window that is not private.</p>}
-      <button type="button" className={`btn ${address ? 'btn-secondary' : 'btn-primary'}`} disabled={!client || !kept || busy !== null} onClick={() => connect(own ? new URL(address).hostname : undefined)}>
+      {kept === 'no' && <p className="start-error">This browser cannot keep your songs while you are at Cloudflare. Use another browser, or a window that is not private.</p>}
+      <button type="button" className={`btn ${address ? 'btn-secondary' : 'btn-primary'}`} disabled={!client || kept !== 'yes' || busy !== null} onClick={() => connect(own ? new URL(address).hostname : undefined)}>
         {busy ? 'Opening Cloudflare…' : address || storage ? 'Connect again' : 'Connect Cloudflare'}
       </button>
       <details className="drop-less">

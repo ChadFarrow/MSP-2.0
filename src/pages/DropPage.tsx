@@ -263,7 +263,7 @@ export function DropPage() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
-  const unsafe = entries.length > 0 && kept !== 'yes' && !taken;
+  const unsafe = entries.length > 0 && (kept === 'no' || kept === 'saving') && !taken;
   useEffect(() => {
     if (!unsafe) return;
     const stop = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -326,7 +326,7 @@ export function DropPage() {
   const step = STEPS.findIndex(one => one.view === view);
 
   return (
-    <div className="start-page" {...drop}>
+    <div className="start-page" {...(kept === 'other' ? {} : drop)}>
       <p className="drop-preview"><strong>Preview.</strong> MSP sends your songs only to your own Cloudflare storage, when you connect it. The music apps are never told. Every page opens, also with empty fields:{' '}
         <span className="drop-pages">{PAGES.map(one => <a key={one.hash} href={`#${one.hash}`} aria-current={one.hash.split('/')[0] === view ? 'page' : undefined}>{one.name}</a>)}<a href="/start/r2">Cloudflare guide</a></span></p>
       <header className="start-header">
@@ -335,7 +335,13 @@ export function DropPage() {
         {entries.length > 0 && view !== 'music' && !first && <a href="#music">Your music</a>}
         <a href="/">Go to the full editor</a>
       </header>
-      {loading ? <main className="start-main"><p className="drop-busy" role="status">Opening your music…</p></main> : (
+      {loading ? <main className="start-main"><p className="drop-busy" role="status">Opening your music…</p></main> : kept === 'other' ? (
+        <main className="start-main">
+          <h1>Your music is open in another tab</h1>
+          <p className="start-lead">Go on there, or here. Nothing is lost.</p>
+          <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Go on in this tab</button>
+        </main>
+      ) : (
         <main className={view === 'songs' && shown ? 'drop-main' : 'start-main'}>
           {first && step >= 0 && (
             <ol className="start-steps drop-steps" aria-label="Steps">
@@ -346,7 +352,6 @@ export function DropPage() {
           )}
           {sample && <p className="start-note drop-sample">These are sample songs. <button type="button" className="start-link" onClick={forget}>Start with your own songs</button></p>}
           {entries.length > 0 && kept === 'no' && <p className="start-note" role="alert">This browser cannot keep your music. Leave this page open until you have the ZIP file.</p>}
-          {entries.length > 0 && kept === 'other' && <p className="start-note" role="alert">Your music is open in another tab too. Work there: changes here are not kept.</p>}
           <div className={view === 'songs' && shown ? 'drop-two' : undefined}>
             <form className={over && shown ? 'drop-over' : undefined} onSubmit={event => void submit(event)} noValidate>
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
@@ -360,7 +365,7 @@ export function DropPage() {
                 <SongsStep r={shown.r} oneSong={free} others={entries.length > 1} set={change => set(shown.base.releaseFeedGuid, change)} errors={errors} add={files => void addFiles(files, shown.base.releaseFeedGuid)} />
               )}
               {view === 'place' && (
-                <PlaceStep link={link} stored={direct} kept={kept === 'yes'} home={place} setHome={setHome} site={site} setSite={setSite} now={real ? catalog : null} wrong={!!wrongSite}
+                <PlaceStep link={link} stored={direct} kept={music.entries.length > 0 ? kept : 'yes'} home={place} setHome={setHome} site={site} setSite={setSite} now={real ? catalog : null} wrong={!!wrongSite}
                   error={site.trim().length > 12 && wrongSite ? wrongSite : undefined} asked={false} saveCopy={download} />
               )}
               {view === 'online' && catalog && <OnlineStep catalog={catalog} taken={taken} look={look} before={last !== null} download={download} link={link} kept={kept === 'yes'} send={send} setTold={setTold} />}

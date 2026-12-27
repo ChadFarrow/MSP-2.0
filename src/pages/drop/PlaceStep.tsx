@@ -5,6 +5,7 @@ import { startFeedUrls } from '../../utils/startFeeds';
 import { TextField } from '../start/fields';
 import { ConnectCard } from './ConnectCard';
 import { SiteCheckCard } from './SiteCheckCard';
+import type { Kept } from './useMusic';
 import type { StorageLink } from './useStorage';
 
 /** Where can the folder go? */
@@ -21,7 +22,7 @@ interface PlaceStepProps {
   /** The music lives in the artist's own storage at Cloudflare. */
   stored: boolean;
   /** Does this browser keep the music? */
-  kept: boolean;
+  kept: Kept;
   home: Home | null;
   setHome: (home: Home | null) => void;
   site: string;

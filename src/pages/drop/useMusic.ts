@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { NO_MUSIC, type Music } from '../../utils/dropCatalog';
-import { loadMusic, ownsMusic, saveMusic } from '../../utils/dropStore';
+import { loadMusic, ownsMusic, saveMusic, takeMusic } from '../../utils/dropStore';
 
-/** Does this browser keep the music? `other`: another tab has it open, and only that one keeps it. */
+/** Does this browser keep the music? `other`: a newer tab has it open, and only that one keeps it. */
 export type Kept = 'yes' | 'saving' | 'no' | 'other';
 
 /** The music on the page. Every change goes into the browser's own storage. */
@@ -15,11 +15,11 @@ export function useMusic() {
 
   useEffect(() => {
     let gone = false;
-    void Promise.all([ownsMusic(), loadMusic().catch(() => null)]).then(([mine, found]) => {
+    // First the music is this tab's, then it is read: an older tab writes nothing after that.
+    void takeMusic(() => setKept('other')).then(() => loadMusic().catch(() => null)).then(found => {
       if (gone) return;
       stored.current = found ?? NO_MUSIC;
       setMusic(stored.current);
-      if (!mine) setKept('other');
       setLoading(false);
     });
     return () => { gone = true; };
@@ -29,6 +29,7 @@ export function useMusic() {
     if (loading || kept === 'other' || stored.current === music) return;
     let late = false;
     const timer = window.setTimeout(() => {
+      if (!ownsMusic()) return;
       setKept('saving');
       saveMusic(music).then(() => { stored.current = music; return 'yes' as const; }, () => 'no' as const).then(answer => { if (!late) setKept(answer); });
     }, 250);

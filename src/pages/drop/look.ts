@@ -15,7 +15,7 @@ export function blankEntry(): Entry {
 }
 
 /** What a download would hold, with example words where something is missing. */
-export function lookCatalog(entries: Entry[], site: string | null): Catalog {
+export function lookCatalog(entries: Entry[], site: string | null, cloud?: string): Catalog {
   const filled = entries.map(({ base, r }) => ({
     base,
     r: {
@@ -24,6 +24,6 @@ export function lookCatalog(entries: Entry[], site: string | null): Catalog {
       songs: (r.songs.length > 0 ? r.songs : blankEntry().r.songs).map(song => ({ ...song, title: song.title.trim() || 'Your song' }))
     }
   }));
-  const catalog = takeCatalog({ entries: filled, last: null, sample: false });
+  const catalog = takeCatalog({ entries: filled, last: null, sample: false, cloud });
   return { ...catalog, releases: catalog.releases.map(draft => ({ ...draft, coverUrl: draft.coverUrl || `${draft.folderUrl}/${draft.releaseFile.replace(/\.xml$/, '')}/art.jpg` })) };
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { loadClient, makeStorage, signInUrl, takeAnswer, type Client, type Storage } from '../../utils/cloudStorage';
+import { loadClient, makeStorage, plainDomain, signInUrl, takeAnswer, type Client, type Storage } from '../../utils/cloudStorage';
 
 export interface StorageLink {
   /** Null: this MSP has no sign-in at Cloudflare. */
@@ -9,7 +9,11 @@ export interface StorageLink {
   problem: string;
   /** Lives as long as the page. After a new start of the page the artist connects again. */
   storage: Storage | null;
-  connect: () => void;
+  /** The domain as typed. Empty: MSP takes the one that is connected already, or the free address. */
+  domain: string;
+  setDomain: (domain: string) => void;
+  /** `address`: the host of the storage that the music has now. Without it, what is typed. */
+  connect: (address?: string) => void;
   /** The key is too old. */
   drop: () => void;
 }
@@ -25,6 +29,7 @@ export function useStorage(artist: string | null, onBack: () => void, onStorage:
   const [busy, setBusy] = useState<StorageLink['busy']>(back && 'code' in back ? 'making' : null);
   const [problem, setProblem] = useState(back && 'problem' in back ? back.problem : '');
   const [storage, setStorage] = useState<Storage | null>(null);
+  const [domain, setTyped] = useState(back?.domain ?? '');
   const ready = artist !== null;
 
   useEffect(() => { void loadClient().then(setClient); }, []);
@@ -42,21 +47,28 @@ export function useStorage(artist: string | null, onBack: () => void, onStorage:
         return;
       }
       setStorage(result.storage);
+      setTyped('');
       onStorage(result.storage);
     });
     // Once, when the music is open: the other values are those of that moment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
 
-  const connect = useCallback(() => {
+  const connect = useCallback((address?: string) => {
     if (!client) return;
+    const wanted = address ?? (domain.trim() ? plainDomain(domain) : '');
+    if (wanted === null) {
+      setProblem('This is not a domain. It looks like this: yourband.com');
+      return;
+    }
     setBusy('leaving');
     setProblem('');
-    signInUrl(client).then(url => window.location.assign(url), () => {
+    signInUrl(client, wanted).then(url => window.location.assign(url), () => {
       setBusy(null);
       setProblem('This browser did not open the sign-in page. Allow this website to store data, then try again.');
     });
-  }, [client]);
+  }, [client, domain]);
+  const setDomain = useCallback((typed: string) => { setTyped(typed); setProblem(''); }, []);
   const drop = useCallback(() => setStorage(null), []);
 
   // Back from Cloudflare with the Back button of the browser: the page can be the same one as before.
@@ -66,5 +78,5 @@ export function useStorage(artist: string | null, onBack: () => void, onStorage:
     return () => window.removeEventListener('pageshow', onShow);
   }, []);
 
-  return { client, busy, problem, storage, connect, drop };
+  return { client, busy, problem, storage, domain, setDomain, connect, drop };
 }

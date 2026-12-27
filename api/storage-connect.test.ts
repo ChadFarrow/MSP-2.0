@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import handler from './storage-connect';
 import { USER_AGENT } from './_utils/userAgent';
 
+vi.mock('node:timers/promises', () => ({ setTimeout: async () => undefined }));
 const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
 vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -21,7 +22,9 @@ const START: Answers = {
   'PUT /workers/scripts/msp-music': () => ok({}),
   'GET /workers/subdomain': () => bad(404, 10007),
   'PUT /workers/subdomain': () => ok({ subdomain: 'nora' }),
-  'POST /workers/scripts/msp-music/subdomain': () => ok({ enabled: true })
+  'POST /workers/scripts/msp-music/subdomain': () => ok({ enabled: true }),
+  'GET /workers/domains': () => ok([]),
+  'PUT /workers/domains': () => ok({})
 };
 let calls: { at: string; init: RequestInit }[];
 const serve = (change: Answers = {}) => {
@@ -107,6 +110,56 @@ describe('/api/storage-connect', () => {
     expect(made().at(-1)).toBe('POST /oauth2/revoke');
     if (problem === 'name-taken') expect(made().some(at => at.startsWith('PUT'))).toBe(false);
     if (problem === 'accounts') expect(made()).toHaveLength(3);
+  });
+
+  describe('the domain of the artist', () => {
+    const asked = () => calls.filter(({ at }) => at === 'PUT /workers/domains').map(({ init }) => JSON.parse(String(init.body)));
+    const has = (...hostnames: string[]) => ({ 'GET /workers/domains': () => ok(hostnames.map(hostname => ({ hostname, service: 'msp-music' }))) });
+
+    it('gets a name in front of it, and nothing there is replaced', async () => {
+      expect((await call('POST', { ...GOOD, domain: 'nora.com' })).body).toMatchObject({ site: 'https://music.nora.com' });
+      expect(asked()).toEqual([{ hostname: 'music.nora.com', service: 'msp-music', override_existing_origin: false, override_existing_dns_record: false }]);
+      expect(made().at(-1)).toBe('POST /oauth2/revoke');
+    });
+
+    it.each([[409, 100116], [400, 100117]])('takes the other name when the first one is in use (%i, %i)', async (status, code) => {
+      let tries = 0;
+      serve({ 'PUT /workers/domains': () => (++tries === 1 ? bad(status, code) : ok({})) });
+      expect((await call('POST', { ...GOOD, domain: 'nora.com' })).body).toMatchObject({ site: 'https://msp-music.nora.com' });
+    });
+
+    it('is not made again, and is found without a question', async () => {
+      serve(has('music.nora.com'));
+      for (const domain of ['nora.com', 'music.nora.com', '', undefined]) {
+        expect((await call('POST', { ...GOOD, domain })).body).toMatchObject({ site: 'https://music.nora.com' });
+      }
+      expect(asked()).toEqual([]);
+    });
+
+    it('is not the address of another program', async () => {
+      serve({ 'GET /workers/domains': () => ok([{ hostname: 'shop.nora.com', service: 'shop' }]) });
+      expect((await call('POST', GOOD)).body).toMatchObject({ site: 'https://msp-music.nora.workers.dev' });
+    });
+
+    it('comes back whole after it was taken away', async () => {
+      expect((await call('POST', { ...GOOD, domain: 'music.nora.com' })).body).toMatchObject({ site: 'https://music.nora.com' });
+    });
+
+    it.each([
+      ['no-domain', () => bad(400, 100113)],
+      ['domain-taken', () => bad(409, 100116)],
+      ['refused', () => bad(500, 1)]
+    ] as [string, () => Response][])('says "%s", and ends the sign-in', async (problem, answer) => {
+      serve({ 'PUT /workers/domains': answer });
+      const res = await call('POST', { ...GOOD, domain: 'nora.com' });
+      expect([res.statusCode, res.body]).toEqual([422, { problem }]);
+      expect(made().at(-1)).toBe('POST /oauth2/revoke');
+    });
+
+    it.each(['nora', 'https://nora.com', 'nora.com/x', 'Nora.com', '-a.com', 'a b.com', 5])('is a plain name: not %s', async domain => {
+      expect((await call('POST', { ...GOOD, domain })).statusCode).toBe(400);
+      expect(calls).toEqual([]);
+    });
   });
 
   it('says that an old sign-in is too old', async () => {

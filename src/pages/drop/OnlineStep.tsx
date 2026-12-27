@@ -3,7 +3,7 @@ import { zipName, type Catalog } from '../../utils/dropCatalog';
 import { announce, checkOnline, pendingFiles } from '../../utils/dropOnline';
 import { MUSIC_FOLDER } from '../../utils/dropRelease';
 import { probeLink } from '../../utils/mediaProbe';
-import { isFreeAddress, isOverFreeLimit, SendError, type Sending } from '../../utils/cloudStorage';
+import { isDirect, isFreeAddress, isOverFreeLimit, SendError, type Sending } from '../../utils/cloudStorage';
 import { musicFiles } from '../../utils/dropZip';
 import { startFileNames, type Told } from '../../utils/startFeeds';
 import type { FileCheck } from '../../utils/startFeedCheck';
@@ -46,7 +46,9 @@ export function OnlineStep({ catalog, taken, look, before, download, link, kept,
   const files = pendingFiles(catalog);
   const { releases } = catalog;
   const { folderUrl } = releases[0];
-  const direct = isFreeAddress(folderUrl);
+  const direct = isDirect(folderUrl, catalog.cloud);
+  /** For a test only: the apps are never told of it. */
+  const free = isFreeAddress(folderUrl);
   const tooMany = !isOverFreeLimit(folderUrl, releases.flatMap(draft => draft.songs).length) ? null : releases.length > 1 ? '#music' : `#songs/${releases[0].releaseFeedGuid}`;
   const version = versionOf(files);
   const latest = useRef(0);
@@ -63,7 +65,7 @@ export function OnlineStep({ catalog, taken, look, before, download, link, kept,
   const done = results.filter(Boolean).length;
   const online = busy !== 'check' && results.every(state => state === 'ok' || state === 'unread');
   // Preview branch only: also for the sample songs, because nobody is told.
-  const canTell = online && !direct;
+  const canTell = online && !free;
   const unread = files.filter(({ url }) => checks[url]?.state === 'unread').map(({ url }) => url);
   const wrong = results.filter(state => state === 'wrong').length;
   const nothing = wrong === files.length && busy !== 'check';
@@ -205,10 +207,10 @@ export function OnlineStep({ catalog, taken, look, before, download, link, kept,
       <li>
         <h2>Tell the music apps</h2>
         <p>Your music is then on its way to StableKraft, Fountain, V4V Music and other apps.</p>
-        <button type="button" className={`btn ${canTell ? 'btn-primary' : 'btn-secondary'}`} disabled={busy !== null || direct} onClick={() => void tell()}>
+        <button type="button" className={`btn ${canTell ? 'btn-primary' : 'btn-secondary'}`} disabled={busy !== null || free} onClick={() => void tell()}>
           {busy === 'tell' ? 'Telling the music apps…' : canTell && (unread.length || said?.force) ? 'Tell the music apps anyway (pretend)' : 'Tell the music apps (pretend)'}
         </button>
-        {direct ? <p className="start-hint">Your storage has a free address, and that is only for a try-out. The apps remember the address of every song, so you need a domain of your own first. MSP cannot connect your domain yet.</p> : !canTell && <p className="start-hint">You can do this when your files are online and right.</p>}
+        {free ? <p className="start-hint">Your storage has a free address, and that is only for a try-out. The apps remember the address of every song, so you need a domain of your own first. <a href="#place">Connect your domain</a></p> : !canTell && <p className="start-hint">You can do this when your files are online and right.</p>}
         {said && <p className="start-error" role="alert">{said.message}</p>}
       </li>
     </ol>

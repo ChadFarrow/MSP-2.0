@@ -10,6 +10,8 @@ interface MusicStepProps {
   now: Catalog | null;
   /** MSP sends the files to the artist's own storage. */
   direct: boolean;
+  /** The free address takes one song. */
+  oneSong: boolean;
   /** Is all of it in the last ZIP, or in the storage? */
   saved: boolean;
   /** The first page that still needs something. */
@@ -29,7 +31,7 @@ function state({ base, r }: Entry, now: Catalog | null): { text: string; look: s
 }
 
 /** Everything of the artist: change a release, add one, take one out. */
-export function MusicStep({ entries, now, direct, saved, next, add, takeOut, forget }: MusicStepProps) {
+export function MusicStep({ entries, now, direct, oneSong, saved, next, add, takeOut, forget }: MusicStepProps) {
   return (
     <>
       <p>{direct ? (saved ? 'All of this is in your storage.' : 'This browser holds your changes. They are not in your storage yet.') : saved ? 'All of this is in your last ZIP file.' : 'This browser holds your changes. They are not in a ZIP file yet.'}</p>
@@ -56,7 +58,7 @@ export function MusicStep({ entries, now, direct, saved, next, add, takeOut, for
       </ul>
       <section className="start-card drop-again">
         <h2>Add a release</h2>
-        {direct ? <p>Your free address is for a test with one song. For more music you need a domain of your own.</p> : (
+        {oneSong ? <p>Your free address is for a test with one song. For more music you need a domain of your own. Did you buy one? <a href="#place">Connect it here</a>.</p> : (
           <>
             <p>Choose the songs and the art of one song or one album. You can also drag them here.</p>
             <div className="drop-row">

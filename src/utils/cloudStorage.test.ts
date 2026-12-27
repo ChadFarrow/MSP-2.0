@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-import { isFreeAddress, isOverFreeLimit, makeStorage, sendMusic, signInUrl, takeAnswer, type Sending } from './cloudStorage';
+import { isDirect, isFreeAddress, isOverFreeLimit, makeStorage, plainDomain, sendMusic, signInUrl, takeAnswer, type Sending } from './cloudStorage';
 
 const SITE = 'https://msp-music.nora.workers.dev';
 const STORAGE = { site: SITE, key: 'k' };
@@ -37,7 +37,7 @@ describe('sendMusic', () => {
 
   it('waits for a new address, but not for ever', async () => {
     const put = vi.fn(async () => 201);
-    const late = vi.fn(async () => { if (time < 120_000) throw new TypeError('no certificate'); return new Response(null, { status: 404 }); }) as unknown as typeof fetch;
+    const late = vi.fn(async () => { if (time < 500_000) throw new TypeError('no certificate'); return new Response(null, { status: 404 }); }) as unknown as typeof fetch;
     await sendMusic(FILES, STORAGE, () => {}, { fetch: late, put, wait, now });
     expect(put).toHaveBeenCalledTimes(2);
     const never = vi.fn(async () => { throw new TypeError('no'); }) as unknown as typeof fetch;
@@ -82,6 +82,13 @@ describe('the sign-in', () => {
     expect(takeAnswer()).toMatchObject({ problem: expect.any(String) });
   });
 
+  it('brings the domain back that the artist typed', async () => {
+    const asked = new URL(await signInUrl({ clientId: 'c1', scopes: 'a' }, 'nora.com')).searchParams;
+    expect([...asked.values()].join()).not.toContain('nora');
+    search = `?code=c0de&state=${asked.get('state')}`;
+    expect(takeAnswer()).toMatchObject({ code: 'c0de', domain: 'nora.com' });
+  });
+
   it('takes no answer that it did not ask for', async () => {
     await begin();
     search = '?code=c0de&state=other';
@@ -92,18 +99,33 @@ describe('the sign-in', () => {
 
   it('says that the artist stopped at Cloudflare', async () => {
     search = `?error=access_denied&state=${(await begin()).get('state')}`;
-    expect(takeAnswer()).toEqual({ problem: 'You stopped on the page of Cloudflare. Nothing changed there.' });
+    expect(takeAnswer()).toEqual({ domain: '', problem: 'You stopped on the page of Cloudflare. Nothing changed there.' });
   });
 
   it('takes only an address of the storage from the server', async () => {
-    const answer = { code: 'c', verifier: 'v' };
+    const answer = { code: 'c', verifier: 'v', domain: 'nora.com' };
     const serve = (body: object, status = 200) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status })));
     serve({ site: SITE, key: 'k' });
     expect(await makeStorage(answer, 'Nora')).toEqual({ storage: { site: SITE, key: 'k' } });
-    serve({ site: 'https://evil.example', key: 'k' });
-    expect(await makeStorage(answer, 'Nora')).toHaveProperty('problem');
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]!.body))).toMatchObject({ domain: 'nora.com' });
+    serve({ site: 'https://music.nora.com', key: 'k' });
+    expect(await makeStorage(answer, 'Nora')).toEqual({ storage: { site: 'https://music.nora.com', key: 'k' } });
+    for (const site of ['https://evil.example', 'http://music.nora.com', 'https://music.nora.com/x', 'https://music.nora.com@evil.example', 'https://music.com']) {
+      serve({ site, key: 'k' });
+      expect(await makeStorage(answer, 'Nora')).toHaveProperty('problem');
+    }
     serve({ problem: 'r2-off' }, 422);
     expect(await makeStorage(answer, 'Nora')).toMatchObject({ problem: expect.stringContaining('Turn on R2') });
+  });
+
+  it('reads a domain as people type it', () => {
+    expect(['yourband.com', ' https://www.YourBand.com/about?x=1 ', 'yourband.co.uk.', 'music.yourband.com'].map(plainDomain)).toEqual(['yourband.com', 'yourband.com', 'yourband.co.uk', 'music.yourband.com']);
+    expect(['yourband', 'your band.com', 'a@b.com', 'x..com', 'http://', '1.2.3.4'].map(plainDomain)).toEqual([null, null, null, null, null, null]);
+  });
+
+  it('knows when MSP sends the files itself', () => {
+    const own = 'https://music.nora.com';
+    expect([[SITE, undefined], [own, own], [`${own}/music`, own], [own, undefined], ['https://nora.com', own], ['', '']].map(([site, cloud]) => isDirect(site!, cloud))).toEqual([true, true, true, false, false, false]);
   });
 
   it('knows its own free address', () => {

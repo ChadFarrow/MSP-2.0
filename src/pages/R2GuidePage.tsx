@@ -136,7 +136,7 @@ export function R2GuidePage() {
         </section>
 
         <section>
-          <h2>2. Buy a domain</h2>
+          <h2 id="domain">2. Buy a domain</h2>
           <p>A domain is a name such as <code>yourband.com</code>. Your songs need one of your own, because the music apps remember the address of each song. With your own domain that address stays the same for all time.</p>
           <p>Listeners almost never see it, so a cheap one is fine. If you have no website yet, take the name of your band: you can use it for a website later too. One domain is enough for all your releases.</p>
           <ol>
@@ -149,11 +149,38 @@ export function R2GuidePage() {
             <li>Choose a name, and buy it. Let it renew by itself each year: without the domain your songs stop.</li>
           </ol>
           <Shot name="domain-price" what="The small text below the price shows what you pay each year after the first one." />
-          <p>If you only want to try it first with one song, you can skip the domain for now. Step 4 shows you how to get a free address for a test. You can buy a domain later, when you know that you want to go on.</p>
+          <p>If you only want to try it first with one song, you can skip the domain for now. MSP then gives you a free address for a test. You can <a href="#later">buy a domain later</a>, when you know that you want to go on.</p>
         </section>
 
         <section>
-          <h2>3. Make a bucket</h2>
+          <h2>3. Connect it in MSP</h2>
+          <p>That is all you do at Cloudflare. MSP does the rest: it makes the place for your files, and connects your domain to it.</p>
+          <ol>
+            <li>Go to <a href="/add#place">Add your songs</a>, and choose <strong>In my own storage at Cloudflare</strong>.</li>
+            <li>Type your domain, such as <code>yourband.com</code>.</li>
+            <li>Choose <strong>Connect Cloudflare</strong>. Sign in with the account in which you bought the domain, and choose <strong>Authorize</strong>.</li>
+            <li>Cloudflare brings you back to MSP. Add your songs, and MSP sends them to your storage.</li>
+          </ol>
+          <p>Your music lives at <code>music.yourband.com</code>. The name <code>yourband.com</code> itself stays free, for a website now or later.</p>
+        </section>
+
+        <section>
+          <h2 id="later">Did you start without a domain?</h2>
+          <p>Then your test song has a free address. When you want to add all your music, give your storage a domain:</p>
+          <ol>
+            <li><a href="#domain">Buy a domain</a>, as in step 2. Use the same Cloudflare account.</li>
+            <li>In MSP, open <a href="/add#place">Where will your music live?</a></li>
+            <li>Type your domain, and choose <strong>Connect again</strong>.</li>
+            <li>Choose <strong>Send my music</strong>. Your song is there already, so this is quick.</li>
+          </ol>
+          <p>The music apps do not know the free address, so nothing breaks. Now you can add all your songs, and tell the apps.</p>
+        </section>
+
+        <details className="start-details">
+        <summary>Do it all by hand, without “Connect Cloudflare”</summary>
+        <p>Use this only if the connection from MSP does not work for you. First do steps 1 and 2 above.</p>
+        <section>
+          <h2>Make a bucket</h2>
           <p>A bucket is the place in R2 that holds all your files. Everyone will be able to open each file in it, so put only files for your releases there.</p>
           <ol>
             <li>Go back to <Outside href="https://dash.cloudflare.com/?to=/:account/r2/overview">R2 Object Storage</Outside>, and choose <strong>Create bucket</strong>.</li>
@@ -164,7 +191,7 @@ export function R2GuidePage() {
         </section>
 
         <section>
-          <h2>4. Connect your domain</h2>
+          <h2>Connect your domain by hand</h2>
           <ol>
             <li>In your bucket, choose <strong>Settings</strong>.</li>
             <li>Next to <strong>Custom Domains</strong>, choose <strong>Add</strong>.</li>
@@ -172,7 +199,7 @@ export function R2GuidePage() {
             <li>Choose <strong>Continue</strong>, then <strong>Connect Domain</strong>.</li>
             <li>Wait some minutes, until it says <strong>Active</strong>.</li>
           </ol>
-          <Shot name="bucket-settings" what="1. Settings. 2. Add your domain. 3. Add the CORS policy, which is step 5." />
+          <Shot name="bucket-settings" what="1. Settings. 2. Add your domain. 3. Add the CORS policy, which is the next part." />
           <p>Does Cloudflare show you a help page here? Then this account has no domain yet. Go back to step 2.</p>
           <details className="start-details">
             <summary>Do you only want to try it, with no domain yet?</summary>
@@ -182,7 +209,7 @@ export function R2GuidePage() {
         </section>
 
         <section>
-          <h2>5. Let music players open your files</h2>
+          <h2>Let music players open your files</h2>
           <ol>
             <li>In the same settings, next to <strong>CORS Policy</strong>, choose <strong>Add</strong>.</li>
             <li>Take out the text that is there.</li>
@@ -194,7 +221,7 @@ export function R2GuidePage() {
         </section>
 
         <section>
-          <h2>6. Upload your music</h2>
+          <h2>Upload your music by hand</h2>
           <ol>
             <li>In MSP, choose <strong>On my website, where I can upload a folder</strong>. Type your domain: <code>https://music.yourband.com</code></li>
             <li>Download your ZIP file, and open it. The folder <code>music</code> is in it.</li>
@@ -205,10 +232,12 @@ export function R2GuidePage() {
         </section>
 
         <section>
-          <h2>Now go back to MSP</h2>
+          <h2>Go back to MSP</h2>
           <p>Choose <strong>Check my files</strong>. When everything is online, tell the music apps.</p>
           <p>For your next release, MSP makes a new ZIP file. Upload its folder <code>music</code> over the old one.</p>
         </section>
+        </details>
+
         <section>
           <h2>Other places that work</h2>
           <p>{OTHER_HOSTS.length > 0

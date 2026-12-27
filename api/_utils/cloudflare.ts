@@ -1,10 +1,11 @@
 import { randomBytes } from 'node:crypto';
+import { setTimeout as wait } from 'node:timers/promises';
 import { MUSIC_WORKER } from './musicWorker.js';
 import { USER_AGENT } from './userAgent.js';
 
 /**
  * What MSP does in an artist's own Cloudflare account after they press "Authorize": one bucket and one
- * small program, both named STORAGE_NAME. Nothing else in the account is read or changed, although the
+ * small program, both named STORAGE_NAME, and the address of that program on the artist's domain. Nothing else in the account is read or changed, although the
  * permission covers all of its storage and programs. Keep it so: an artist can have a live site there.
  */
 const DASH = 'https://dash.cloudflare.com/oauth2';
@@ -18,7 +19,7 @@ const KEY_LIFE_MS = 12 * 3600_000;
 const TIMEOUT_MS = 15_000;
 
 /** What went wrong, as a word that the page has a text for. */
-export type StorageProblem = 'expired' | 'no-account' | 'accounts' | 'r2-off' | 'email' | 'name-taken' | 'refused';
+export type StorageProblem = 'expired' | 'no-account' | 'accounts' | 'r2-off' | 'email' | 'name-taken' | 'no-domain' | 'domain-taken' | 'refused';
 export class StorageError extends Error {
   readonly problem: StorageProblem;
   constructor(problem: StorageProblem) {
@@ -131,6 +132,41 @@ async function accountName(cf: Call, account: string, artist: string): Promise<s
   });
 }
 
+/** A plain host name, in small letters. */
+export const DOMAIN = /^(?=.{4,240}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
+/** The record of a new address needs a moment. A browser that asks before that keeps "no such address" for half an hour. */
+const RECORD_MS = 5000;
+
+/**
+ * The address on the artist's own domain, or null when they have none here. A name in front of the
+ * domain, because the domain itself can have a website. DO NOT let Cloudflare override anything: both
+ * switches are false, so an address that is in use stays as it is.
+ */
+async function ownAddress(cf: Call, account: string, domain: string): Promise<string | null> {
+  const path = `${account}/workers/domains`;
+  const all = await cf<{ hostname: string; service: string }[]>('GET', `${path}?service=${STORAGE_NAME}`);
+  const ours = all.filter(({ service }) => service === STORAGE_NAME).map(({ hostname }) => hostname);
+  if (!domain) return ours[0] ?? null;
+  // The page sends the whole address when it connects again.
+  const names = /^(?:msp-)?music\.[^.]+\./.test(domain) ? [domain] : [`music.${domain}`, `${STORAGE_NAME}.${domain}`];
+  const old = names.find(name => ours.includes(name));
+  if (old) return old;
+  for (const hostname of names) {
+    try {
+      await cf('PUT', path, { hostname, service: STORAGE_NAME, override_existing_origin: false, override_existing_dns_record: false });
+      await wait(RECORD_MS);
+      return hostname;
+    } catch (error) {
+      if (!(error instanceof CfError) || error.status >= 500) throw error;
+      // 100116: another program has it. 100117: it has a DNS record.
+      if (error.status === 409 || error.codes.some(code => code === 100116 || code === 100117)) continue;
+      console.error('storage-connect:', error.message);
+      throw new StorageError('no-domain');
+    }
+  }
+  throw new StorageError('domain-taken');
+}
+
 export interface Storage {
   /** The public address of the bucket. The folder `music` is in it. */
   site: string;
@@ -139,20 +175,21 @@ export interface Storage {
 }
 
 /** Safe to repeat: a second time it finds the same storage and only makes a new key. */
-export async function makeStorage(token: string, artist: string): Promise<Storage> {
+export async function makeStorage(token: string, artist: string, domain = ''): Promise<Storage> {
   try {
-    return await setUp(caller(token), artist);
+    return await setUp(caller(token), artist, domain);
   } catch (error) {
     throw error instanceof CfError && error.codes.includes(10034) ? new StorageError('email') : error;
   }
 }
 
-async function setUp(cf: Call, artist: string): Promise<Storage> {
+async function setUp(cf: Call, artist: string, domain: string): Promise<Storage> {
   const account = `/accounts/${await onlyAccount(cf)}`;
   await makeBucket(cf, account);
   const key = randomBytes(32).toString('base64url');
   await putWorker(cf, account, key);
   const name = await accountName(cf, account, artist);
   await cf('POST', `${account}/workers/scripts/${STORAGE_NAME}/subdomain`, { enabled: true, previews_enabled: false });
-  return { site: `https://${STORAGE_NAME}.${name}.workers.dev`, key };
+  const own = await ownAddress(cf, account, domain);
+  return { site: `https://${own ?? `${STORAGE_NAME}.${name}.workers.dev`}`, key };
 }

@@ -1,4 +1,4 @@
-import type { Sending } from '../../utils/cloudStorage';
+import { isFreeAddress, type Sending } from '../../utils/cloudStorage';
 import type { StorageLink } from './useStorage';
 import { megabytes, PERMISSION } from './words';
 
@@ -33,7 +33,7 @@ export function SendStep({ address, link, kept, sending, sent, tooMany, disabled
       <p>Its address is <code>{address}</code>. {!sending && <a href="#place">Another place?</a>}</p>
       {!sending && tooMany && (
         <div className="start-note" role="status">
-          <p><strong>This free address is for a test with one song.</strong> For all your music you need a domain of your own.</p>
+          <p><strong>This free address is for a test with one song.</strong> For all your music you need a domain of your own. Did you buy one? <a href="#place">Connect it here</a>.</p>
           <p>To test it now, first keep a copy of your work below. Then <a href={tooMany}>take out all songs but one</a>.</p>
         </div>
       )}
@@ -43,14 +43,14 @@ export function SendStep({ address, link, kept, sending, sent, tooMany, disabled
       ) : (
         <>
           <p>{sent ? 'To send a change, connect again.' : 'Connect again first. Cloudflare does not ask for your password if you are still signed in there.'}</p>
-          <button type="button" className={`btn ${sent ? 'btn-secondary' : 'btn-primary'}`} disabled={disabled || !link.client || !kept || link.busy !== null} onClick={link.connect}>{link.busy ? 'Opening Cloudflare…' : 'Connect Cloudflare'}</button>
+          <button type="button" className={`btn ${sent ? 'btn-secondary' : 'btn-primary'}`} disabled={disabled || !link.client || !kept || link.busy !== null} onClick={() => link.connect(isFreeAddress(address) ? '' : new URL(address).hostname)}>{link.busy ? 'Opening Cloudflare…' : 'Connect Cloudflare'}</button>
         </>
       ))}
       {sending && (
         <div className="drop-sending">
           <p className="drop-busy" role="status">{sending.now === null ? 'Cloudflare makes your address…' : `Sending your music: file ${sending.now + 1} of ${sending.files.length}`}</p>
           {sending.now === null ? <progress className="drop-bar" aria-label="Cloudflare makes your address" /> : <progress className="drop-bar" aria-label="All files" value={sending.all} max={1} />}
-          <p>{sending.now === null ? 'The first time, this takes about 2 minutes. MSP then sends your songs by itself.' : `${percent(sending.all)} of ${megabytes(total)}.`} Leave this page open.</p>
+          <p>{sending.now === null ? 'The first time, this takes some minutes. MSP then sends your songs by itself.' : `${percent(sending.all)} of ${megabytes(total)}.`} Leave this page open.</p>
           <ul className="drop-checks">
             {sending.files.map(({ label }, i) => {
               const now = sending.now ?? -1;

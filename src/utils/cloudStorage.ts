@@ -4,6 +4,7 @@
 // (api/storage-connect.ts) makes the storage and answers with an address and a key for uploads. The files
 // go from this browser straight to that address. Keep the key in memory only.
 import { apiFetch } from './api';
+import { musicFolderUrl } from './dropRelease';
 import type { MusicFile } from './dropZip';
 
 const SIGN_IN = 'https://dash.cloudflare.com/oauth2/auth';
@@ -16,6 +17,15 @@ export type Connected = { storage: Storage } | { problem: string };
 
 /** The storage that MSP made, at Cloudflare's free address. Cloudflare means that address for tests only. */
 export const isFreeAddress = (site: string): boolean => /^https:\/\/msp-music\.[a-z0-9-]+\.workers\.dev(\/|$)/.test(site);
+/** The address that MSP makes on the artist's domain (ownAddress() in api/_utils/cloudflare.ts). */
+const isOwnAddress = (site: string): boolean => /^https:\/\/(?:msp-)?music\.(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]+$/.test(site);
+/** Does MSP send the files itself? `cloud`: the storage that the artist connected last. */
+export const isDirect = (site: string, cloud?: string): boolean => isFreeAddress(site) || (!!cloud && musicFolderUrl(site) === musicFolderUrl(cloud));
+/** What the artist typed, as a plain domain: "https://www.YourBand.com/" is "yourband.com". Null when it is none. */
+export function plainDomain(typed: string): string | null {
+  const host = typed.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[/?#].*$/, '').replace(/^www\./, '').replace(/\.$/, '');
+  return /^(?=.{4,240}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/.test(host) ? host : null;
+}
 /** The free address is for a test with one song (Chad, 2026-12-24). All the music needs a domain of the artist. */
 export const isOverFreeLimit = (site: string, songs: number): boolean => isFreeAddress(site) && songs > 1;
 
@@ -34,35 +44,37 @@ const random = (): string => base64url(crypto.getRandomValues(new Uint8Array(32)
 const redirect = (): string => `${window.location.origin}/add`;
 
 /** The address of Cloudflare's sign-in page. The page goes there next. */
-export async function signInUrl({ clientId, scopes }: Client): Promise<string> {
+export async function signInUrl({ clientId, scopes }: Client, domain = ''): Promise<string> {
   const state = random();
   const verifier = random();
-  sessionStorage.setItem(PENDING, JSON.stringify({ state, verifier }));
+  sessionStorage.setItem(PENDING, JSON.stringify({ state, verifier, domain }));
   const challenge = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
   return `${SIGN_IN}?${new URLSearchParams({
     response_type: 'code', client_id: clientId, redirect_uri: redirect(), scope: scopes, state, code_challenge: challenge, code_challenge_method: 'S256'
   })}`;
 }
 
-export interface SignInAnswer { code: string; verifier: string }
+/** `domain`: what the artist typed before the sign-in, or ''. */
+export interface SignInAnswer { code: string; verifier: string; domain: string }
 
 /**
  * What Cloudflare sent back in the address, or null when this is no return from there. Takes it out of
  * the address and out of the browser: it works once. `problem`: the artist stopped, or this browser did
  * not ask for it.
  */
-export function takeAnswer(): SignInAnswer | { problem: string } | null {
+export function takeAnswer(): SignInAnswer | { problem: string; domain: string } | null {
   const params = new URLSearchParams(window.location.search);
   const code = params.get('code');
   if (!params.has('state') || (!code && !params.has('error'))) return null;
   window.history.replaceState(null, '', `${window.location.pathname}${window.location.hash}`);
-  let pending: { state?: unknown; verifier?: unknown } | null = null;
+  let pending: { state?: unknown; verifier?: unknown; domain?: unknown } | null = null;
   try {
     pending = JSON.parse(sessionStorage.getItem(PENDING) ?? 'null');
     sessionStorage.removeItem(PENDING);
   } catch { /* as if nothing was asked */ }
-  if (!pending || pending.state !== params.get('state') || typeof pending.verifier !== 'string') return { problem: PROBLEMS.expired };
-  return code ? { code, verifier: pending.verifier } : { problem: params.get('error') === 'access_denied' ? 'You stopped on the page of Cloudflare. Nothing changed there.' : PROBLEMS.refused };
+  const domain = typeof pending?.domain === 'string' ? pending.domain : '';
+  if (!pending || pending.state !== params.get('state') || typeof pending.verifier !== 'string') return { problem: PROBLEMS.expired, domain };
+  return code ? { code, verifier: pending.verifier, domain } : { domain, problem: params.get('error') === 'access_denied' ? 'You stopped on the page of Cloudflare. Nothing changed there.' : PROBLEMS.refused };
 }
 
 const PROBLEMS: Record<string, string> = {
@@ -72,18 +84,20 @@ const PROBLEMS: Record<string, string> = {
   'r2-off': 'The storage is not on in this Cloudflare account. Do step 1 of the guide, “Turn on R2”, then connect again.',
   email: 'Cloudflare wants to know that your email address is yours. Look for its email, and choose the link in it. Then connect again.',
   'name-taken': 'This account already has a program with the name “msp-music” that MSP did not make. MSP did not change it. Use another Cloudflare account for your music.',
+  'no-domain': 'Cloudflare does not find this domain in your account. Look at the spelling, and choose the account in which you bought it. A domain that you bought a moment ago can need some minutes. A domain from another company works only when Cloudflare manages it.',
+  'domain-taken': 'Your domain already uses the names “music” and “msp-music” for something else. MSP did not change them. Free one of them in Cloudflare, or use another domain.',
   refused: 'Cloudflare did not let MSP make the storage. Connect again. If it fails again, look on the Cloudflare website for a message about your account.'
 };
 
 /** Makes the storage, or finds it again. That takes some seconds. */
-export async function makeStorage({ code, verifier }: SignInAnswer, artist: string): Promise<Connected> {
+export async function makeStorage({ code, verifier, domain }: SignInAnswer, artist: string): Promise<Connected> {
   try {
     const response = await apiFetch('/api/storage-connect', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, verifier, redirect: redirect(), artist: artist.slice(0, 300) })
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, verifier, redirect: redirect(), artist: artist.slice(0, 300), domain })
     });
     if (response.status === 429) return { problem: 'You connected many times. Wait an hour, then connect again.' };
     const { site, key, problem } = await response.json() as Record<string, unknown>;
-    if (response.ok && typeof site === 'string' && isFreeAddress(site) && typeof key === 'string') return { storage: { site, key } };
+    if (response.ok && typeof site === 'string' && (isFreeAddress(site) || isOwnAddress(site)) && typeof key === 'string') return { storage: { site, key } };
     return { problem: PROBLEMS[String(problem)] ?? PROBLEMS.refused };
   } catch {
     return { problem: 'MSP got no answer. Look at your internet connection, then connect again.' };
@@ -127,8 +141,8 @@ function put(url: string, file: Blob, headers: Record<string, string>, onPart: (
 
 interface SendTools { fetch?: typeof fetch; put?: typeof put; wait?: typeof wait; now?: () => number }
 
-/** A new name at Cloudflare has no certificate for about two minutes. */
-const ADDRESS_MS = 6 * 60_000;
+/** A new name at Cloudflare has no certificate for some minutes. */
+const ADDRESS_MS = 10 * 60_000;
 /** For some seconds after a sign-in, the program can still know only the key before this one. */
 const NEW_KEY_MS = 60_000;
 

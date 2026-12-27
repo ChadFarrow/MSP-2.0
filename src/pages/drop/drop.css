@@ -21,7 +21,7 @@
 .drop-big { font-size: 1.35rem; font-weight: 600; color: var(--text-primary); }
 .drop-over { outline: 3px solid var(--accent-primary); outline-offset: 6px; border-radius: var(--radius-lg); background: var(--accent-bg-subtle); }
 .start-page .drop-first { grid-template-columns: minmax(0, 1fr) minmax(20rem, 25rem); gap: 4.5rem; align-items: center; padding: 1.5rem 0 3.5rem; }
-.start-page .drop-first h1 { max-width: 14ch; margin-bottom: 1.25rem; font-size: clamp(2.1rem, 4.6vw, 3.5rem); line-height: 1.05; letter-spacing: -.025em; }
+.start-page .drop-first h1 { max-width: 14ch; text-wrap: balance; margin-bottom: 1.25rem; font-size: clamp(2.1rem, 4.6vw, 3.5rem); line-height: 1.05; letter-spacing: -.025em; }
 .start-page .drop-first form > p { max-width: 34rem; margin-bottom: 1.5rem; }
 .drop-first .drop-go { gap: .75rem 1.5rem; }
 .drop-first .start-link { min-height: 44px; }

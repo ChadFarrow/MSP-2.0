@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import type { PublisherFeed } from '../../../types/feed';
 import { Section } from '../../Section';
+import { FieldNameContext } from '../../fieldName';
 import { InfoIcon } from '../../InfoIcon';
+import { LiveStatus } from '../../LiveStatus';
 import { useNostr } from '../../../store/nostrStore';
 import { useFeed } from '../../../store/feedStore';
 import { useExperimental } from '../../../store/experimentalStore';
@@ -127,13 +129,15 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
       updatingCatalog: 'pending'
     });
 
+    // The step that was reached: `progress` in this closure is the one before the press.
+    let currentStep: PublishProgress['step'] | undefined;
     const result = await publishPublisherFeed(publisherFeed, {
       hostCatalogFeeds: false,
       updateCatalogFeeds: updateCatalogFeeds && publisherFeed.remoteItems.length > 0,
       linkNostr: isLoggedIn,
       nostrPubkey: nostrState.user?.pubkey,
       addParty: showBeta,
-      onProgress: setProgress
+      onProgress: next => { currentStep = next.step; setProgress(next); }
     });
 
     setPublishResult(result);
@@ -158,7 +162,6 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
       }
     } else {
       // Set error state on the current step
-      const currentStep = progress?.step;
       setStepStates(prev => ({
         ...prev,
         ...(currentStep === 'hosting' && { hosting: 'error' }),
@@ -295,23 +298,26 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
       {!isPublishing && (
         <div style={{ marginBottom: '16px' }}>
           {publisherFeed.remoteItems.length > 0 && (
-            <label style={{
+            <div style={{
               display: 'flex',
               alignItems: 'center',
               gap: '8px',
               marginBottom: '8px',
-              cursor: 'pointer',
               fontSize: '14px'
             }}>
-              <input
-                type="checkbox"
-                checked={updateCatalogFeeds}
-                onChange={(e) => setUpdateCatalogFeeds(e.target.checked)}
-                style={{ width: '16px', height: '16px' }}
-              />
-              <span>Add publisher references to catalog feeds</span>
-              <InfoIcon text="Adds a <podcast:publisher> tag to each catalog feed, linking them back to this publisher feed. MSP-hosted feeds you own are updated automatically. Other feeds are skipped: get their new version from Download Catalog and upload it to their host." />
-            </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={updateCatalogFeeds}
+                  onChange={(e) => setUpdateCatalogFeeds(e.target.checked)}
+                  style={{ width: '16px', height: '16px' }}
+                />
+                <span id="publisher-references-label">Add publisher references to catalog feeds</span>
+              </label>
+              <FieldNameContext.Provider value="publisher-references-label">
+                <InfoIcon text="Adds a <podcast:publisher> tag to each catalog feed, linking them back to this publisher feed. MSP-hosted feeds you own are updated automatically. Other feeds are skipped: get their new version from Download Catalog and upload it to their host." />
+              </FieldNameContext.Provider>
+            </div>
           )}
 
         </div>
@@ -379,6 +385,7 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
           </p>
           <input
             type="text"
+            aria-label="Edit token"
             value={pendingHostedInfo.editToken}
             readOnly
             onClick={(e) => (e.target as HTMLInputElement).select()}
@@ -417,20 +424,31 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
         </div>
       )}
 
-      {/* Error Display */}
-      {publishResult && !publishResult.success && (
-        <div style={{
-          marginBottom: '16px',
-          padding: '12px',
-          backgroundColor: 'rgba(239, 68, 68, 0.1)',
-          borderRadius: '8px',
-          border: '1px solid var(--danger-color)'
-        }}>
-          <p style={{ fontSize: '14px', color: 'var(--danger-color)' }}>
-            {publishResult.error || 'An error occurred during publishing'}
-          </p>
-        </div>
-      )}
+      {/* Error Display. The steps above show the progress to the eye; here it is spoken. */}
+      <LiveStatus>
+        {isPublishing && <span className="spoken-only">{progress?.message || 'Publishing...'}</span>}
+        {!isPublishing && publishResult?.success && (
+          <span className="spoken-only">
+            The publisher feed is published.
+            {publishResult.piStatus === 'failed' && ' Podcast Index could not be notified.'}
+            {!!publishResult.catalogUpdateResults?.length && ` Publisher references: ${getCatalogUpdateSummary()}.`}
+          </span>
+        )}
+        {publishResult && !publishResult.success && (
+          <div style={{
+            marginBottom: '16px',
+            padding: '12px',
+            backgroundColor: 'rgba(239, 68, 68, 0.1)',
+            borderRadius: '8px',
+            border: '1px solid var(--danger-color)'
+          }}>
+            {/* Not red: on the red ground that has only 4.3:1 in the dark theme. */}
+            <p style={{ fontSize: '14px', color: 'var(--text-primary)' }}>
+              ⚠ {publishResult.error || 'An error occurred during publishing'}
+            </p>
+          </div>
+        )}
+      </LiveStatus>
 
       {/* Publish Button */}
       <button
@@ -461,7 +479,7 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
         }}>
           {/* Feed URL */}
           <div style={{ marginBottom: '12px' }}>
-            <label style={{
+            <label htmlFor="publish-feedUrl" style={{
               display: 'flex',
               alignItems: 'center',
               gap: '8px',
@@ -476,7 +494,7 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
                   fontSize: '11px',
                   padding: '2px 6px',
                   backgroundColor: 'rgba(139, 92, 246, 0.2)',
-                  color: '#a78bfa',
+                  color: 'var(--accent-secondary)',
                   borderRadius: '4px'
                 }}>
                   Linked to Nostr
@@ -485,6 +503,7 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
             </label>
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
               <input
+                id="publish-feedUrl"
                 type="text"
                 value={feedUrl || publishResult?.feedUrl || ''}
                 readOnly
@@ -513,26 +532,26 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
           {/* Podcast Index Link */}
           {(publishResult?.piPageUrl || publishResult?.piStatus === 'pending' || publishResult?.piStatus === 'failed') && (
             <div style={{ paddingTop: '12px', borderTop: '1px solid var(--border-color)' }}>
-              <label style={{
+              <div style={{
                 display: 'block',
                 marginBottom: '4px',
                 fontSize: '13px',
                 color: 'var(--text-secondary)'
               }}>
                 Podcast Index
-              </label>
+              </div>
               {publishResult.piPageUrl ? (
                 <a
                   href={publishResult.piPageUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{ fontSize: '14px', color: '#3b82f6', wordBreak: 'break-all' }}
+                  style={{ fontSize: '14px', color: 'var(--link-color)', wordBreak: 'break-all' }}
                 >
                   {publishResult.piPageUrl}
                 </a>
               ) : publishResult.piStatus === 'failed' ? (
                 <p style={{ fontSize: '13px', color: 'var(--danger-color)', margin: 0 }}>
-                  Failed to notify Podcast Index. Feed was hosted successfully — you can retry via Save → Submit to PodcastIndex.
+                  ⚠ Failed to notify Podcast Index. Feed was hosted successfully — you can retry via Save → Submit to PodcastIndex.
                 </p>
               ) : (
                 <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: 0 }}>
@@ -580,10 +599,10 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
                   alignItems: 'center',
                   justifyContent: 'center',
                   fontSize: '12px',
-                  backgroundColor: catalogResultTone(result.status) === 'ok' ? 'var(--success-color)' :
+                  backgroundColor: catalogResultTone(result.status) === 'ok' ? 'var(--button-success-bg)' :
                     catalogResultTone(result.status) === 'neutral' ? 'var(--text-secondary)' :
-                      'var(--danger-color)',
-                  color: 'white'
+                      'var(--button-danger-bg)',
+                  color: catalogResultTone(result.status) === 'neutral' ? 'var(--bg-primary)' : 'white'
                 }}>
                   {result.status === 'updated' ? '✓' :
                     result.status === 'downloaded' ? '↓' :

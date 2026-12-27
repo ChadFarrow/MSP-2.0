@@ -28,7 +28,7 @@ const mspLogo = '/msp-logo-192.png';
 type View = 'start' | 'music' | 'songs' | 'place' | 'online' | 'done';
 const STEPS: { view: View; name: string }[] = [{ view: 'place', name: 'Your storage' }, { view: 'songs', name: 'Your songs' }, { view: 'online', name: 'Put it online' }];
 const TITLES: Record<Exclude<View, 'done'>, string> = {
-  start: 'Put your music in open music apps', music: 'Your music', songs: 'Is this right?', place: 'Connect your Cloudflare', online: 'Put it online'
+  start: 'Put your music in decentralized music apps', music: 'Your music', songs: 'Is this right?', place: 'Connect your Cloudflare', online: 'Put it online'
 };
 const SAMPLE = ['01-first-light.mp3', '02-slow-train-home.mp3', '03-kitchen-radio.mp3', 'cover.jpg'];
 

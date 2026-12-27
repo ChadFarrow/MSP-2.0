@@ -4,7 +4,7 @@ Read before changing anything in `api/` that fetches a user-supplied URL, rate-l
 
 ## Dependencies
 
-- `fast-xml-parser` is the only dependency that parses untrusted input (any host's feed, in the user's browser), so its advisories are urgent. Build-tool advisories (`rollup`, `postcss`, `esbuild`, `tar`) never reach the app; don't force them through.
+- `fast-xml-parser` is the only dependency that parses untrusted input (any host's feed, in the user's browser and, since `/api/v1/published`, on the server), so its advisories are urgent. Build-tool advisories (`rollup`, `postcss`, `esbuild`, `tar`) never reach the app; don't force them through.
 - Update one package at a time, check the lockfile diff size, run `npm run build` after each (a bulk toolchain update once broke `tsc`; `npm ci` recovers). Prefer updates inside the semver range.
 - Not even a plain `npm audit fix` (no `--force`): on 2026-12-10 it lifted `@vercel/node` 5.5.16 → 5.10.2 (a 2,230-line lockfile diff, 36 packages removed), and over the old `node_modules` it deleted `.bin/tsc` — the Vercel build trap in `CLAUDE.md` "Deployment". Use `npm update <pkg>` for each advisory, and check `node_modules/.bin/tsc` after it.
 - Code must work across the whole `^` range: the Desktop App fork's lockfile resolves it differently. Library hooks take exactly the documented arguments (the one-argument `sha256` hook in `api/_utils/adminAuth.ts`: `@noble/secp256k1` 3.1 passes two, and the extra `undefined` failed every NIP-98 signature).
@@ -66,7 +66,7 @@ Seven guards replaced the old allowlist; dropping one of 1-6 reopens an SSRF rea
 
 ## Rate limits (`_utils/rateLimiter.ts`)
 
-One shared `Map`: always prefix the key, or two endpoints share a bucket and one trips on the other's traffic. Per hour unless noted: `pisearch:` 300, `pisubmit:` 30, `pubnotify:` 60, `podping:` 10, `podping-verify:` 60, `verify-feed-url:` 30, `proxy-feed:` 60, `media-size:` 120, `place-search:` 30 per 10 min, `feed-guard:` 60, `boost-ingest:` 600, `boost-chart:` 120, `magiclink:ip:` and `magiclink:email:` 5 per 15 min.
+One shared `Map`: always prefix the key, or two endpoints share a bucket and one trips on the other's traffic. Per hour unless noted: `pisearch:` 300, `pisubmit:` 30, `pubnotify:` 60, `podping:` 10, `podping-verify:` 60, `verify-feed-url:` 30, `proxy-feed:` 60, `media-size:` 120, `place-search:` 30 per 10 min, `feed-guard:` 60, `boost-ingest:` 600, `boost-chart:` 120, `magiclink:ip:` and `magiclink:email:` 5 per 15 min, `build-feed:` 60, `published:` 60 feeds, `outside:<host>` 600 requests to one host for all callers of `/api/v1`.
 
 - Per warm lambda, not global. They stop casual abuse, not attackers; real limits need shared state.
 - No limit: `/api/hosted` and `/api/hosted/{id}` (all verbs), `/api/auth/verify`, `/api/account/feeds`, `/api/feed/{npub}/{guid}` (3 relay sockets), `/api/boosts/coverage`, `/api/admin/*`, `/api/op3check`.
@@ -75,7 +75,7 @@ One shared `Map`: always prefix the key, or two endpoints share a bucket and one
 
 - `applyCors(req, res, { methods, headers?, public? })`: restricted mode echoes an `ALLOWED_ORIGINS` entry (MSP hosts, Tauri webviews, local Vite); `public: true` sends `*`. Call it before the method check so errors carry the header, or browsers report "Failed to fetch".
 - Byte-identical to the Desktop App fork's copy (the sync keeps the fork's version of a differing file). Change both together.
-- Public: every endpoint the WordPress plugin calls from artists' own domains (`pisearch`, `pisubmit`, `pubnotify`, `podping`, `podping-verify`, `verify-feed-url`, `hosted/index`, `hosted/[feedId]`, `account/feeds`, `auth/magic-link`, `auth/verify`; pinned by `api/cors-public.test.ts`). Safe only because auth is request headers, never cookies; an endpoint that reads a cookie must leave the list. The file's "read-only endpoints only" comment is out of date.
+- Public: every endpoint the WordPress plugin calls from artists' own domains (`pisearch`, `pisubmit`, `pubnotify`, `podping`, `podping-verify`, `verify-feed-url`, `hosted/index`, `hosted/[feedId]`, `account/feeds`, `auth/magic-link`, `auth/verify`), and `/api/v1/*`, which any page may call (all pinned by `api/cors-public.test.ts`). Safe only because auth is request headers, never cookies; an endpoint that reads a cookie must leave the list. The file's "read-only endpoints only" comment is out of date.
 - Never public: `proxy-feed`, `place-search` (it spends MSP's share of OpenStreetMap's search) and the admin and boost endpoints.
 
 ## Feed URL validation

@@ -1,7 +1,7 @@
 // The file size of a track's main file (<enclosure length>): which file it
 // belongs to, and whether it is a guess. Pure, so it runs under unit tests in node.
-import type { Track, TrackEnclosure } from '../types/feed';
-import { ESTIMATED_BYTES_PER_SECOND, FALLBACK_MEDIA_BYTES, getAudioMimeType, hhmmssToSeconds, isKnownAudioFormat } from './audioUtils';
+import type { Track, TrackEnclosure } from '../types/feed.js';
+import { ESTIMATED_BYTES_PER_SECOND, FALLBACK_MEDIA_BYTES, getAudioMimeType, hhmmssToSeconds, isKnownAudioFormat } from './audioUtils.js';
 
 /**
  * What changes when the user edits a track's media URL (each keystroke is one

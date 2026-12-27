@@ -1,10 +1,10 @@
 // MSP 2.0 - XML Generator for Demu RSS Feeds
-import type { Album, Track, Person, ValueBlock, ValueRecipient, Funding, PublisherFeed, RemoteItem, PublisherReference, BaseChannelData, PodcastImage, PodcastLocation, AlternateEnclosure } from '../types/feed';
-import { DEFAULT_TRANSCRIPT_TYPE } from '../types/feed';
-import { formatRFC822Date } from './dateUtils';
-import { publisherParties } from './publisherParties';
-import { MSP_GENERATOR } from './feedFormat';
-import { locationList } from './location';
+import type { Album, Track, Person, ValueBlock, ValueRecipient, Funding, PublisherFeed, RemoteItem, PublisherReference, BaseChannelData, PodcastImage, PodcastLocation, AlternateEnclosure } from '../types/feed.js';
+import { DEFAULT_TRANSCRIPT_TYPE } from '../types/feed.js';
+import { formatRFC822Date } from './dateUtils.js';
+import { publisherParties } from './publisherParties.js';
+import { MSP_GENERATOR } from './feedFormat.js';
+import { locationList } from './location.js';
 
 // Characters XML 1.0 forbids even when escaped: C0 controls other than tab,
 // LF and CR, U+FFFE/U+FFFF, and lone surrogates. One of them makes the whole

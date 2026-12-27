@@ -1,5 +1,5 @@
 // MSP 2.0 - Feed Type Definitions (Demu Template Compatible)
-import { MSP_GENERATOR } from '../utils/feedFormat';
+import { MSP_GENERATOR } from '../utils/feedFormat.js';
 
 // Feed type enum
 export type FeedType = 'album' | 'video' | 'publisher';
@@ -526,9 +526,18 @@ export const isCommunitySupport = (r: ValueRecipient): boolean =>
 export const hasUserRecipients = (recipients: ValueRecipient[]): boolean =>
   recipients.some(r => r.address && !isCommunitySupport(r));
 
+// The recipients of a value block after `added` joins them. A payee with an address takes
+// the place of the empty rows, and the first personal payee brings the support splits.
+// One rule for the album, track and publisher editors and for /api/v1/build-feed.
+export const withRecipientAdded = (current: ValueRecipient[], added: ValueRecipient): ValueRecipient[] => {
+  const kept = added.address ? current.filter(r => r.address) : current;
+  const isFirstPayee = added.address && !isCommunitySupport(added) && !hasUserRecipients(current);
+  return [...kept, added, ...(isFirstPayee ? createSupportRecipients(kept) : [])];
+};
+
 // Value blocks are kept at a 100% total, with the single personal recipient
 // absorbing whatever the community-support splits add up to.
-const SPLIT_TOTAL = 100;
+export const SPLIT_TOTAL = 100;
 
 const sumSupportSplits = (recipients: ValueRecipient[]): number =>
   recipients.filter(isCommunitySupport).reduce((sum, r) => sum + (r.split || 0), 0);

@@ -175,6 +175,9 @@ api/
 ├── hosted/
 │   ├── index.ts                    # Create/list hosted feeds
 │   └── [feedId].ts                 # Get/update/delete hosted feeds
+├── v1/
+│   ├── build-feed.ts               # Build a feed from JSON (public, beta)
+│   └── published.ts                # Announce a published MSP feed (public, beta)
 ├── example-feed.ts                 # Reference feed showing MSP's output
 ├── op3check.ts                     # Whether OP3 has stats for a GUID
 ├── pisearch.ts                     # Podcast Index search
@@ -190,6 +193,8 @@ api/
 Want to see what MSP actually produces? [`/api/example-feed`](https://musicsideproject.com/api/example-feed)
 serves a reference feed with Value 4 Value splits, person credits, track-level value
 overrides and lyrics.
+
+Building your own form, or using an AI agent? `POST /api/v1/build-feed` (beta, no key) turns plain JSON into the feed XML with the editor's own rules; [`llms.txt`](https://musicsideproject.com/llms.txt) has the guide.
 
 ## Development
 

@@ -1,4 +1,4 @@
-import { apiFetch } from './api';
+import { apiFetch } from './api.js';
 
 /** Longer than the endpoint's own deadline (TIMEOUT_MS in api/media-size.ts). */
 const TIMEOUT_MS = 12_000;

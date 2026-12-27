@@ -1,4 +1,4 @@
-import type { RemoteItem } from '../types/feed';
+import type { RemoteItem } from '../types/feed.js';
 
 // What a publisher is to its catalog: the artist, or a label. It is written as
 // `rel` on both sides of each publisher link — on the publisher feed's

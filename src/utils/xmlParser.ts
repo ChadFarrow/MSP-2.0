@@ -1,11 +1,11 @@
 // MSP 2.0 - XML Parser for importing Demu RSS Feeds
 import { XMLParser } from 'fast-xml-parser';
-import type { Album, Track, Person, PersonGroup, ValueRecipient, ValueBlock, Funding, PublisherFeed, RemoteItem, PublisherReference, BaseChannelData, PodcastImage, PodcastLocation, AlternateEnclosure, AlternateEnclosureSource, ServiceBlock } from '../types/feed';
-import { createEmptyTrack, LEGACY_MSP_NODE_PUBKEY, MSP_SUPPORT_RECIPIENT, DEFAULT_TRANSCRIPT_TYPE, migratePersonGroup } from '../types/feed';
-import { fromParties, samePublisher } from './publisherParties';
-import { areValueBlocksStrictEqual, arePersonsEqual } from './comparison';
-import { detectAddressType } from './addressUtils';
-import { MIN_PLAUSIBLE_MEDIA_BYTES } from './audioUtils';
+import type { Album, Track, Person, PersonGroup, ValueRecipient, ValueBlock, Funding, PublisherFeed, RemoteItem, PublisherReference, BaseChannelData, PodcastImage, PodcastLocation, AlternateEnclosure, AlternateEnclosureSource, ServiceBlock } from '../types/feed.js';
+import { createEmptyTrack, LEGACY_MSP_NODE_PUBKEY, MSP_SUPPORT_RECIPIENT, DEFAULT_TRANSCRIPT_TYPE, migratePersonGroup } from '../types/feed.js';
+import { fromParties, samePublisher } from './publisherParties.js';
+import { areValueBlocksStrictEqual, arePersonsEqual } from './comparison.js';
+import { detectAddressType } from './addressUtils.js';
+import { MIN_PLAUSIBLE_MEDIA_BYTES } from './audioUtils.js';
 
 // OP3 prefix pattern: https://op3.dev/e/ or https://op3.dev/e,pg=GUID/
 export const OP3_PREFIX_RE = /^https:\/\/op3\.dev\/e(?:,[^/]*)?\//;

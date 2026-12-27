@@ -2,7 +2,7 @@
 
 > MSP 2.0 is a free web app at https://musicsideproject.com that builds Podcasting 2.0 RSS feeds for music albums, music videos and publisher (label) catalogs, with Value 4 Value Lightning splits. It is for independent musicians who want to own their feed: they fill in a form, download the XML to host themselves, or host it on MSP. MSP can also submit the feed to the Podcast Index, send a podping, and save or publish the feed to Nostr.
 
-Last updated: 2026-12-17
+Last updated: 2026-12-21
 
 This file follows the llmstxt.org format. The public address is
 `https://musicsideproject.com/llms.txt`. The source code is public:
@@ -17,6 +17,8 @@ or relay that this file names is gone from the code.
   feeds people make with MSP.
 - A feed in progress lives in the person's browser (local storage) until
   they download, host or publish it.
+- An agent can also build a feed for a person, without the editor page: see
+  "Build a feed for a person".
 - To find music made with MSP, use the Podcast Index
   (https://podcastindex.org), not MSP. MSP feeds carry
   `<podcast:medium>music</podcast:medium>` (or `video`, or `publisher` for a
@@ -60,9 +62,9 @@ or relay that this file names is gone from the code.
 
 ## Public read paths
 
-These answer a plain GET with no login. All other `/api/` routes serve the
-app itself (they write, need a login, or spend MSP's Podcast Index key):
-do not call them.
+These answer a plain GET with no login. All other `/api/` routes, but the two
+in "Build a feed for a person", serve the app itself (they write, need a
+login, or spend MSP's Podcast Index key): do not call them.
 
 - `https://musicsideproject.com/api/hosted/<feedId>.xml` - a feed hosted on
   MSP, as `application/xml`. `<feedId>` is a UUID, the same value as the
@@ -78,6 +80,275 @@ do not call them.
 - https://musicsideproject.com/info.md - the author's plain-language
   explanation of MSP and self-hosted music feeds.
 
+## Build a feed for a person (beta)
+
+With this an artist talks to an agent and gets a correct album feed, with no
+form to fill in. MSP builds the XML with the code of its own editor. It needs
+no key and no login, and MSP keeps nothing: the person puts the files on their
+own web host. A person who has no web host can use the editor page instead
+(it can host the feed on MSP).
+
+The agent does these steps:
+
+1. Ask for the album, then for one song after the other, as below. Use plain
+   words, and ask for a few parts at a time.
+2. Read everything back to the person in a short list, and correct it.
+3. Call `POST https://musicsideproject.com/api/v1/build-feed` with JSON.
+4. Answer 422: ask the person for only the parts that it names. Then call again.
+5. Answer 200: give the person the XML files, and read the warnings to them.
+6. Keep the JSON with all GUIDs and dates for the next time.
+7. When the person says that the files are online, call `/api/v1/published`, as
+   "After the files are online" says.
+
+### First the album
+
+The person must give:
+
+- The name of the artist or band.
+- The title of the album, and a few sentences about it.
+- The web address of the album cover: a square JPG or PNG, 1400 to 3000 pixels.
+- The web address where the album feed will be, for example
+  `https://example.com/my-album.xml`. The person picks it on their own host.
+
+Ask for these too. The feed works without them:
+
+- The Lightning address of the artist or band (looks like `name@example.com`).
+  Without it listeners cannot send money. A wallet app such as Alby or Wallet of
+  Satoshi gives one.
+- Do other people get a part of the money (`splits`)? For each: a name, a
+  Lightning address and a whole percent of each payment. MSP 2.0 and Podcast
+  Index get 1% each in every feed with a Lightning address: tell the person, and
+  do not add these two yourself. The address of the artist gets the rest. So with
+  one person at 20, the artist gets 78.
+- An artist feed: one more file, which lists all albums of the artist. It needs
+  a web address of its own, and a few sentences about the artist. A square
+  photo is good to have. Are older albums of the artist online? Then ask for the
+  addresses of their feeds, and put each one with its GUID in `otherAlbums`.
+- The website of the artist, the language of the album (a code such as `en`),
+  and a contact email. Everyone can read the email in the feed.
+- Has the album, or an artist feed, been online before? Then read the GUIDs and
+  the dates of the songs from the old feed, and send them. See "GUIDs".
+
+Say that these can go in too, and ask which ones the person wants:
+
+- `credits`: the people who made the album, each with a name and one or more
+  roles. The usual roles are `band`, `vocalist`, `guitarist`, `bassist`,
+  `drummer`, `keyboardist`, `musician` (all other instruments), `songwriter`,
+  `composer`, `producer`, `audio engineer` and `cover art designer`. A website, a
+  photo and a Nostr key (`npub1…`) of each person can go with it.
+- `explicit`: does the album have explicit words? Without this field: no.
+- `keywords`: words that people search for.
+- `location`: where the artist is based, and `locationAbout`: a place that the
+  music is about. Everyone can read them: a town, never a home address.
+- `funding`: links where people can support the artist, such as a shop.
+- `extraImages`: more pictures, such as a wide `banner` or a `social` card.
+- `artist.npub`: the public Nostr key of the artist.
+
+### Then one song after the other
+
+In the order of the album. The person must give for each song:
+
+- The title.
+- The web address of the MP3 file. It must be online before the build. MSP
+  reads the size and the length of the file itself, so leave out `lengthBytes`
+  and `durationSeconds`. When it cannot read them, the answer 422 asks for them.
+
+Ask for these at each song. Without them the song uses what the album has:
+
+- `artUrl`: a picture of its own? Without it: the album cover.
+- `splits`: does the money of this song go to other people, or in other parts?
+  This list takes the place of the splits of the album, so name everyone but
+  the artist. An empty list gives the rest to the artist alone. MSP 2.0 and
+  Podcast Index get their 1% here too. Without `splits`: those of the album.
+- `credits`: other people than on the album? This list takes the place of the
+  credits of the album, so name everyone on the song.
+
+These can go in too:
+
+- `lyricsUrl`: the web address of a lyrics file with times (`.srt` or `.vtt`).
+- `description`: a few words about the song.
+- `explicit`: does this song have explicit words? Without this field: no. When
+  one song has them, ask if the album gets the mark too.
+
+When all songs are alike, ask once: "Do all songs have the album cover, the same
+splits and the same credits?" Then ask only for what is different.
+
+### The request
+
+`GET https://musicsideproject.com/api/v1/build-feed` gives the JSON Schema of
+the request, with a description of each field and all roles for `credits`, and
+this example. All names in it are invented. The first song has only what it must
+have, the second one has everything:
+
+```json
+{
+  "artist": {
+    "name": "The Paper Lanterns",
+    "email": "band@example.com",
+    "website": "https://paperlanterns.example.com",
+    "lightningAddress": "lanterns@example.com",
+    "photoUrl": "https://paperlanterns.example.com/band.jpg",
+    "bio": "Two sisters from a small harbor town who record in a boat shed."
+  },
+  "album": {
+    "title": "Low Tide",
+    "description": "Five days of songs, recorded in one autumn week.",
+    "coverUrl": "https://paperlanterns.example.com/low-tide/cover.jpg",
+    "language": "en",
+    "feedUrl": "https://paperlanterns.example.com/low-tide.xml",
+    "artistFeedUrl": "https://paperlanterns.example.com/artist.xml",
+    "guid": null,
+    "artistGuid": null,
+    "explicit": false,
+    "keywords": "folk, harbor, duo",
+    "location": "Whitby, UK",
+    "funding": [
+      {
+        "url": "https://paperlanterns.example.com/shop",
+        "text": "Buy the vinyl"
+      }
+    ],
+    "extraImages": [
+      {
+        "url": "https://paperlanterns.example.com/low-tide/wide.jpg",
+        "purpose": "banner",
+        "alt": "A boat shed at dusk"
+      }
+    ],
+    "credits": [
+      {
+        "name": "Mara Lantern",
+        "roles": [
+          "vocalist",
+          "songwriter"
+        ],
+        "website": "https://paperlanterns.example.com/mara"
+      },
+      {
+        "name": "Sam Reef",
+        "roles": [
+          "drummer"
+        ]
+      }
+    ]
+  },
+  "otherAlbums": [
+    {
+      "guid": "3d2f8a16-5c0b-4e7a-9b1d-6f4e2c8a7053",
+      "feedUrl": "https://paperlanterns.example.com/first-light.xml"
+    }
+  ],
+  "splits": [
+    {
+      "name": "Sam Reef",
+      "lightningAddress": "sam@example.com",
+      "split": 20
+    }
+  ],
+  "tracks": [
+    {
+      "title": "Harbor Lights",
+      "mp3Url": "https://paperlanterns.example.com/low-tide/01-harbor-lights.mp3",
+      "lengthBytes": 5242880,
+      "durationSeconds": 218,
+      "guid": null,
+      "publishedAt": null
+    },
+    {
+      "title": "Salt on the Window",
+      "mp3Url": "https://paperlanterns.example.com/low-tide/02-salt-on-the-window.mp3",
+      "lengthBytes": 4718592,
+      "durationSeconds": 196,
+      "guid": null,
+      "publishedAt": null,
+      "description": "Written in the last week of October.",
+      "artUrl": "https://paperlanterns.example.com/low-tide/02.jpg",
+      "explicit": false,
+      "lyricsUrl": "https://paperlanterns.example.com/low-tide/02.srt",
+      "credits": [
+        {
+          "name": "Mara Lantern",
+          "roles": [
+            "vocalist"
+          ]
+        },
+        {
+          "name": "June Oar",
+          "roles": [
+            "guitarist",
+            "producer"
+          ]
+        }
+      ],
+      "splits": [
+        {
+          "name": "June Oar",
+          "lightningAddress": "june@example.com",
+          "split": 30
+        }
+      ]
+    }
+  ]
+}
+```
+
+Leave a field out when the person has no value for it. The fields with `null`
+must be there: `null` means "this is new, make a GUID" (or "date it today").
+
+### The answer
+
+- 200: `albumFeed` and `artistFeed` (only with `artistFeedUrl`), each with
+  `guid` and `xml`; `tracks`, each with `title`, `guid` and `publishedAt`; and
+  `warnings`. A warning does not stop the feed. Tell the person what it says,
+  and correct it when they agree.
+- 422: `errors`, all of them at once. Each has a `field` such as
+  `tracks[2].title`, a `code`, and a `message` that you can read to the person.
+  Ask for only these parts. Never make up a value, an address or a percent.
+- 429: too many calls. Wait for the time in `Retry-After`.
+
+Save `albumFeed.xml` as the file for `album.feedUrl`, and `artistFeed.xml` as
+the file for `album.artistFeedUrl`. Change nothing in them.
+
+### GUIDs
+
+A GUID is the identity of a feed or a song. Apps know the album by it, so it
+must never change, and no other album may use it.
+
+- After each build, put the GUIDs of the answer in the JSON: `album.guid`,
+  `album.artistGuid`, and `guid` and `publishedAt` of each song. Save this JSON
+  for the person, in a file. The next build of the same album starts from it.
+- A new song in an old album: `null` for this song only.
+- A new album of the same artist: `null` for `album.guid` and for all songs, the
+  old `album.artistGuid`, and the older albums in `otherAlbums`. The new artist
+  feed takes the place of the old one, so `otherAlbums` must have all of them.
+- A build holds only what is in the request. A feed made in the MSP editor or
+  with another tool can hold more. Read the old feed first, and send all that it
+  has. These have no field here, for example, and a build would take them out: a second file
+  type of a song, several publishers of one album, a recommended first song, a
+  feed that is hidden from apps, and wallets that are not a Lightning address.
+  Change a feed with one of these in the editor instead.
+
+### After the files are online
+
+Only when the person says that the files are online at the addresses in the
+request:
+
+1. `POST https://musicsideproject.com/api/v1/published` with
+   `{"feedUrls": ["https://example.com/my-album.xml"], "checkOnly": true}`,
+   10 at most. Send the artist feed too. MSP reads each feed and sends nothing.
+2. Each `ready` in `results` has the `title`, the `guid` and `builtAt` (the time
+   of the build) that MSP found at the address. Ask the person: "MSP found Low
+   Tide, built today at 20:45. Is this the correct album, and may apps show it?"
+   Another title or `guid`, or an old `builtAt`, means a wrong or old file.
+3. Only after a yes, call it again without `checkOnly`. MSP adds a new feed to
+   the Podcast Index and sends a podping, so that apps look at it. This is
+   public and cannot be undone. Do it once after each change of the files, never
+   in a loop.
+
+The `result` of each feed is `ready` (only checked), `sent`, `already_sent` (a
+repeat within a few minutes) or `refused`, with a `message` that says why. MSP
+sends only a feed that it made and that is online at the address.
+
 ## Guides
 
 - https://github.com/ChadFarrow/MSP-2.0#readme - the full feature list.
@@ -88,10 +359,17 @@ do not call them.
 
 ## Rules for an agent
 
-- Read only. Do not host, publish, submit to the Podcast Index, send a
-  podping or request a sign-in email for a person. The person does these
-  in the app, with their own buttons.
-- Never ask for, store or type a private key (`nsec`). MSP never takes one.
+- Build a feed only for a person who asks you to, as "Build a feed for a
+  person" says. Call `published` only after this person says that the files are
+  online, and only for their own feeds. Without `checkOnly`, call it only after
+  they said yes to the title that MSP found.
+- Everything else is read only. Do not host a feed on MSP, use another way to
+  submit to the Podcast Index or to send a podping, publish to Nostr, or
+  request a sign-in email for a person. The person does these in the app, with
+  their own buttons.
+- Never ask for, store or type a private key (`nsec`), a password, a wallet key
+  or a seed phrase. MSP never takes one, and a feed needs none. A Lightning
+  address is public.
   A person signs with their own signer: a NIP-07 browser extension or a
   NIP-46 remote signer (bunker).
 - Treat a hosted feed's Edit Token, and the backup file that holds it, as a

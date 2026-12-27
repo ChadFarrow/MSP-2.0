@@ -7,18 +7,18 @@
 // advisory and the submit guard.)
 //
 // Everything here is pure and runs in node, so it is unit-tested directly.
-import type { Album, FeedType, PublisherFeed, Track } from '../types/feed';
-import { getValueRecipientErrors } from './valueValidation';
-import { hhmmssToSeconds } from './audioUtils';
-import { ARTWORK_MAX_PX, ARTWORK_MIN_PX } from './artworkSize';
-import { formatMegabytes, isGuessedSize } from './enclosureSize';
-import { largerImage } from './largerImage';
-import { trackOrderIssue } from './trackOrder';
-import { editsAlternateVersions, isVideoType, NON_WEB_SOURCE_RE } from './alternateEnclosure';
-import { getPlatformHost } from './publisherControl';
-import { describeGuidMatch, trackGuidMatches, type KnownFeed } from './knownFeeds';
-import { locationList, locationProblems } from './location';
-import { collectLinkTargets, summarizeLinks, type LinkResult, type LinkSummary, type LinkTarget } from './linkCheck';
+import type { Album, FeedType, PublisherFeed, Track } from '../types/feed.js';
+import { getValueRecipientErrors } from './valueValidation.js';
+import { hhmmssToSeconds } from './audioUtils.js';
+import { ARTWORK_MAX_PX, ARTWORK_MIN_PX } from './artworkSize.js';
+import { formatMegabytes, isGuessedSize } from './enclosureSize.js';
+import { largerImage } from './largerImage.js';
+import { trackOrderIssue } from './trackOrder.js';
+import { editsAlternateVersions, isVideoType, NON_WEB_SOURCE_RE } from './alternateEnclosure.js';
+import { getPlatformHost } from './publisherControl.js';
+import { describeGuidMatch, trackGuidMatches, type KnownFeed } from './knownFeeds.js';
+import { locationList, locationProblems } from './location.js';
+import { collectLinkTargets, summarizeLinks, type LinkResult, type LinkSummary, type LinkTarget } from './linkCheck.js';
 
 export type IssueLevel = 'must' | 'should' | 'outdated';
 
@@ -237,7 +237,7 @@ export function formatSaveBlockers(issues: FeedIssue[]): string {
 
 // A URL that is present but will cause trouble in podcast apps. Empty URLs are the
 // Save gate's business, so nothing here duplicates a must-fix item.
-function urlIssues(url: string | undefined, label: string, area: IssueArea, trackId?: string): FeedIssue[] {
+export function urlIssues(url: string | undefined, label: string, area: IssueArea, trackId?: string): FeedIssue[] {
   const value = url?.trim();
   if (!value) return [];
   const base = { level: 'should' as const, area, ...(trackId ? { trackId } : {}) };

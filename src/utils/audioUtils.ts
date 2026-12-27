@@ -1,6 +1,6 @@
 // Audio and duration utilities
-import { fetchMediaSize } from './mediaSizeApi';
-import { getVideoDuration, isVideoUrl } from './videoUtils';
+import { fetchMediaSize } from './mediaSizeApi.js';
+import { getVideoDuration, isVideoUrl } from './videoUtils.js';
 
 const AUDIO_MIME_BY_EXTENSION: ReadonlyArray<readonly [string, string]> = [
   ['.mp3', 'audio/mpeg'],

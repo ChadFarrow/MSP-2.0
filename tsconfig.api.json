@@ -14,7 +14,8 @@
     "target": "ES2022",
     "lib": ["ES2023", "DOM"],
     "module": "ESNext",
-    "types": ["node"],
+    /* vite/client: api/v1 imports src/utils, and the Desktop App fork's src/utils/api.ts reads import.meta.env */
+    "types": ["node", "vite/client"],
     "skipLibCheck": true,
 
     /* Handlers import siblings with a .js specifier that resolves to .ts */

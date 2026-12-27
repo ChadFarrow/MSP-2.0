@@ -62,6 +62,12 @@
     },
     "api/pubnotify.ts": {
       "maxDuration": 130
+    },
+    "api/v1/build-feed.ts": {
+      "maxDuration": 60
+    },
+    "api/v1/published.ts": {
+      "maxDuration": 180
     }
   }
 }

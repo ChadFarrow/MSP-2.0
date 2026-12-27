@@ -1,5 +1,5 @@
-import type { ValueRecipient } from '../types/feed';
-import { isNostrKey } from './addressUtils';
+import type { ValueRecipient } from '../types/feed.js';
+import { isNostrKey } from './addressUtils.js';
 
 /**
  * Validate that every value recipient has a usable split.

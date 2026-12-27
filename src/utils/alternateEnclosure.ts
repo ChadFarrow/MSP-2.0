@@ -1,9 +1,9 @@
 // Editing rules for a track's alternate versions (<podcast:alternateEnclosure>).
 // Kept out of AlternateEnclosuresList so they run under unit tests in node.
-import type { Album, AlternateEnclosure, AlternateEnclosureFile, Track } from '../types/feed';
-import { isVideoMedium } from '../types/feed';
-import { getAudioMimeType, isKnownAudioFormat } from './audioUtils';
-import { matchVideoExtension } from './videoUtils';
+import type { Album, AlternateEnclosure, AlternateEnclosureFile, Track } from '../types/feed.js';
+import { isVideoMedium } from '../types/feed.js';
+import { getAudioMimeType, isKnownAudioFormat } from './audioUtils.js';
+import { matchVideoExtension } from './videoUtils.js';
 
 /**
  * True when the editor shows Alternate Versions for this feed: album tracks

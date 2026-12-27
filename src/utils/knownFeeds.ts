@@ -11,7 +11,7 @@
 // warns, even when another feed has the same GUIDs.
 //
 // Pure and node-safe; the list itself is FeedState.knownFeeds, kept in localStorage.
-import type { Album, Track } from '../types/feed';
+import type { Album, Track } from '../types/feed.js';
 
 export interface KnownTrack {
   guid: string;

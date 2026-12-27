@@ -57,7 +57,7 @@ export function StartMore({ add }: { add: (files: File[]) => void }) {
       <ol className="drop-three">
         <li><h2>Set up Cloudflare</h2><p>MSP shows you each step, with pictures. It takes about 15 minutes, and you do it once.</p></li>
         <li><h2>Add your songs</h2><p>MSP reads the titles, the order and the art, so you type very little.</p></li>
-        <li><h2>Put it online</h2><p>MSP sends your music to your storage, checks it, and adds it to the Podcast Index. The music apps find it there.</p></li>
+        <li><h2>Put it online</h2><p>MSP sends your music to your storage and checks it. The music apps then find it through the Podcast Index.</p></li>
       </ol>
       <section className="drop-before">
         <div>

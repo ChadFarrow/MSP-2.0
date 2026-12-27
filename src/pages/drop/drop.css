@@ -29,8 +29,6 @@
 .start-page .drop-first { grid-template-columns: minmax(0, 1fr) minmax(20rem, 25rem); gap: 4.5rem; align-items: center; padding: 1.5rem 0 3.5rem; }
 .start-page .drop-first h1 { max-width: 14ch; text-wrap: balance; margin-bottom: 1.25rem; font-size: clamp(2.1rem, 4.6vw, 3.5rem); line-height: 1.05; letter-spacing: -.025em; }
 .start-page .drop-first form > p { max-width: 34rem; margin-bottom: 1.5rem; }
-.drop-first .drop-go { gap: .75rem 1.5rem; }
-.drop-first .start-link { min-height: 44px; }
 .drop-example { margin-top: .75rem; font-size: .9rem; text-align: center; }
 .drop-ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; padding: 2.5rem 0; border-top: 1px solid var(--border-color); }
 .drop-ways p + p { margin-top: .75rem; }

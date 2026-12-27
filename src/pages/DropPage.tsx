@@ -35,7 +35,6 @@ const MESSAGES: Record<string, string> = {
   cover: 'Choose your art: a square JPG or PNG, 1400 to 3000 pixels wide.',
   songs: 'Add one song or more.'
 };
-const SAMPLE = ['01-first-light.mp3', '02-slow-train-home.mp3', '03-kitchen-radio.mp3', 'cover.jpg'];
 
 /** For the check of an address before the first song: it does not depend on the release. */
 const NO_RELEASE = createStartDraft('en');
@@ -138,7 +137,7 @@ export function DropPage() {
   };
 
   /** `to`: the release that gets the songs. Without it they make a new one. */
-  const take = (found: FoundFiles, to?: string, isSample = false) => {
+  const take = (found: FoundFiles, to?: string) => {
     setPicking(null);
     if (to) {
       setMusic(before => ({ ...before, entries: before.entries.map(entry => (entry.base.releaseFeedGuid === to ? { ...entry, r: withFound(entry.r, found) } : entry)) }));
@@ -146,7 +145,7 @@ export function DropPage() {
       return;
     }
     const entry = newEntry(latest.current, navigator.language);
-    setMusic(before => ({ ...before, entries: [{ ...entry, r: withFound(entry.r, found) }, ...before.entries], sample: before.sample || isSample }));
+    setMusic(before => ({ ...before, entries: [{ ...entry, r: withFound(entry.r, found) }, ...before.entries] }));
     setNotes(found.notes);
     setTried('');
     keepNotes.current = true;
@@ -161,7 +160,7 @@ export function DropPage() {
   };
 
   /** `to`: the release that gets the songs. Without it they make a new one. */
-  const add = async (from: Given[] | Promise<Given[]>, to?: string, isSample = false) => {
+  const add = async (from: Given[] | Promise<Given[]>, to?: string) => {
     setReading(n => n + 1);
     setNotes([]);
     try {
@@ -178,7 +177,7 @@ export function DropPage() {
         const same = !target && found.songs.length > 0 && latest.current.entries.find(({ r }) => found.songs.every(song => r.songs.some(has(song))));
         const have = latest.current.entries.reduce((sum, { r }) => sum + r.songs.length, 0);
         const place = (latest.current.entries[0]?.r.site ?? latest.current.site) || '';
-        const tooMany = !isSample && found.songs.length > 0 && isOverFreeLimit(place, have + found.songs.length);
+        const tooMany = found.songs.length > 0 && isOverFreeLimit(place, have + found.songs.length);
         if (same) {
           setNotes([`These songs are in “${releaseName(same.r)}” already.`]);
         } else if (tooMany && have > 0) {
@@ -192,7 +191,7 @@ export function DropPage() {
         } else if (found.songs.length === 0) {
           setNotes(found.notes.length > 0 ? found.notes : [found.cover ? 'MSP found a picture, but no song. Choose your songs and your art together.' : 'MSP found no song there.']);
         } else {
-          take(found, undefined, isSample);
+          take(found);
         }
       }
     } catch {
@@ -201,12 +200,6 @@ export function DropPage() {
     setReading(n => n - 1);
   };
   const addFiles = (files: File[], to?: string) => add(files.map(file => ({ path: file.webkitRelativePath || file.name, file })), to);
-  const addSample = () => add(Promise.all(SAMPLE.map(async file => {
-    const response = await fetch(`/sample-music/${file}`);
-    if (!response.ok) throw new Error('no sample');
-    const blob = await response.blob();
-    return { path: file, file: new File([blob], file, { type: blob.type }) };
-  })), undefined, true);
 
   const download = async () => {
     const { entries: these } = latest.current;
@@ -365,7 +358,7 @@ export function DropPage() {
             <form className={over && shown ? 'drop-over' : undefined} onSubmit={event => void submit(event)} noValidate>
               {big && brand}
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
-              {view === 'start' && <StartView busy={reading > 0} message={message} sample={() => void addSample()} />}
+              {view === 'start' && <StartView message={message} />}
               {view === 'songs' && !shown && !picking && <AddView over={over} oneSong={free} site={site} message={message} add={files => void addFiles(files)} />}
               {picking && <PickSong songs={picking.found.songs} pick={id => take(withOne(picking.found, id), picking.to)} cancel={() => setPicking(null)} />}
               {view === 'music' && message}

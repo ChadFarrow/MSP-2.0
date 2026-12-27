@@ -4,12 +4,6 @@ import { createStartDraft } from '../../utils/startFeeds';
 import { AlbumView } from './AlbumView';
 import { FileButton } from './FileButton';
 
-interface StartViewProps {
-  busy: boolean;
-  message: ReactNode;
-  sample: () => void;
-}
-
 const SONGS = [['01-first-light', 'First Light', 49], ['02-slow-train-home', 'Slow Train Home', 43], ['03-kitchen-radio', 'Kitchen Radio', 46]] as const;
 /** The sample music of public/sample-music/, as the page would hold it. The songs load when somebody plays them. */
 const SAMPLE: DropRelease = {
@@ -21,14 +15,11 @@ const SAMPLE: DropRelease = {
 };
 
 /** The first screen: what this is, and the way in. */
-export function StartView({ busy, message, sample }: StartViewProps) {
+export function StartView({ message }: { message: ReactNode }) {
   return (
     <>
-      <p className="start-lead">StableKraft, Fountain, Podtunes, V4V Music and other decentralized music apps play songs from your own storage, and listeners can support you there directly. This is not Spotify. MSP makes the files that these apps need.</p>
-      <p className="drop-row drop-go">
-        <a className="btn btn-primary drop-begin" href="#place">Start</a>
-        <button type="button" className="start-link" disabled={busy} onClick={sample}>Look around with sample music</button>
-      </p>
+      <p className="start-lead">Apps such as StableKraft, Fountain, Podtunes and V4V Music play songs from your own storage. Listeners can support you there directly.</p>
+      <p><a className="btn btn-primary drop-begin" href="#place">Start</a></p>
       {message}
     </>
   );
@@ -66,7 +57,7 @@ export function StartMore({ add }: { add: (files: File[]) => void }) {
       <ol className="drop-three">
         <li><h2>Set up Cloudflare</h2><p>MSP shows you each step, with pictures. It takes about 15 minutes, and you do it once.</p></li>
         <li><h2>Add your songs</h2><p>MSP reads the titles, the order and the art, so you type very little.</p></li>
-        <li><h2>Put it online</h2><p>MSP sends your music to your storage, checks it, and tells the music apps.</p></li>
+        <li><h2>Put it online</h2><p>MSP sends your music to your storage, checks it, and adds it to the Podcast Index. The music apps find it there.</p></li>
       </ol>
       <section className="drop-before">
         <div>

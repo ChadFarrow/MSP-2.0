@@ -14,9 +14,9 @@ export function StartView({ busy, message, add, sample }: StartViewProps) {
     <>
       <p className="start-lead">StableKraft, Fountain, Podtunes, V4V Music and other open music apps play songs from your own storage, and listeners can support you there directly. This is not Spotify. MSP makes the files that these apps need.</p>
       <ol className="drop-three">
-        <li><strong>Connect your storage.</strong> Your music lives in your own account at Cloudflare. You do this only once.</li>
-        <li><strong>Add your songs.</strong> MSP reads the titles, the order and the art, so you type very little.</li>
-        <li><strong>Put it online.</strong> MSP checks it, and tells the music apps.</li>
+        <li><div><strong>Connect your storage.</strong> Your music lives in your own Cloudflare account. You do this once.</div></li>
+        <li><div><strong>Add your songs.</strong> MSP reads the titles, the order and the art, so you type very little.</div></li>
+        <li><div><strong>Put it online.</strong> MSP checks it, and tells the music apps.</div></li>
       </ol>
       <p><a className="btn btn-primary drop-begin" href="#place">Start</a></p>
       <p className="start-hint">The first time, plan about 30 minutes for all of this. You need a Cloudflare account, and a domain of your own such as yourband.com, which you pay for each year. MSP shows you how to get both. MSP does not keep your music, and you need no MSP account.</p>

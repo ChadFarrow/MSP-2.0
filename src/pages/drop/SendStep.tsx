@@ -30,7 +30,7 @@ export function SendStep({ address, link, kept, sending, sent, tooMany, disabled
   return (
     <li>
       <h2>Send your music to your storage</h2>
-      <p>Its address is <code>{address}</code>. {!sending && <a href="#place">Another place?</a>}</p>
+      <p>Its address is <code>{address}</code>. {!sending && <a href="#place">Change it</a>}</p>
       {!sending && tooMany && (
         <div className="start-note" role="status">
           <p><strong>This free address is for a test with one song.</strong> For all your music you need a domain of your own. Did you buy one? <a href="#place">Connect it here</a>.</p>

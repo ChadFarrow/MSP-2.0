@@ -4,7 +4,7 @@ import { emptyRelease } from '../../utils/dropRelease';
 import { createStartDraft } from '../../utils/startFeeds';
 
 export const PAGES = [
-  { hash: 'start', name: 'Start' }, { hash: 'place', name: 'Where it lives' }, { hash: 'songs/look', name: 'Your songs' },
+  { hash: 'start', name: 'Start' }, { hash: 'place', name: 'Cloudflare?' }, { hash: 'place/ready', name: 'Connect it' }, { hash: 'songs/look', name: 'Your songs' },
   { hash: 'online', name: 'Put it online' }, { hash: 'done', name: 'The end' }, { hash: 'music', name: 'Your music' }
 ];
 
@@ -16,14 +16,16 @@ export function blankEntry(): Entry {
 
 /** What a download would hold, with example words where something is missing. */
 export function lookCatalog(entries: Entry[], site: string | null, cloud?: string): Catalog {
+  // The pages show the way with a domain, also before there is one.
+  const place = site ?? 'https://music.yourband.com';
   const filled = entries.map(({ base, r }) => ({
     base,
     r: {
-      ...r, artist: r.artist.trim() || 'Your name', title: r.title.trim() || 'Your album', site: site ?? 'https://yourwebsite.com',
+      ...r, artist: r.artist.trim() || 'Your name', title: r.title.trim() || 'Your album', site: place,
       supportUrl: '', lightning: '',
       songs: (r.songs.length > 0 ? r.songs : blankEntry().r.songs).map(song => ({ ...song, title: song.title.trim() || 'Your song' }))
     }
   }));
-  const catalog = takeCatalog({ entries: filled, last: null, sample: false, cloud });
+  const catalog = takeCatalog({ entries: filled, last: null, sample: false, cloud: site ? cloud : place });
   return { ...catalog, releases: catalog.releases.map(draft => ({ ...draft, coverUrl: draft.coverUrl || `${draft.folderUrl}/${draft.releaseFile.replace(/\.xml$/, '')}/art.jpg` })) };
 }

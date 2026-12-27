@@ -48,7 +48,7 @@ export function DoneStep({ catalog, checkAgain }: { catalog: Catalog; checkAgain
       <p className="start-note">Preview: MSP told nobody, so the apps will not find this music.</p>
       {!sure && (
         <div className="start-unsure">
-          <p>Look for your music in a music app tomorrow. If it is not there, the website may block the apps: look for "bot protection" in its settings, or ask your website host. Then check your files again here.</p>
+          <p>Look for your music in a music app tomorrow. If it is not there, Cloudflare may block the apps: look for "bot protection" in the settings of your domain. Then check your files again here.</p>
           <button type="button" className="btn btn-primary" onClick={checkAgain}>Check my files again</button>
         </div>
       )}

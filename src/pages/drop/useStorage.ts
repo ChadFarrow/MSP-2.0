@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { loadClient, makeStorage, plainDomain, signInUrl, takeAnswer, type Client, type Storage } from '../../utils/cloudStorage';
 
 export interface StorageLink {
-  /** Null: this MSP has no sign-in at Cloudflare. */
-  client: Client | null;
+  /** Null: this MSP has no sign-in at Cloudflare, or does not answer. Undefined: MSP still asks. */
+  client: Client | null | undefined;
   /** `leaving`: the browser goes to Cloudflare. `making`: MSP makes the storage. */
   busy: 'leaving' | 'making' | null;
   problem: string;
@@ -24,7 +24,7 @@ const firstAnswer = () => (answer === undefined ? (answer = takeAnswer()) : answ
 
 /** The connection to the artist's own Cloudflare storage. `artist`: null while the music is still being opened. */
 export function useStorage(artist: string | null, onBack: () => void, onStorage: (storage: Storage) => void): StorageLink {
-  const [client, setClient] = useState<Client | null>(null);
+  const [client, setClient] = useState<Client | null>();
   const [back] = useState(firstAnswer);
   const [busy, setBusy] = useState<StorageLink['busy']>(back && 'code' in back ? 'making' : null);
   const [problem, setProblem] = useState(back && 'problem' in back ? back.problem : '');

@@ -13,7 +13,7 @@ import { DoneStep } from './drop/DoneStep';
 import { MusicStep } from './drop/MusicStep';
 import { OnlineStep } from './drop/OnlineStep';
 import { PickSong } from './drop/PickSong';
-import { PlaceStep, type Home } from './drop/PlaceStep';
+import { PlaceStep } from './drop/PlaceStep';
 import { SongsStep } from './drop/SongsStep';
 import { StartView } from './drop/StartView';
 import { blankEntry, lookCatalog, PAGES } from './drop/look';
@@ -26,9 +26,9 @@ import './drop/drop.css';
 const mspLogo = '/msp-logo-192.png';
 
 type View = 'start' | 'music' | 'songs' | 'place' | 'online' | 'done';
-const STEPS: { view: View; name: string }[] = [{ view: 'place', name: 'Where it lives' }, { view: 'songs', name: 'Your songs' }, { view: 'online', name: 'Put it online' }];
+const STEPS: { view: View; name: string }[] = [{ view: 'place', name: 'Your storage' }, { view: 'songs', name: 'Your songs' }, { view: 'online', name: 'Put it online' }];
 const TITLES: Record<Exclude<View, 'done'>, string> = {
-  start: 'Put your music in open music apps', music: 'Your music', songs: 'Is this right?', place: 'Where will your music live?', online: 'Put it online'
+  start: 'Put your music in open music apps', music: 'Your music', songs: 'Is this right?', place: 'Connect your Cloudflare', online: 'Put it online'
 };
 const SAMPLE = ['01-first-light.mp3', '02-slow-train-home.mp3', '03-kitchen-radio.mp3', 'cover.jpg'];
 
@@ -79,7 +79,6 @@ export function DropPage() {
   const [reading, setReading] = useState(0);
   const [notes, setNotes] = useState<string[]>([]);
   const [hash, setHash] = useState(window.location.hash.slice(1));
-  const [home, setHome] = useState<Home | null>(null);
   /** A support field that names something that does not exist. The artist may go on with it, but not unseen. */
   const [doubt, setDoubt] = useState<{ about: string; field: keyof typeof NOT_FOUND } | null>(null);
   const [asking, setAsking] = useState(false);
@@ -121,6 +120,8 @@ export function DropPage() {
     return view === '' && first && shown ? 'songs' : 'music';
   };
   const view = ask(name);
+  /** On the page of the storage: the artist said that Cloudflare is ready, or connected it before. */
+  const ready = direct || guid === 'ready';
   const next = wrongSite ? '#place' : '#online';
 
   const set = useCallback((id: string, change: Partial<DropRelease>) => {
@@ -153,7 +154,6 @@ export function DropPage() {
     const have = latest.current;
     if (have.entries.length > 0 && !window.confirm('MSP has other music open here. Close it, and open this copy? What is not in a ZIP file is lost.')) return;
     setMusic(given);
-    setHome(null);
     goTo('music');
   };
 
@@ -217,7 +217,7 @@ export function DropPage() {
     // With its own storage, `last` is what is there. The ZIP is then only a copy.
     if (!direct) setMusic(before => settle(before, taking));
   };
-  const link = useStorage(loading ? null : entries[0]?.r.artist ?? '', () => { setHome('cloudflare'); goTo('place'); }, ({ site: made }: Storage) => {
+  const link = useStorage(loading ? null : entries[0]?.r.artist ?? '', () => goTo('place/ready'), ({ site: made }: Storage) => {
     setSite(made);
     setMusic(before => ({ ...before, cloud: made }));
     goTo(afterPlace(latest.current.entries));
@@ -248,7 +248,6 @@ export function DropPage() {
     if (!sample && !window.confirm(question)) return;
     setMusic(NO_MUSIC);
     setNotes([]);
-    setHome(null);
     goTo('');
   };
 
@@ -271,8 +270,8 @@ export function DropPage() {
     return () => window.removeEventListener('beforeunload', stop);
   }, [unsafe]);
 
-  const title = view === 'songs' && !shown ? 'Add your songs' : view !== 'done' ? TITLES[view] : catalog!.releases.length === 1 ? `“${releaseTitle(catalog!.releases[0])}” is online` : 'Your music is online';
-  const page = `${view} ${view === 'songs' ? shown?.base.releaseFeedGuid : ''}`;
+  const title = view === 'songs' && !shown ? 'Add your songs' : view === 'place' && !ready ? 'Do you have a Cloudflare account?' : view === 'place' && direct ? 'Your storage at Cloudflare' : view !== 'done' ? TITLES[view] : catalog!.releases.length === 1 ? `“${releaseTitle(catalog!.releases[0])}” is online` : 'Your music is online';
+  const page = `${view} ${view === 'songs' ? shown?.base.releaseFeedGuid : view === 'place' ? ready : ''}`;
   const seen = useRef(page);
   useEffect(() => {
     document.title = `${title} - MSP 2.0`;
@@ -282,15 +281,14 @@ export function DropPage() {
     heading.current?.focus({ preventScroll: true });
   }, [title, page, loading]);
 
-  const place = home ?? (direct ? 'cloudflare' : site.trim() ? 'folder' : null);
   const support = shown && view === 'songs' ? `${page} ${shown.r.supportUrl} ${shown.r.lightning}` : '';
   const doubted = doubt && doubt.about === support ? doubt.field : null;
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (asking) return;
-    // A domain that is typed, but not connected yet.
-    if (view === 'place' && place === 'cloudflare' && link.domain.trim() && link.client) {
-      link.connect();
+    // Enter in the field of the domain. Without storage there is no next page.
+    if (view === 'place' && (link.domain.trim() || !direct)) {
+      if (link.domain.trim()) link.connect();
       return;
     }
     if (view === 'songs' && shown && !doubted) {
@@ -328,7 +326,7 @@ export function DropPage() {
   return (
     <div className="start-page" {...(kept === 'other' ? {} : drop)}>
       <p className="drop-preview"><strong>Preview.</strong> MSP sends your songs only to your own Cloudflare storage, when you connect it. The music apps are never told. Every page opens, also with empty fields:{' '}
-        <span className="drop-pages">{PAGES.map(one => <a key={one.hash} href={`#${one.hash}`} aria-current={one.hash.split('/')[0] === view ? 'page' : undefined}>{one.name}</a>)}<a href="/start/r2">Cloudflare guide</a></span></p>
+        <span className="drop-pages">{PAGES.map(one => <a key={one.hash} href={`#${one.hash}`} aria-current={(view === 'place' ? one.hash === (guid === 'ready' ? 'place/ready' : 'place') : one.hash.split('/')[0] === view) ? 'page' : undefined}>{one.name}</a>)}<a href="/start/r2">Cloudflare guide</a></span></p>
       <header className="start-header">
         <img src={mspLogo} alt="" width={40} height={40} />
         <span className="start-brand">Add your songs</span>
@@ -365,16 +363,15 @@ export function DropPage() {
                 <SongsStep r={shown.r} oneSong={free} others={entries.length > 1} set={change => set(shown.base.releaseFeedGuid, change)} errors={errors} add={files => void addFiles(files, shown.base.releaseFeedGuid)} />
               )}
               {view === 'place' && (
-                <PlaceStep link={link} stored={direct} kept={music.entries.length > 0 ? kept : 'yes'} home={place} setHome={setHome} site={site} setSite={setSite} now={real ? catalog : null} wrong={!!wrongSite}
-                  error={site.trim().length > 12 && wrongSite ? wrongSite : undefined} asked={false} saveCopy={download} />
+                <PlaceStep link={link} ready={ready} address={direct ? site : ''} kept={music.entries.length > 0 ? kept : 'yes'} />
               )}
               {view === 'online' && catalog && <OnlineStep catalog={catalog} taken={taken} look={look} before={last !== null} download={download} link={link} kept={kept === 'yes'} send={send} setTold={setTold} />}
               {view === 'done' && catalog && <DoneStep catalog={allTold ? catalog : { ...catalog, told: 'yes', releases: catalog.releases.map(draft => ({ ...draft, told: { release: 'yes', artist: 'yes' } })) }} checkAgain={() => setMusic(before => (before.last ? settle(before, { ...before.last, told: 'no', releases: before.last.releases.map(draft => ({ ...draft, told: { release: 'no', artist: 'no' } })) }) : before))} />}
               {doubted && <p className="start-error" role="alert">{NOT_FOUND[doubted]} Correct it, or press “Next” again to go on with it.</p>}
               {view !== 'start' && view !== 'music' && !picking && (
                 <div className="start-nav">
-                  {(view !== 'place' || !first || entries.length === 0) && <a className="btn btn-secondary" href={view === 'done' || !first || entries.length > 1 ? '#music' : view === 'online' ? '#songs' : view === 'songs' ? '#place' : '#start'}>{view === 'done' ? 'See all my music' : 'Back'}</a>}
-                  {((view === 'songs' && shown) || view === 'place' || view === 'online') && <button type="submit" className="btn btn-primary" disabled={asking}>{asking ? 'MSP looks at your links…' : 'Next'}</button>}
+                  {(view !== 'place' || !first || entries.length === 0) && <a className="btn btn-secondary" href={view === 'done' || !first || entries.length > 1 ? '#music' : view === 'online' ? '#songs' : view === 'songs' || (view === 'place' && ready && !direct) ? '#place' : '#start'}>{view === 'done' ? 'See all my music' : 'Back'}</a>}
+                  {((view === 'songs' && shown) || (view === 'place' && direct && !link.busy) || view === 'online') && <button type="submit" className="btn btn-primary" disabled={asking}>{asking ? 'MSP looks at your links…' : 'Next'}</button>}
                 </div>
               )}
             </form>

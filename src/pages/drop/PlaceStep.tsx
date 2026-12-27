@@ -25,11 +25,11 @@ export function PlaceStep({ link, ready, address, kept }: PlaceStepProps) {
       <div className="drop-ask">
         <section className="start-card">
           <h2>Yes, I have one</h2>
-          <p>It has R2 turned on, and a domain. Then you only type your domain, and sign in.</p>
+          <p>R2 is turned on, and you have a domain there. Now you only type the domain, and sign in.</p>
           <a className="btn btn-primary" href="#place/ready">Connect it</a>
         </section>
         <section className="start-card">
-          <h2>No, or not yet</h2>
+          <h2>No, or it is not ready yet</h2>
           <p>MSP shows you each step, with pictures. You do this only once. Then you come back here.</p>
           <a className="btn btn-primary" href="/start/r2">Set it up</a>
         </section>

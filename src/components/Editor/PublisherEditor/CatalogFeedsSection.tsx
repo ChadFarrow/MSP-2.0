@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { KeyboardEvent, MouseEvent } from 'react';
 import './CatalogFeedsSection.css';
 import type { PublisherFeed } from '../../../types/feed';
 import { createEmptyRemoteItem } from '../../../types/feed';
@@ -80,6 +81,12 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
 
   // Submit to Podcast Index state
   const [hasSearched, setHasSearched] = useState(false);
+  const [foundNothing, setFoundNothing] = useState(false);
+  const [justAdded, setJustAdded] = useState<{ guid: string; title: string } | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const browseRef = useRef<HTMLButtonElement>(null);
+  // Only while it is true: not after a remove, and not for another publisher feed.
+  const addedTitle = publisherFeed.remoteItems.some(item => item.feedGuid === justAdded?.guid) ? justAdded?.title : '';
   const [submitUrl, setSubmitUrl] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitResult, setSubmitResult] = useState<{ success: boolean; message: string } | null>(null);
@@ -185,8 +192,23 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
     }
   };
 
+  // `detail` is 0 for a press by key or by a screen reader. The pressed button goes away
+  // with its row or its list, so the focus needs a place; a mouse does not.
+  const focusAfterKey = (e: MouseEvent, target?: HTMLElement | null) => {
+    if (e.detail === 0) target?.focus();
+  };
+  const focusNextRow = (e: MouseEvent, fallback: HTMLElement | null) => {
+    const list = e.currentTarget.parentElement?.parentElement;
+    const buttons = [...(list?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])];
+    const at = buttons.indexOf(e.currentTarget as HTMLElement);
+    focusAfterKey(e, buttons[at + 1] ?? buttons[at - 1] ?? fallback);
+  };
+  // A held Enter presses again and again, and the focus is on the next Add by then. Only
+  // Enter: a held Tab or arrow must go on.
+  const oncePerPress = (e: KeyboardEvent) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); };
+
   // Add feed from My MSP Feeds
-  const handleAddFromMyFeeds = (feed: MspFeed) => {
+  const handleAddFromMyFeeds = (feed: MspFeed, e: MouseEvent) => {
     // Check if already in catalog
     const alreadyExists = publisherFeed.remoteItems.some(item => item.feedGuid === feed.feedId);
     if (alreadyExists) return;
@@ -206,6 +228,10 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
 
     // Remove from displayed list
     setMyFeeds(prev => prev.filter(f => f.feedId !== feed.feedId));
+    // An empty list now means "all added", not "nothing found".
+    if (myFeeds.length === 1) setShowMyFeeds(false);
+    setJustAdded({ guid: newItem.feedGuid, title: newItem.title });
+    focusNextRow(e, browseRef.current);
   };
 
   const handleSearch = async () => {
@@ -215,6 +241,8 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
     setSearchError('');
     setSearchResults([]);
     setHasSearched(false);
+    setFoundNothing(false);
+    setJustAdded(null);
     setSubmitUrl('');
     setSubmitResult(null);
 
@@ -229,6 +257,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
 
       setSearchResults(data.feeds || []);
       setHasSearched(true);
+      setFoundNothing(!data.feeds?.length);
     } catch {
       setSearchError('Failed to search');
     } finally {
@@ -236,7 +265,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
     }
   };
 
-  const handleAddFromSearch = (result: SearchResult) => {
+  const handleAddFromSearch = (result: SearchResult, e: MouseEvent) => {
     // The button is disabled for these; this is the backstop.
     if (getPlatformHost(result.url)) return;
     const newItem = {
@@ -251,8 +280,8 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
     dispatch({ type: 'ADD_REMOTE_ITEM', payload: newItem });
     void linkBack.checkItems([newItem]);
     setSearchResults(prev => prev.filter(r => r.id !== result.id));
-    // An empty list now means "all added", not "nothing found".
-    setHasSearched(false);
+    setJustAdded({ guid: newItem.feedGuid, title: newItem.title });
+    focusNextRow(e, searchRef.current);
   };
 
   const handleSubmitToPI = async () => {
@@ -346,13 +375,14 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
       <div style={{ marginBottom: '20px' }}>
         <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
           <input
+            ref={searchRef}
             type="text"
             className="form-input"
             aria-label="Search Podcast Index"
             placeholder="Search by name, ID, or podcastindex.org URL..."
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && handleSearch()}
+            onKeyDown={e => e.key === 'Enter' && !e.repeat && handleSearch()}
             style={{ flex: 1 }}
           />
           <button
@@ -368,10 +398,11 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
           {searchError && (
             <p style={{ color: 'var(--danger-color)', fontSize: '14px', marginBottom: '12px' }}>⚠ {searchError}</p>
           )}
+          {addedTitle && <span className="spoken-only">{addedTitle} is added. </span>}
           {searchResults.length > 0 && (
             <span className="spoken-only">{searchResults.length} result{searchResults.length !== 1 ? 's' : ''}</span>
           )}
-          {hasSearched && searchResults.length === 0 && !searchError && (
+          {foundNothing && (
             <p style={{ color: 'var(--warning-color, #f59e0b)', fontSize: '14px', margin: '8px 0 12px' }}>
               ⚠ No feeds found in the Podcast Index.
             </p>
@@ -398,7 +429,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
               </span>
               <button
                 className="btn btn-icon"
-                onClick={() => { setSearchResults([]); setSearchQuery(''); setHasSearched(false); }}
+                onClick={e => { setSearchResults([]); setSearchQuery(''); setJustAdded(null); focusAfterKey(e, searchRef.current); }}
                 style={{ padding: '4px 8px', fontSize: '12px' }}
               >
                 Close
@@ -440,7 +471,9 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
                 </div>
                 <button
                   className="btn btn-primary"
-                  onClick={() => handleAddFromSearch(result)}
+                  aria-label={platform ? undefined : `Add ${result.title}`}
+                  onKeyDown={oncePerPress}
+                  onClick={e => handleAddFromSearch(result, e)}
                   disabled={!!platform}
                   style={{ padding: '6px 16px', flexShrink: 0 }}
                 >
@@ -506,7 +539,9 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
         {nostrState.isLoggedIn && (
           <div style={{ marginBottom: '16px' }}>
             <button
+              ref={browseRef}
               className="btn btn-secondary"
+              onKeyDown={oncePerPress}
               onClick={handleFetchMyFeeds}
               disabled={loadingMyFeeds}
               style={{ marginBottom: '12px' }}
@@ -546,7 +581,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
                   </span>
                   <button
                     className="btn btn-icon"
-                    onClick={() => { setMyFeeds([]); setShowMyFeeds(false); }}
+                    onClick={e => { setMyFeeds([]); setShowMyFeeds(false); focusAfterKey(e, browseRef.current); }}
                     style={{ padding: '4px 8px', fontSize: '12px' }}
                   >
                     Close
@@ -591,7 +626,9 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
                         </span>
                         <button
                           className="btn btn-primary"
-                          onClick={() => handleAddFromMyFeeds(feed)}
+                          aria-label={alreadyInCatalog ? undefined : `Add ${feed.title || 'Untitled Feed'}`}
+                          onKeyDown={oncePerPress}
+                          onClick={e => handleAddFromMyFeeds(feed, e)}
                           disabled={alreadyInCatalog}
                           style={{ padding: '6px 16px' }}
                         >

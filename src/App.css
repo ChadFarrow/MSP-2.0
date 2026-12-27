@@ -1158,7 +1158,14 @@ body {
   margin: 0 -20px 20px -20px;
   padding: 0 20px;
   overflow-x: auto;
+  overflow-y: hidden;
   gap: 0;
+}
+
+/* Inside: the row cuts off what stands out of it. */
+.modal-tab:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: -3px;
 }
 
 .modal-tab {
@@ -1342,6 +1349,11 @@ body {
 
   .modal-content {
     padding: 16px;
+  }
+
+  .modal-tabs {
+    margin-inline: -16px;
+    padding-inline: 16px;
   }
 
   .modal-footer {
@@ -2067,7 +2079,7 @@ body {
 
 @keyframes pulse {
   0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
+  50% { opacity: 0.85; } /* text: it keeps 4.5:1 */
 }
 
 .connect-qr-actions {

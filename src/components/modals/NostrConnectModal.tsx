@@ -227,9 +227,7 @@ export function NostrConnectModal({ onClose }: NostrConnectModalProps) {
                   <canvas ref={canvasRef} role="img" aria-label="QR code with the connection URI" />
                 </div>
 
-                <p className="connect-waiting" role="status">
-                  Waiting for connection...
-                </p>
+                {!error && <p className="connect-waiting" aria-hidden="true">Waiting for connection...</p>}
 
                 <div className="connect-qr-actions">
                   <button className="btn btn-secondary" onClick={handleCopyUri}>
@@ -249,6 +247,8 @@ export function NostrConnectModal({ onClose }: NostrConnectModalProps) {
           </div>
         )}
 
+        {/* Always here, so that the text is spoken when it comes; the line below the QR code shows it. */}
+        <LiveStatus>{connectUri && !error && <span className="spoken-only">Waiting for connection...</span>}</LiveStatus>
         <LiveStatus>
           {error && (
             <div className="connect-error">

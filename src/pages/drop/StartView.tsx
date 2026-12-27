@@ -12,7 +12,7 @@ interface StartViewProps {
 export function StartView({ busy, message, add, sample }: StartViewProps) {
   return (
     <>
-      <p className="start-lead">StableKraft, Fountain, podtunes, V4V Music and other open music apps play songs from your own storage, and listeners can support you there directly. This is not Spotify. MSP makes the files that these apps need.</p>
+      <p className="start-lead">StableKraft, Fountain, Podtunes, V4V Music and other open music apps play songs from your own storage, and listeners can support you there directly. This is not Spotify. MSP makes the files that these apps need.</p>
       <ol className="drop-three">
         <li><strong>Connect your storage.</strong> Your music lives in your own account at Cloudflare. You do this only once.</li>
         <li><strong>Add your songs.</strong> MSP reads the titles, the order and the art, so you type very little.</li>

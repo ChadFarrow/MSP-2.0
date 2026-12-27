@@ -21,11 +21,11 @@ export function PlaceStep({ link, ready, address, kept }: PlaceStepProps) {
   if (ready) return <ConnectCard link={link} kept={kept} address={address} />;
   return (
     <>
-      <p className="start-lead">Your music lives in your own storage at Cloudflare. It is like your own Google Drive, but music apps can play from it. MSP does not keep a copy.</p>
+      <p className="start-lead">You need one, also to test one song. It holds your music, and it is how you sign in here. It is like your own Google Drive, but music apps can play from it.</p>
       <div className="drop-ask">
         <section className="start-card">
           <h2>Yes, I have one</h2>
-          <p>R2 is turned on, and you have a domain there. Now you only type the domain, and sign in.</p>
+          <p>R2, its storage, is turned on. Now you only sign in. If you have a domain there, you type it.</p>
           <a className="btn btn-primary" href="#place/ready">Connect it</a>
         </section>
         <section className="start-card">

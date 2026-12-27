@@ -26,6 +26,10 @@
 .drop-first .drop-go { gap: .75rem 1.5rem; }
 .drop-first .start-link { min-height: 44px; }
 .drop-example { margin-top: .75rem; font-size: .9rem; text-align: center; }
+.drop-ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; padding: 2.5rem 0; border-top: 1px solid var(--border-color); }
+.drop-ways p + p { margin-top: .75rem; }
+.drop-ways > div:first-child { padding: 1rem 1.5rem 1rem 0; }
+.drop-ways .start-card { padding: 1.1rem 1.35rem 1.35rem; }
 .drop-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3rem; margin: 0; padding: 2.5rem 0; border-top: 1px solid var(--border-color); list-style: none; counter-reset: step; }
 .drop-three li { counter-increment: step; }
 .drop-three li::before { content: counter(step); display: block; margin-bottom: .6rem; color: var(--link-text); font-size: 2rem; font-weight: 700; line-height: 1; }
@@ -93,7 +97,7 @@
 @media (max-width: 60rem) {
   .drop-two { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
   .start-page .drop-first { grid-template-columns: minmax(0, 1fr); gap: 2rem; padding-top: 0; }
-  .drop-three { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+  :is(.drop-three, .drop-ways) { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
   .drop-two > aside { position: static; }
 }
 @media (max-width: 40rem) {

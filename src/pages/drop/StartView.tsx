@@ -29,7 +29,6 @@ export function StartView({ busy, message, sample }: StartViewProps) {
         <a className="btn btn-primary drop-begin" href="#place">Start</a>
         <button type="button" className="start-link" disabled={busy} onClick={sample}>Try it with three sample songs</button>
       </p>
-      <p className="start-hint">You need about 30 minutes the first time, and a Cloudflare account with a domain of your own, such as yourband.com, which you pay for each year. MSP shows you how to get both.</p>
       {message}
     </>
   );
@@ -43,12 +42,29 @@ export const StartAlbum = () => (
   </aside>
 );
 
-/** Below both: the way, and the music that was made on another computer. */
+/** Below both: what it takes (Cloudflare either way, then one song or a domain: Chad, 2026-12-27), the way, and the music that was made on another computer. */
 export function StartMore({ add }: { add: (files: File[]) => void }) {
   return (
     <>
+      <section className="drop-ways">
+        <div>
+          <h2>You need a Cloudflare account</h2>
+          <p>It does two jobs. It holds your music, in storage that is yours. And it is how you sign in here: MSP has no account and no password for you.</p>
+          <p>The account is free. Cloudflare asks for a card or PayPal, but you pay only when you use more than 10 GB.</p>
+        </div>
+        <div className="start-card">
+          <h2>One song, for free</h2>
+          <p>Test it all with one song, on a free address. You see it online, and you hear it play. The music apps do not get it yet.</p>
+          <p>You can add a domain later. Your song stays.</p>
+        </div>
+        <div className="start-card">
+          <h2>All your music, with a domain</h2>
+          <p>Buy a domain such as yourband.com at Cloudflare, often for $10 to $15 a year. The music apps then get your music.</p>
+          <p>The 10 GB have room for about 800 songs.</p>
+        </div>
+      </section>
       <ol className="drop-three">
-        <li><h2>Connect your storage</h2><p>Your music lives in your own Cloudflare account. You do this once.</p></li>
+        <li><h2>Set up Cloudflare</h2><p>MSP shows you each step, with pictures. It takes about 15 minutes, and you do it once.</p></li>
         <li><h2>Add your songs</h2><p>MSP reads the titles, the order and the art, so you type very little.</p></li>
         <li><h2>Put it online</h2><p>MSP sends your music to your storage, checks it, and tells the music apps.</p></li>
       </ol>

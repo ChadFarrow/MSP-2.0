@@ -35,16 +35,16 @@ export function ConnectCard({ link: { client, busy, problem, storage, domain, se
       ) : (
         <>
           <ol className="drop-plain">
-            <li>Type your domain below.</li>
+            <li>Type your domain below. To test one song for free, leave it empty.</li>
             <li>Choose “Connect Cloudflare”, and sign in there.</li>
             <li>Choose “Authorize”. Cloudflare then brings you back to this page.</li>
           </ol>
-          <p className="start-hint">Is R2 not turned on yet, or do you have no domain there? <a href="/start/r2">The guide shows how</a>.</p>
+          <p className="start-hint">Is R2 not turned on yet, or do you want to buy a domain first? <a href="/start/r2">The guide shows how</a>.</p>
         </>
       )}
       {!own && (
         <TextField name="domain" label="Your domain at Cloudflare" kind="url" optional value={domain} placeholder="yourband.com" onChange={setDomain}
-          hint={<>MSP puts your music at <code>music.yourband.com</code>, and changes nothing else on your domain.{!address && ' No domain yet? Leave this empty. You then get a free address, for a test with one song.'}</>} />
+          hint={<>MSP puts your music at <code>music.yourband.com</code>, and changes nothing else on your domain.</>} />
       )}
       {problem && <p className="start-error" role="alert">{problem}</p>}
       {client === null && <p className="start-error" role="alert">MSP cannot open the sign-in of Cloudflare now. Load this page again later.</p>}

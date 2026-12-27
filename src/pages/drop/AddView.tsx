@@ -19,7 +19,7 @@ export function AddView({ over, oneSong, site, message, add }: AddViewProps) {
     <>
       <p>Your music will live at <code>{site}</code>. <a href="#place">Another place?</a></p>
       {oneSong && (
-        <p className="start-note"><strong>This free address is for a test with one song.</strong> Choose one song and its art. For all your music you need a domain of your own.</p>
+        <p className="start-note"><strong>This free address is for a test with one song.</strong> Choose one song and its art. For all your music you need a domain of your own. <a href="#place">Connect your domain</a></p>
       )}
       <div className={`drop-zone${over ? ' drop-over' : ''}`}>
         <p className="drop-big">{oneSong ? 'Add one song and its art' : 'Add your songs and your art'}</p>

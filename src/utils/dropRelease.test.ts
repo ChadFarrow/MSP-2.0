@@ -245,6 +245,25 @@ describe('the ZIP', () => {
     await expect(unzip(new Blob(['no ZIP at all']))).rejects.toThrow();
   });
 
+  it('goes from the free address to a domain with the same songs, and the apps are told of the domain only', async () => {
+    pictures();
+    const free = 'https://msp-music.nora.workers.dev';
+    const cloud = 'https://music.nora.com';
+    const old = await catalogOf(await single({ site: free }));
+    const guid = old.entries[0].base.releaseFeedGuid;
+    const moved: Music = { ...old, cloud, entries: changeRelease(old.entries, guid, { site: cloud }) };
+    const now = takeCatalog(moved, LATER);
+    const paths = (music: Music['last'], at: string) => pendingFiles(music!).map(({ url }) => url.replace(at, ''));
+    expect(paths(now, cloud)).toEqual(paths(old.last, free));
+    expect(now.releases[0].songs[0].guid).toBe(old.last!.releases[0].songs[0].guid);
+    expect([now.cloud, now.releases[0].releaseFeedGuid, now.told]).toEqual([cloud, guid, 'no']);
+    // Another computer opens the copy: MSP still knows that it sends the files itself.
+    const opened = await openMusic(await unzip(await zipped(settle(moved, now))));
+    expect(opened).toMatchObject({ music: { cloud } });
+    expect(readCatalog({ ...now, cloud: 'https://music.other.com' })).not.toHaveProperty('cloud');
+    expect(takeCatalog({ ...moved, cloud: free }, LATER)).not.toHaveProperty('cloud');
+  });
+
   it('refuses a catalog with a path or an address that leaves its folder', async () => {
     const { last } = await catalogOf(await album());
     const [draft] = last!.releases;

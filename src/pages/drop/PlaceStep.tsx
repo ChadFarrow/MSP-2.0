@@ -2,7 +2,6 @@ import { useState } from 'react';
 import type { Catalog } from '../../utils/dropCatalog';
 import { musicFolderUrl, MUSIC_FOLDER } from '../../utils/dropRelease';
 import { startFeedUrls } from '../../utils/startFeeds';
-import { isFreeAddress } from '../../utils/cloudStorage';
 import { TextField } from '../start/fields';
 import { ConnectCard } from './ConnectCard';
 import { SiteCheckCard } from './SiteCheckCard';
@@ -19,6 +18,8 @@ const HOMES: { value: Home; label: string; hint: string }[] = [
 
 interface PlaceStepProps {
   link: StorageLink;
+  /** The music lives in the artist's own storage at Cloudflare. */
+  stored: boolean;
   /** Does this browser keep the music? */
   kept: boolean;
   home: Home | null;
@@ -34,7 +35,7 @@ interface PlaceStepProps {
 }
 
 /** The first question, because the place decides how many songs fit (Chad, 2026-12-25). Nobody learns later that their website cannot hold a folder. */
-export function PlaceStep({ link, kept, home, setHome, site, setSite, now, wrong, error, asked, saveCopy }: PlaceStepProps) {
+export function PlaceStep({ link, stored, kept, home, setHome, site, setSite, now, wrong, error, asked, saveCopy }: PlaceStepProps) {
   const [copy, setCopy] = useState<'busy' | 'done' | 'failed' | null>(null);
   /** The website that MSP found. It is the address only when the artist says that a folder can go there. */
   const [found, setFound] = useState('');
@@ -66,7 +67,7 @@ export function PlaceStep({ link, kept, home, setHome, site, setSite, now, wrong
         ))}
       </fieldset>
       {asked && !home && <p className="start-error" role="alert">Choose one of the answers.</p>}
-      {home === 'cloudflare' && <ConnectCard link={link} kept={kept} address={isFreeAddress(site) ? site : ''} />}
+      {home === 'cloudflare' && <ConnectCard link={link} kept={kept} address={stored ? site : ''} />}
       {home === 'folder' && (
         <TextField name="site" label="What is the address of your website?" kind="url" value={site} error={error} placeholder="https://yourwebsite.com"
           hint="Or the address of a folder there, if your website gives you one for your files." onChange={setSite} />

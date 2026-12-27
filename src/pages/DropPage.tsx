@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import { changeRelease, newEntry, NO_MUSIC, sameContent, settle, takeCatalog, withTold, type Music } from '../utils/dropCatalog';
 import { droppedFiles, readFiles, withFound, withOne, type FoundFiles } from '../utils/dropFiles';
 import { isZip, openMusic, unzip, type Given } from '../utils/dropOpen';
-import { isTaken, missingFields, releaseName, siteProblem, supportProblems, type DropRelease } from '../utils/dropRelease';
-import { isFreeAddress, isOverFreeLimit, SendError, sendMusic, type Sending, type Storage } from '../utils/cloudStorage';
+import { isTaken, missingFields, musicFolderUrl, releaseName, siteProblem, supportProblems, type DropRelease } from '../utils/dropRelease';
+import { isDirect, isFreeAddress, isOverFreeLimit, SendError, sendMusic, type Sending, type Storage } from '../utils/cloudStorage';
 import { missingSupport } from '../utils/supportCheck';
 import { makeZip, MAX_ZIP_BYTES, musicFiles, type MusicFile } from '../utils/dropZip';
 import { createStartDraft, type Told } from '../utils/startFeeds';
@@ -77,7 +77,7 @@ function saveBlob(blob: Blob, name: string): void {
  */
 export function DropPage() {
   const { music, setMusic, loading, kept } = useMusic();
-  const { entries, last, sample } = music;
+  const { entries, last, sample, cloud } = music;
   const [reading, setReading] = useState(0);
   const [notes, setNotes] = useState<string[]>([]);
   const [hash, setHash] = useState(window.location.hash.slice(1));
@@ -98,10 +98,11 @@ export function DropPage() {
   const unready = entries.find(({ r, base }) => problems(r, base).length > 0);
   const site = (entries[0] ? entries[0].r.site : music.site) ?? '';
   const wrongSite = siteProblem(site, entries[0]?.base ?? NO_RELEASE);
-  const now = useMemo(() => (entries.length > 0 && !entries.some(({ r, base }) => problems(r, base).length > 0) ? takeCatalog({ entries, last, sample }) : null), [entries, last, sample]);
+  const now = useMemo(() => (entries.length > 0 && !entries.some(({ r, base }) => problems(r, base).length > 0) ? takeCatalog({ entries, last, sample, cloud }) : null), [entries, last, sample, cloud]);
   const taken = sameContent(now, last);
   /** MSP sends the files itself. */
-  const direct = isFreeAddress(site);
+  const direct = isDirect(site, cloud);
+  const free = isFreeAddress(site);
   // The dates of the download, not of this moment.
   const catalog = taken ? last! : now;
   const first = !entries.some(({ base }) => isTaken(base));
@@ -211,11 +212,12 @@ export function DropPage() {
   };
   const link = useStorage(loading ? null : entries[0]?.r.artist ?? '', () => { setHome('cloudflare'); goTo('place'); }, ({ site: made }: Storage) => {
     setSite(made);
+    setMusic(before => ({ ...before, cloud: made }));
     goTo(afterPlace(latest.current.entries));
   });
   const send = async (onStart: (files: MusicFile[]) => void, onChange: (now: Sending) => void) => {
     // An artist with two accounts can sign in to the other one: its storage has another address.
-    if (!link.storage || link.storage.site !== site) throw new SendError('connect');
+    if (!link.storage || musicFolderUrl(link.storage.site) !== musicFolderUrl(site)) throw new SendError('connect');
     const taking = takeCatalog(latest.current);
     const files = musicFiles(latest.current.entries, taking);
     onStart(files);
@@ -280,6 +282,11 @@ export function DropPage() {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (asking) return;
+    // A domain that is typed, but not connected yet.
+    if (view === 'place' && place === 'cloudflare' && link.domain.trim() && link.client) {
+      link.connect();
+      return;
+    }
     const field = view === 'songs' ? missing[0] : view !== 'place' ? undefined : !place ? 'home' : wrongSite ? 'site' : undefined;
     if (field) {
       setTried(page);
@@ -341,16 +348,16 @@ export function DropPage() {
             <form className={over && shown ? 'drop-over' : undefined} onSubmit={event => void submit(event)} noValidate>
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
               {view === 'start' && <StartView busy={reading > 0} message={message} add={files => void addFiles(files)} sample={() => void addSample()} />}
-              {view === 'songs' && !shown && !picking && <AddView over={over} oneSong={direct} site={site} message={message} add={files => void addFiles(files)} />}
+              {view === 'songs' && !shown && !picking && <AddView over={over} oneSong={free} site={site} message={message} add={files => void addFiles(files)} />}
               {picking && <PickSong songs={picking.found.songs} pick={id => take(withOne(picking.found, id), picking.to)} cancel={() => setPicking(null)} />}
               {view === 'music' && message}
-              {view === 'music' && <MusicStep entries={entries} now={catalog} direct={direct} saved={taken} next={next} add={files => void addFiles(files)} takeOut={takeOut} forget={forget} />}
+              {view === 'music' && <MusicStep entries={entries} now={catalog} direct={direct} oneSong={free} saved={taken} next={next} add={files => void addFiles(files)} takeOut={takeOut} forget={forget} />}
               {view === 'songs' && shown && message}
               {view === 'songs' && shown && (
-                <SongsStep r={shown.r} oneSong={direct} others={entries.length > 1} set={change => set(shown.base.releaseFeedGuid, change)} errors={errors} add={files => void addFiles(files, shown.base.releaseFeedGuid)} />
+                <SongsStep r={shown.r} oneSong={free} others={entries.length > 1} set={change => set(shown.base.releaseFeedGuid, change)} errors={errors} add={files => void addFiles(files, shown.base.releaseFeedGuid)} />
               )}
               {view === 'place' && (
-                <PlaceStep link={link} kept={kept === 'yes'} home={place} setHome={setHome} site={site} setSite={setSite} now={catalog} wrong={!!wrongSite}
+                <PlaceStep link={link} stored={direct} kept={kept === 'yes'} home={place} setHome={setHome} site={site} setSite={setSite} now={catalog} wrong={!!wrongSite}
                   error={wrongSite && (tried === page || site.trim().length > 12) ? wrongSite : undefined} asked={tried === page} saveCopy={download} />
               )}
               {view === 'online' && catalog && <OnlineStep catalog={catalog} taken={taken} before={last !== null} download={download} link={link} kept={kept === 'yes'} send={send} setTold={setTold} />}

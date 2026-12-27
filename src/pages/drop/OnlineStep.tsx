@@ -3,7 +3,7 @@ import { zipName, type Catalog } from '../../utils/dropCatalog';
 import { announce, checkOnline, pendingFiles } from '../../utils/dropOnline';
 import { MUSIC_FOLDER } from '../../utils/dropRelease';
 import { probeLink } from '../../utils/mediaProbe';
-import { isFreeAddress, isOverFreeLimit, SendError, type Sending } from '../../utils/cloudStorage';
+import { isDirect, isFreeAddress, isOverFreeLimit, SendError, type Sending } from '../../utils/cloudStorage';
 import { musicFiles } from '../../utils/dropZip';
 import { startFileNames, type Told } from '../../utils/startFeeds';
 import type { FileCheck } from '../../utils/startFeedCheck';
@@ -44,7 +44,9 @@ export function OnlineStep({ catalog, taken, before, download, link, kept, send,
   const files = pendingFiles(catalog);
   const { releases } = catalog;
   const { folderUrl } = releases[0];
-  const direct = isFreeAddress(folderUrl);
+  const direct = isDirect(folderUrl, catalog.cloud);
+  /** For a test only: the apps are never told of it. */
+  const free = isFreeAddress(folderUrl);
   const tooMany = !isOverFreeLimit(folderUrl, releases.flatMap(draft => draft.songs).length) ? null : releases.length > 1 ? '#music' : `#songs/${releases[0].releaseFeedGuid}`;
   const version = versionOf(files);
   const latest = useRef(0);
@@ -60,7 +62,7 @@ export function OnlineStep({ catalog, taken, before, download, link, kept, send,
   const done = results.filter(Boolean).length;
   const online = busy !== 'check' && results.every(state => state === 'ok' || state === 'unread');
   // The apps keep the address of every song, so it must be one that stays.
-  const canTell = online && !catalog.sample && !direct;
+  const canTell = online && !catalog.sample && !free;
   const unread = files.filter(({ url }) => checks[url]?.state === 'unread').map(({ url }) => url);
   const wrong = results.filter(state => state === 'wrong').length;
   const nothing = wrong === files.length && busy !== 'check';
@@ -193,7 +195,7 @@ export function OnlineStep({ catalog, taken, before, download, link, kept, send,
           {busy === 'tell' ? 'Telling the music apps…' : canTell && (unread.length || said?.force) ? 'Tell the music apps anyway' : 'Tell the music apps'}
         </button>
         {catalog.sample ? <p className="start-hint">These are sample songs, so MSP does not tell the apps.</p> 
-          : direct ? <p className="start-hint">Your storage has a free address, and that is only for a try-out. The apps remember the address of every song, so you need a domain of your own first. MSP cannot connect your domain yet.</p> : !canTell && <p className="start-hint">You can do this when your files are online and right.</p>}
+          : free ? <p className="start-hint">Your storage has a free address, and that is only for a try-out. The apps remember the address of every song, so you need a domain of your own first. <a href="#place">Connect your domain</a></p> : !canTell && <p className="start-hint">You can do this when your files are online and right.</p>}
         {said && <p className="start-error" role="alert">{said.message}</p>}
       </li>
     </ol>

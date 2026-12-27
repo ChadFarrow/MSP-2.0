@@ -2,7 +2,7 @@
 // one folder keeps it: the songs, the feeds and CATALOG_FILE, from which MSP opens it again.
 import { toFileNamePart } from './downloadName';
 import { formatRFC822Date } from './dateUtils';
-import { ARTIST_FIELDS, emptyRelease, MUSIC_FOLDER, siteProblem, takeDraft, type DropRelease } from './dropRelease';
+import { ARTIST_FIELDS, emptyRelease, MUSIC_FOLDER, musicFolderUrl, siteProblem, takeDraft, type DropRelease } from './dropRelease';
 import { buildStartFeeds, createStartDraft, readStartDraft, startFeedUrls, type StartDraft, type Told } from './startFeeds';
 import { generatePublisherRssFeed } from './xmlGenerator';
 
@@ -19,6 +19,8 @@ export interface Catalog {
   sample: boolean;
   changedAt: string;
   told: Told;
+  /** The artist's storage at Cloudflare, when the music lives there. MSP then sends the files itself. */
+  cloud?: string;
   /** The newest first. */
   releases: StartDraft[];
 }
@@ -30,6 +32,8 @@ export interface Music {
   sample: boolean;
   /** Where the music will live, while there is no song yet. Later each release has it. */
   site?: string;
+  /** The storage that the artist connected last. It counts only while `site` is the same place. */
+  cloud?: string;
 }
 
 export const NO_MUSIC: Music = { entries: [], last: null, sample: false };
@@ -68,7 +72,7 @@ export function artistPageXml(releases: StartDraft[], changedAt: string): string
 }
 
 /** Everything as a download fixes it. Only what changed gets a new date, and the apps are not told of that yet. */
-export function takeCatalog({ entries, last, sample }: Music, now = new Date()): Catalog {
+export function takeCatalog({ entries, last, sample, cloud }: Music, now = new Date()): Catalog {
   const names = new Set(entries.map(({ base }) => base.releaseFile));
   const releases = entries.map(({ r, base }) => {
     const draft = takeDraft(r, base, now, names);
@@ -76,7 +80,8 @@ export function takeCatalog({ entries, last, sample }: Music, now = new Date()):
     return draft;
   });
   const same = last !== null && artistPageXml(releases, last.changedAt) === artistPageXml(last.releases, last.changedAt);
-  return { version: 1, sample, releases, changedAt: same ? last.changedAt : formatRFC822Date(now), told: same ? last.told : 'no' };
+  const here = !!cloud && musicFolderUrl(cloud) === releases[0]?.folderUrl;
+  return { version: 1, sample, ...(here ? { cloud } : {}), releases, changedAt: same ? last.changedAt : formatRFC822Date(now), told: same ? last.told : 'no' };
 }
 
 /** Without the dates and the answers of the apps: two downloads with the same files are equal here. */
@@ -110,7 +115,7 @@ export const zipName = (catalog: Catalog, now = new Date()): string =>
  */
 export function readCatalog(stored: unknown): Catalog | null {
   if (typeof stored !== 'object' || stored === null) return null;
-  const { version, changedAt, told, sample, releases } = stored as Record<string, unknown>;
+  const { version, changedAt, told, sample, cloud, releases } = stored as Record<string, unknown>;
   if (version !== 1 || typeof changedAt !== 'string' || !Number.isFinite(Date.parse(changedAt)) || !Array.isArray(releases)) return null;
   const drafts = releases.map(readStartDraft);
   if (drafts.length === 0 || !drafts.every(draft => draft !== null)) return null;
@@ -121,5 +126,6 @@ export function readCatalog(stored: unknown): Catalog | null {
     && [draft.coverUrl, ...draft.songs.map(song => song.mp3Url)].every(inside));
   const unique = (values: string[]) => new Set(values).size === values.length;
   if (!good || !unique(drafts.map(draft => draft.releaseFile)) || !unique(drafts.map(draft => draft.releaseFeedGuid))) return null;
-  return { version: 1, sample: sample === true, changedAt, told: told === 'yes' || told === 'unsure' ? told : 'no', releases: drafts };
+  const here = typeof cloud === 'string' && cloud !== '' && musicFolderUrl(cloud) === folderUrl;
+  return { version: 1, sample: sample === true, ...(here ? { cloud } : {}), changedAt, told: told === 'yes' || told === 'unsure' ? told : 'no', releases: drafts };
 }

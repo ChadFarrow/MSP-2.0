@@ -328,7 +328,6 @@ export function DropPage() {
         <img src={mspLogo} alt="" width={40} height={40} />
         <span className="start-brand">Add your songs</span>
         {entries.length > 0 && view !== 'music' && !first && <a href="#music">Your music</a>}
-        <a href="/">Go to the full editor</a>
       </header>
       {loading ? <main className="start-main"><p className="drop-busy" role="status">Opening your music…</p></main> : kept === 'other' ? (
         <main className="start-main">

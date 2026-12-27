@@ -85,6 +85,13 @@ export function DropPage() {
   /** A support field that names something that does not exist. The artist may go on with it, but not unseen. */
   const [doubt, setDoubt] = useState<{ about: string; field: keyof typeof NOT_FOUND } | null>(null);
   const [asking, setAsking] = useState(false);
+  /** A part of the page did not load. After an update of MSP, an open page asks for parts that are gone, and only a new load helps. */
+  const [stale, setStale] = useState(false);
+  useEffect(() => {
+    const onLost = () => setStale(true);
+    window.addEventListener('vite:preloadError', onLost);
+    return () => window.removeEventListener('vite:preloadError', onLost);
+  }, []);
   const [over, setOver] = useState(false);
   /** More songs than the free address takes: the artist picks one. `to`: as in add(). */
   const [picking, setPicking] = useState<{ found: FoundFiles; to?: string } | null>(null);
@@ -314,7 +321,8 @@ export function DropPage() {
   };
   const errors: Record<string, string> = tried !== page || !shown ? {}
     : { ...Object.fromEntries(missingFields(shown.r).map(field => [field, MESSAGES[field] ?? 'Type the title of the song.'])), ...supportProblems(shown.r, shown.base) };
-  const message = (
+  const reload = <p className="start-note" role="alert">MSP has an update, or you are offline. Load this page again, then do this step again. {entries.length > 0 && kept !== 'no' && 'Your music stays. '}<button type="button" className="start-link" onClick={() => window.location.reload()}>Load this page again</button></p>;
+  const message = stale ? reload : (
     <div role="status">
       {reading > 0 && <p className="drop-busy">Reading your files…</p>}
       {notes.map(note => <p key={note} className="start-note">{note}</p>)}
@@ -344,6 +352,7 @@ export function DropPage() {
               ))}
             </ol>
           )}
+          {stale && view !== 'start' && view !== 'music' && view !== 'songs' && reload}
           {sample && <p className="start-note drop-sample">These are sample songs. <button type="button" className="start-link" onClick={forget}>Start with your own songs</button></p>}
           {entries.length > 0 && kept === 'no' && <p className="start-note" role="alert">This browser cannot keep your music. Leave this page open until you have the ZIP file.</p>}
           <div className={view === 'start' ? 'drop-two drop-first' : view === 'songs' && shown ? 'drop-two' : undefined}>

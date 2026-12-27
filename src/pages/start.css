@@ -64,6 +64,10 @@
 .start-guide :is(p, ol, ul, pre) { margin-bottom: .9rem; }
 .start-guide :is(ol, ul) { padding-left: 1.5rem; }
 .start-guide li { margin-bottom: .5rem; }
+.start-guide .start-cards { margin: .75rem 0 2rem; }
+.start-guide .start-cards h3 { margin-bottom: .5rem; }
+.start-guide .start-cards p:last-child { margin-bottom: 0; }
+.start-guide [id] { scroll-margin-top: 1rem; }
 .start-page .start-go { min-width: 9rem; min-height: 44px; color: #fff; text-decoration: none; }
 .start-page .start-code code { font: .9rem/1.5 ui-monospace, monospace; }
 .start-code { padding: .75rem 1rem; overflow-x: auto; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }

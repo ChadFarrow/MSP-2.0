@@ -37,7 +37,7 @@ export function R2GuidePage() {
       </header>
       <main className="start-main start-guide">
         <h1>Set up Cloudflare for your music</h1>
-        <p className="start-lead">Cloudflare has storage that belongs to you, with the name R2. Your songs, your art and your RSS feed all go there.</p>
+        <p className="start-lead">Your Cloudflare account does two jobs. It holds your music, in storage that belongs to you, with the name R2. And it is how you sign in to MSP.</p>
         <p>The first 10 GB are free, which is room for about 800 songs as MP3 files, with their art. Use MP3, because every app plays it.</p>
         <p>You do this setup only once. After that, you sign in with the same Cloudflare account each time you add or change your music in MSP.</p>
         <p>Do you have a website already? Keep it as it is. Your songs live next to it.</p>
@@ -47,7 +47,7 @@ export function R2GuidePage() {
           <ul>
             <li>About 15 minutes.</li>
             <li>A card or PayPal. The storage is free, but Cloudflare asks for a way to pay.</li>
-            <li>A domain of your own. You buy it in step 2, often for $10 to $15 a year.</li>
+            <li>For more than one song: a domain of your own, often for $10 to $15 a year. You buy it here, in step 2.</li>
           </ul>
         </section>
 
@@ -70,7 +70,20 @@ export function R2GuidePage() {
         </section>
 
         <section>
-          <h2 id="domain">2. Buy a domain</h2>
+          <h2>2. One song, or all your music?</h2>
+          <div className="start-cards">
+            <div className="start-card">
+              <h3>One song, for free</h3>
+              <p>If you only want to try it first, you can skip the domain for now. MSP gives you a free address for a test with one song. You can <a href="#later">buy a domain later</a>.</p>
+              <p><a href="#connect">Go to step 3</a></p>
+            </div>
+            <div className="start-card">
+              <h3>All your music, with a domain</h3>
+              <p>With a domain of your own, you can add as many songs as fit, and the music apps get your music.</p>
+              <p><a href="#domain">Buy a domain</a></p>
+            </div>
+          </div>
+          <h2 id="domain">Buy a domain</h2>
           <p>A domain is a name such as <code>yourband.com</code>. Your songs need one of your own, because the music apps remember the address of each song. With your own domain that address stays the same, as long as you keep the domain.</p>
           <p>Listeners almost never see it, so a cheap one is fine. If you have no website yet, take the name of your band: you can use it for a website later too. One domain is enough for all your releases.</p>
           <p>Do you have a domain at another company? Leave it there, and buy a second one here. MSP can only connect a domain that is in your Cloudflare account.</p>
@@ -86,21 +99,20 @@ export function R2GuidePage() {
           </ol>
           <Shot name="domain-price" what="The small text below the price shows what you pay each year after the first one." />
           <p className="start-note"><strong>Confirm your email address.</strong> If Cloudflare sends you an email about your new domain, open it and choose the link in it. Look in your spam folder too. If you do not confirm the address, Cloudflare must turn your domain off, and your songs stop until you do.</p>
-          <p>If you only want to try it first with one song, you can skip the domain for now. MSP then gives you a free address for a test. You can <a href="#later">buy a domain later</a>, when you know that you want to go on.</p>
         </section>
 
         <section>
-          <h2>3. Connect it in MSP</h2>
-          <p>That is all you do at Cloudflare. In MSP you type your domain, and sign in with the same Cloudflare account. MSP then makes the place for your files, and connects your domain to it.</p>
+          <h2 id="connect">3. Connect it in MSP</h2>
+          <p>That is all you do at Cloudflare. In MSP you sign in with the same Cloudflare account. If you bought a domain, you type it there. MSP then makes the place for your files, and connects your domain to it.</p>
           <p><a className="btn btn-primary start-go" href="/add#place/ready">Connect it</a></p>
-          <p>Your music lives at <code>music.yourband.com</code>. The name <code>yourband.com</code> itself stays free, for a website now or later.</p>
+          <p>With a domain, your music lives at <code>music.yourband.com</code>. The name <code>yourband.com</code> itself stays free, for a website now or later.</p>
         </section>
 
         <section>
           <h2 id="later">Did you start without a domain?</h2>
           <p>Then your test song has a free address. When you want to add all your music, give your storage a domain:</p>
           <ol>
-            <li><a href="#domain">Buy a domain</a>, as in step 2. Use the same Cloudflare account.</li>
+            <li><a href="#domain">Buy a domain</a>, as above. Use the same Cloudflare account.</li>
             <li>In MSP, open <a href="/add#place">your storage</a>.</li>
             <li>Type your domain, and choose <strong>Connect again</strong>.</li>
             <li>Choose <strong>Send my music</strong>. Your song is there already, so this is quick.</li>

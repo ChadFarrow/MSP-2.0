@@ -770,7 +770,7 @@ export function Editor() {
                 }}
                 style={publisherFeedUrlError ? { borderColor: 'var(--error, #ef4444)' } : undefined}
               />
-              <LiveStatus id="album-publisherUrl-status">
+              <LiveStatus id="album-publisherUrl-status" atomic={false}>
                 {publisherFeedUrlError && (
                   <p style={{ color: 'var(--error, #ef4444)', fontSize: '12px', marginTop: '6px', marginBottom: 0 }}>
                     ⚠ {publisherFeedUrlError}

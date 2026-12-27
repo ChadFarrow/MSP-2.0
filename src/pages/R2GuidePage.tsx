@@ -30,12 +30,12 @@ export function R2GuidePage() {
   useEffect(() => { document.title = 'Set up Cloudflare - MSP 2.0'; }, []);
   return (
     <div className="start-page">
-      <header className="start-header">
-        <img src={mspLogo} alt="" width={40} height={40} />
-        <span className="start-brand">Guide</span>
-        <a href="/add#place">Back to “Add your songs”</a>
-      </header>
       <main className="start-main start-guide">
+        <header className="drop-brand">
+          <img src={mspLogo} alt="" width={44} height={44} />
+          <span>Music Side Project</span>
+          <a href="/add#place">Back to “Add your songs”</a>
+        </header>
         <h1>Set up Cloudflare for your music</h1>
         <p className="start-lead">Your Cloudflare account does two jobs. It holds your music, in storage that belongs to you, with the name R2. And it is how you sign in to MSP.</p>
         <p>The first 10 GB are free, which is room for about 800 songs as MP3 files, with their art. Use MP3, because every app plays it.</p>

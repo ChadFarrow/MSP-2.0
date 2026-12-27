@@ -330,24 +330,30 @@ export function DropPage() {
     </div>
   );
   const step = STEPS.findIndex(one => one.view === view);
+  // Part of the page, not a bar across it (Chad, 2026-12-27). The first page has it large, above the headline.
+  const big = view === 'start' && !loading && kept !== 'other';
+  const brand = (
+    <header className={big ? 'drop-brand drop-brand-big' : 'drop-brand'}>
+      <img src={mspLogo} alt="" width={big ? 88 : 44} height={big ? 88 : 44} />
+      <span>Music Side Project</span>
+      {entries.length > 0 && view !== 'music' && !first && <a href="#music">Your music</a>}
+    </header>
+  );
 
   return (
     <div className="start-page" {...(kept === 'other' ? {} : drop)}>
       <p className="drop-preview"><strong>Preview.</strong> MSP sends your songs only to your own Cloudflare storage, when you connect it. The music apps are never told. Every page opens, also with empty fields:{' '}
         <span className="drop-pages">{PAGES.map(one => <a key={one.hash} href={`#${one.hash}`} aria-current={(view === 'place' ? one.hash === (guid === 'ready' ? 'place/ready' : 'place') : one.hash.split('/')[0] === view) ? 'page' : undefined}>{one.name}</a>)}<a href="/start/r2">Cloudflare guide</a></span></p>
-      <header className="start-header">
-        <img src={mspLogo} alt="" width={40} height={40} />
-        <span className="start-brand">Add your songs</span>
-        {entries.length > 0 && view !== 'music' && !first && <a href="#music">Your music</a>}
-      </header>
-      {loading ? <main className="start-main"><p className="drop-busy" role="status">Opening your music…</p></main> : kept === 'other' ? (
+      {loading ? <main className="start-main">{brand}<p className="drop-busy" role="status">Opening your music…</p></main> : kept === 'other' ? (
         <main className="start-main">
+          {brand}
           <h1>Your music is open in another tab</h1>
           <p className="start-lead">Go on there, or here. Nothing is lost.</p>
           <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Go on in this tab</button>
         </main>
       ) : (
         <main className={view === 'start' || (view === 'songs' && shown) ? 'drop-main' : 'start-main'}>
+          {!big && brand}
           {first && step >= 0 && (
             <ol className="start-steps drop-steps" aria-label="Steps">
               {STEPS.map((one, i) => (
@@ -360,6 +366,7 @@ export function DropPage() {
           {entries.length > 0 && kept === 'no' && <p className="start-note" role="alert">This browser cannot keep your music. Leave this page open until you have the ZIP file.</p>}
           <div className={view === 'start' ? 'drop-two drop-first' : view === 'songs' && shown ? 'drop-two' : undefined}>
             <form className={over && shown ? 'drop-over' : undefined} onSubmit={event => void submit(event)} noValidate>
+              {big && brand}
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
               {view === 'start' && <StartView busy={reading > 0} message={message} sample={() => void addSample()} />}
               {view === 'songs' && !shown && !picking && <AddView over={over} oneSong={free} site={site} message={message} add={files => void addFiles(files)} />}

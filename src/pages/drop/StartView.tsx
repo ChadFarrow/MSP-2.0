@@ -45,12 +45,12 @@ export function StartMore({ add }: { add: (files: File[]) => void }) {
         </div>
         <div className="start-card">
           <h2>One song, for free</h2>
-          <p>Test it all with one song, on a free address. You see it online, and you hear it play. The music apps do not get it yet.</p>
-          <p>You can add a domain later. Your song stays.</p>
+          <p>Test it all with one song, on a free address. You hear it play, and the music apps get it too.</p>
+          <p>You can add a domain later. Your song then moves there.</p>
         </div>
         <div className="start-card">
           <h2>All your music, with a domain</h2>
-          <p>Buy a domain such as yourband.com at Cloudflare, often for $10 to $15 a year. The music apps then get your music.</p>
+          <p>Buy a domain such as yourband.com at Cloudflare, often for $10 to $15 a year. The address of your music is then your own.</p>
           <p>The 10 GB have room for about 800 songs.</p>
         </div>
       </section>

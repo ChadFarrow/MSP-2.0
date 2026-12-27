@@ -6,6 +6,8 @@
  * Tested in a real account on 2026-12-24: Cloudflare's R2 object API behaves as used here.
  *
  * - It reads and writes only keys below `music/`, whatever else is in the bucket.
+ * - HOME is the artist's own domain, once it is connected. The free address (workers.dev) then leads there
+ *   for good (301), so that the apps follow the test song. Podcast Index changes its entry on a 301.
  * - UPLOAD_UNTIL ends an upload key, because MSP keeps no sign-in with which it could take the key away.
  * - It is text, not a module of MSP: Cloudflare runs it. Keep it free of backticks and `${`.
  */
@@ -23,7 +25,8 @@ async function mayWrite(request, env) {
 
 export default {
   async fetch(request, env) {
-    const key = new URL(request.url).pathname.slice(1);
+    const { hostname, pathname } = new URL(request.url);
+    const key = pathname.slice(1);
     const headers = new Headers({ 'access-control-allow-origin': '*', 'x-content-type-options': 'nosniff' });
     const say = (status, text) => new Response(request.method === 'HEAD' ? null : text, { status, headers });
 
@@ -51,6 +54,12 @@ export default {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       headers.set('allow', 'GET, HEAD, PUT');
       return say(405, 'Not allowed');
+    }
+    if (env.HOME && hostname.endsWith('.workers.dev')) {
+      // One hour, because the artist can take another domain later.
+      headers.set('cache-control', 'public, max-age=3600');
+      headers.set('location', 'https://' + env.HOME + '/' + key);
+      return say(301, 'Moved');
     }
 
     headers.set('access-control-expose-headers', 'content-length, content-range, accept-ranges, etag, x-sha256');

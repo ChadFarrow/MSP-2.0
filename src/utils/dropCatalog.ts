@@ -1,6 +1,7 @@
 // "Add your songs" (/add): everything of one artist. The browser holds it while the artist works, and
 // one folder keeps it: the songs, the feeds and CATALOG_FILE, from which MSP opens it again.
 import { toFileNamePart } from './downloadName';
+import { isFreeAddress } from './cloudStorage';
 import { formatRFC822Date } from './dateUtils';
 import { ARTIST_FIELDS, emptyRelease, MUSIC_FOLDER, musicFolderUrl, siteProblem, takeDraft, type DropRelease } from './dropRelease';
 import { buildStartFeeds, createStartDraft, readStartDraft, startFeedUrls, type StartDraft, type Told } from './startFeeds';
@@ -21,6 +22,8 @@ export interface Catalog {
   told: Told;
   /** The artist's storage at Cloudflare, when the music lives there. MSP then sends the files itself. */
   cloud?: string;
+  /** The feeds that the apps know at the free address of the storage. It leads to the domain of the artist, once there is one. */
+  was?: string[];
   /** The newest first. */
   releases: StartDraft[];
 }
@@ -40,6 +43,7 @@ export const NO_MUSIC: Music = { entries: [], last: null, sample: false };
 
 /** Inside the folder, so that the ZIP, the folder and the artist's own storage all open the same way. It has nothing that the feeds do not say. */
 export const CATALOG_FILE = 'msp-catalog.json';
+const FREE_FEED = /^https:\/\/msp-music\.[a-z0-9-]+\.workers\.dev\/music\/\w[\w.-]*\.xml$/;
 
 /** A new release of the same artist: the same artist page, and the answers that are about the artist. */
 export function newEntry({ entries, last, site = '' }: Music, language: string): Entry {
@@ -81,7 +85,7 @@ export function takeCatalog({ entries, last, sample, cloud }: Music, now = new D
   });
   const same = last !== null && artistPageXml(releases, last.changedAt) === artistPageXml(last.releases, last.changedAt);
   const here = !!cloud && musicFolderUrl(cloud) === releases[0]?.folderUrl;
-  return { version: 1, sample, ...(here ? { cloud } : {}), releases, changedAt: same ? last.changedAt : formatRFC822Date(now), told: same ? last.told : 'no' };
+  return { version: 1, sample, ...(here ? { cloud } : {}), ...(last?.was ? { was: last.was } : {}), releases, changedAt: same ? last.changedAt : formatRFC822Date(now), told: same ? last.told : 'no' };
 }
 
 /** Without the dates and the answers of the apps: two downloads with the same files are equal here. */
@@ -98,12 +102,18 @@ export const artistPageUrl = (catalog: Catalog): string => startFeedUrls(catalog
 
 /** The answers of the apps, by the address of the feed. */
 export function withTold(catalog: Catalog, told: Record<string, Told>): Catalog {
+  const was = [...new Set([...(catalog.was ?? []), ...Object.keys(told).filter(isFreeAddress)])];
   return {
     ...catalog,
+    ...(was.length > 0 ? { was } : {}),
     told: told[artistPageUrl(catalog)] ?? catalog.told,
     releases: catalog.releases.map(draft => ({ ...draft, told: { ...draft.told, release: told[startFeedUrls(draft).release] ?? draft.told.release } }))
   };
 }
+
+/** The same feed at the free address, when the apps know it there. The path is the same: it is the same bucket. */
+export const freeUrlOf = (url: string, { was = [] }: Catalog): string | undefined =>
+  isFreeAddress(url) ? undefined : was.find(old => new URL(old).pathname === new URL(url).pathname);
 
 /** Dated, so that the artist finds the newest one. */
 export const zipName = (catalog: Catalog, now = new Date()): string =>
@@ -115,7 +125,7 @@ export const zipName = (catalog: Catalog, now = new Date()): string =>
  */
 export function readCatalog(stored: unknown): Catalog | null {
   if (typeof stored !== 'object' || stored === null) return null;
-  const { version, changedAt, told, sample, cloud, releases } = stored as Record<string, unknown>;
+  const { version, changedAt, told, sample, cloud, was, releases } = stored as Record<string, unknown>;
   if (version !== 1 || typeof changedAt !== 'string' || !Number.isFinite(Date.parse(changedAt)) || !Array.isArray(releases)) return null;
   const drafts = releases.map(readStartDraft);
   if (drafts.length === 0 || !drafts.every(draft => draft !== null)) return null;
@@ -127,5 +137,6 @@ export function readCatalog(stored: unknown): Catalog | null {
   const unique = (values: string[]) => new Set(values).size === values.length;
   if (!good || !unique(drafts.map(draft => draft.releaseFile)) || !unique(drafts.map(draft => draft.releaseFeedGuid))) return null;
   const here = typeof cloud === 'string' && cloud !== '' && musicFolderUrl(cloud) === folderUrl;
-  return { version: 1, sample: sample === true, ...(here ? { cloud } : {}), changedAt, told: told === 'yes' || told === 'unsure' ? told : 'no', releases: drafts };
+  const old = (Array.isArray(was) ? was : []).filter((url): url is string => typeof url === 'string' && FREE_FEED.test(url));
+  return { version: 1, sample: sample === true, ...(here ? { cloud } : {}), ...(old.length > 0 ? { was: old } : {}), changedAt, told: told === 'yes' || told === 'unsure' ? told : 'no', releases: drafts };
 }

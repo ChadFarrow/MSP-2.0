@@ -245,7 +245,7 @@ describe('the ZIP', () => {
     await expect(unzip(new Blob(['no ZIP at all']))).rejects.toThrow();
   });
 
-  it('goes from the free address to a domain with the same songs, and the apps are told of the domain only', async () => {
+  it('goes from the free address to a domain with the same songs, names and GUIDs', async () => {
     pictures();
     const free = 'https://msp-music.nora.workers.dev';
     const cloud = 'https://music.nora.com';
@@ -257,11 +257,34 @@ describe('the ZIP', () => {
     expect(paths(now, cloud)).toEqual(paths(old.last, free));
     expect(now.releases[0].songs[0].guid).toBe(old.last!.releases[0].songs[0].guid);
     expect([now.cloud, now.releases[0].releaseFeedGuid, now.told]).toEqual([cloud, guid, 'no']);
+    expect(now.releases[0].artistFeedGuid).toBe(old.last!.releases[0].artistFeedGuid);
+    // The apps did not know the free address, so there is no move to tell.
+    expect(pendingFiles(now).every(({ was }) => was === undefined)).toBe(true);
     // Another computer opens the copy: MSP still knows that it sends the files itself.
     const opened = await openMusic(await unzip(await zipped(settle(moved, now))));
     expect(opened).toMatchObject({ music: { cloud } });
     expect(readCatalog({ ...now, cloud: 'https://music.other.com' })).not.toHaveProperty('cloud');
     expect(takeCatalog({ ...moved, cloud: free }, LATER)).not.toHaveProperty('cloud');
+  });
+
+  it('remembers the feeds that the apps know at the free address, also in the copy and without the test song', async () => {
+    pictures();
+    const at = (site: string) => ['kitchen_radio.xml', 'artist-page.xml'].map(name => `${site}/music/${name}`);
+    const free = 'https://msp-music.nora.workers.dev';
+    const cloud = 'https://music.nora.com';
+    const old = await catalogOf(await single({ site: free }));
+    const told = settle(old, withTold(old.last!, Object.fromEntries(at(free).map(url => [url, 'yes' as const]))));
+    expect(pendingFiles(takeCatalog(told, LATER))).toEqual([]);
+    const moved: Music = { ...told, cloud, entries: changeRelease(told.entries, told.entries[0].base.releaseFeedGuid, { site: cloud }) };
+    const feeds = (music: Music) => pendingFiles(takeCatalog(music, LATER)).filter(({ kind }) => kind === 'release' || kind === 'artist').map(({ url, was }) => [url, was]);
+    expect(feeds(moved)).toEqual(at(cloud).map((url, i) => [url, at(free)[i]]));
+    const opened = await openMusic(await unzip(await zipped(settle(moved, takeCatalog(moved, LATER))))) as { music: Music };
+    expect(opened.music.last!.was).toEqual(at(free));
+    // An album in place of the test song is new to the apps. The artist page is the same one.
+    const other = { base: newEntry(moved, 'en').base, r: await album({ site: cloud }) };
+    expect(feeds({ ...moved, entries: [other] })).toEqual([[`${cloud}/music/small_hours.xml`, undefined], [at(cloud)[1], at(free)[1]]]);
+    expect(other.base.artistFeedGuid).toBe(old.last!.releases[0].artistFeedGuid);
+    expect(readCatalog({ ...told.last!, was: ['https://evil.example/music/a.xml', `${free}/music/../a.xml`, 5] })).not.toHaveProperty('was');
   });
 
   it('refuses a catalog with a path or an address that leaves its folder', async () => {
@@ -328,6 +351,20 @@ describe('announce', () => {
     const send = sender(told(true));
     await announce(pendingFiles(withTold(music.last!, first.told)), [], PAGE, send as never);
     expect(send.mock.calls).toEqual([[PAGE, 'artist', expect.anything(), true]]);
+  });
+
+  it.each([
+    ['at its old address, which leads to the new one', true, false, true],
+    ['at its old address, when MSP could not ask the index', true, null, true],
+    ['at its new address, once the index has that', true, true, false],
+    ['at its new address, when the old one does not lead there', false, false, false]
+  ])('tells of a moved feed %s', async (_name, leads, known, old) => {
+    const was = 'https://msp-music.nora.workers.dev/music/small_hours.xml';
+    const files = pendingFiles({ ...(await catalogOf(await album())).last!, was: [was] });
+    const send = sender(told(true), told(true));
+    const answer = await announce(files, [], null, send as never, { leads: async () => leads, known: async () => known });
+    expect(send.mock.calls.map(([url]) => url)).toEqual([old ? was : RELEASE, PAGE]);
+    expect(answer).toEqual({ told: { [RELEASE]: 'yes', [PAGE]: 'yes' } });
   });
 
   it('never forces a file that is not there', async () => {

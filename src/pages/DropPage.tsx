@@ -229,7 +229,7 @@ export function DropPage() {
 
   const takeOut = (id: string) => {
     const entry = entries.find(({ base }) => base.releaseFeedGuid === id);
-    if (!entry || !window.confirm(`Take “${releaseName(entry.r) || 'this release'}” out of your music? ${isTaken(entry.base) ? `It also goes off your artist page. Its files stay ${direct ? 'in your storage' : 'on your website'} until you delete them there, and in your old ZIP files.` : 'It is in no ZIP file yet.'}`)) return;
+    if (!entry || !window.confirm(`Take “${releaseName(entry.r) || 'this release'}” out of your music? ${isTaken(entry.base) ? `It also goes off your artist page. Its files stay ${direct ? 'in your storage' : 'on your website'} until you delete them there, and in your old ZIP files.${entry.base.told.release !== 'no' ? ' Until then, the music apps can still play it.' : ''}` : 'It is in no ZIP file yet.'}`)) return;
     // The place stays, also after the last song.
     setMusic(before => ({ ...before, site: entry.r.site, entries: before.entries.filter(({ base }) => base.releaseFeedGuid !== id) }));
     if (entries.length === 1) goTo('songs');

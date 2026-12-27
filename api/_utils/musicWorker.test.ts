@@ -79,6 +79,26 @@ describe('the program in the storage of the artist', () => {
     expect([past.status, past.headers.get('content-range')]).toEqual([416, 'bytes */10']);
   });
 
+  describe('with a domain of the artist', () => {
+    const at = (host: string, init?: RequestInit) => worker.fetch(new Request(`https://${host}/${SONG}?x=//evil.example`, init), env);
+    beforeEach(async () => { await put(SONG); env.HOME = 'music.nora.com'; });
+
+    it.each(['GET', 'HEAD'])('leads from the free address to the same file there, for good (%s)', async method => {
+      const response = await at('msp-music.nora.workers.dev', { method });
+      expect([response.status, response.headers.get('location')]).toEqual([301, `https://music.nora.com/${SONG}`]);
+      expect(response.headers.get('access-control-allow-origin')).toBe('*');
+    });
+
+    it('gives the file at the domain, and takes files at both', async () => {
+      expect(await (await at('music.nora.com')).text()).toBe('song');
+      expect((await put(SONG, 'new')).status).toBe(201);
+    });
+
+    it.each(['', 'other.mp3', '/evil.example/a.mp3', 'music/a.html'])('leads nowhere from "%s"', async path => {
+      expect((await ask(path)).status).toBe(404);
+    });
+  });
+
   it('deletes nothing', async () => {
     await put(SONG);
     expect((await ask(SONG, { method: 'DELETE', headers: { authorization: `Bearer ${KEY}` } })).status).toBe(405);

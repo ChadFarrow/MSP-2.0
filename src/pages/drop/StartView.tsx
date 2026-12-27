@@ -23,8 +23,8 @@ export function StartView({ busy, message, add, sample }: StartViewProps) {
       <p>Do you want to look around first? <button type="button" className="start-link" disabled={busy} onClick={sample}>Try it with three sample songs</button></p>
       {message}
       <section className="start-card drop-again">
-        <h2>Were you here before?</h2>
-        <p>In the same browser, MSP opens your music by itself. On another computer, open the ZIP file that MSP gave you: all your music is in it.</p>
+        <h2>Did you add music here before?</h2>
+        <p>In the same browser, MSP opens it by itself. On another computer, open the ZIP copy that you kept, before you add more: all your music is in it.</p>
         <div className="drop-row">
           <FileButton label="Open my ZIP file" accept=".zip,application/zip" onFiles={add} />
           <FileButton label="Open the folder" folder accept="" onFiles={add} />

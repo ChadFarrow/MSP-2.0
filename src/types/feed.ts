@@ -513,8 +513,8 @@ export const createSupportRecipients = (existing: ValueRecipient[] = []): ValueR
 export const LEGACY_MSP_NODE_PUBKEY =
   '035ad2c954e264004986da2d9499e1732e5175e1dcef2453c921c6cdcc3536e9d8';
 
-// The `suggested` payment of every <podcast:value> that MSP makes: 1 sat, the least a
-// Lightning Address takes. The namespace reads it in bitcoin. No field in MSP sets it.
+// The `suggested` payment of every <podcast:value> that MSP makes: 1 sat, the
+// lowest whole amount. The namespace reads it in bitcoin. No field in MSP sets it.
 // Text, never a number: JavaScript writes the number 0.00000001 as 1e-8.
 // api/example-feed.ts holds a copy.
 export const DEFAULT_SUGGESTED_AMOUNT = '0.00000001';

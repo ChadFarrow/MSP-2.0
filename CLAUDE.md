@@ -133,6 +133,7 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 - **State**: React Context + `useReducer`, no Redux. `src/store/feedStore.tsx` (feed state, saved to localStorage per feed type; actions are the `FeedAction` union), `nostrStore.tsx` (`useNostr()`), `themeStore.tsx`, `experimentalStore.tsx` (`useExperimental()`: `showExperimental` is DEV-only; `showBeta` is the production opt-in).
 - `src/types/feed.ts`: `Album`, `Track`, `Person`, `ValueRecipient`, `PublisherFeed`, `RemoteItem`, `FeedType`, the `createEmpty*` factories and the community-support constants.
 - `src/components/`: `Editor/` (album/video), `Editor/PublisherEditor/`, `modals/`, `admin/`, `charts/`. `src/utils/`: XML parse/generate, Nostr, hosting, checks.
+- `src/pages/`: the pages beside the editor (`/whats-new`, `/charts`, `/auth/verify`). There is no router: `App.tsx` reads the path, and each one needs a rewrite in `vercel.json`, or the live site answers 404. The What's New page is made from `src/data/feedTags.ts` and `feedUpdates.ts`; it opens in its own tab, so the editor keeps an unsaved feed.
 - `api/`: Podcast Index (`pisearch`, `pisubmit`, `pubnotify`), podping (`podping`, `podping-verify`), feed fetching (`proxy-feed`, `verify-feed-url`), hosting (`hosted/`), email auth (`auth/`, `account/`), admin (`admin/`), boosts (`boosts/`), Nostr pointer (`feed/[npub]/[guid]`), shared helpers in `api/_utils/`. `api/` cannot import from `src/`, so a few modules are deliberate mirrors (below).
 - TypeScript strict with `noUnusedLocals`/`noUnusedParameters`; ES modules only; target ES2022. Never commit secrets.
 
@@ -176,7 +177,7 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 - `docs/claude/hosting-and-indexing.md` — hosted feeds, Podcast Index, podping, domains and redirects, email magic-link ownership.
 - `docs/claude/xml-round-trip.md` — parser/generator rules, tags MSP keeps, Listing (block tags), people (`podcast:person` groups and roles), pinned tracks, alternate versions, enclosure size and the guess mark, `podcast:image`, track order, OP3, the corpus round-trip test.
 - `docs/claude/feed-check.md` — the import health report, Save gate rules and the link check.
-- `docs/claude/feed-updates.md` — the feed format stamp in `<generator>` and the banner that tells a returning artist what is new; read it before you change how MSP writes a feed, or add a tag. Also the rules for the lists of tags and versions in `docs/feed-versions.md` and `public/llms.txt`.
+- `docs/claude/feed-updates.md` — the feed format stamp in `<generator>` and the banner that tells a returning artist what is new; read it before you change how MSP writes a feed, or add a tag. Also the rules for the lists of tags and versions in `docs/feed-versions.md`, `public/llms.txt` and the What's New page.
 - `docs/claude/publisher-catalog.md` — publisher feeds, link-back rules, several publishers per album, `<podcast:publisher>` shapes.
 - `docs/claude/save-modal-and-beta.md` — Save modal destinations and the experimental/beta gates.
 - `docs/claude/nostr.md` — event kinds, relays, signer and NIP-46 rules.

@@ -2,7 +2,7 @@
 
 Read this before you change how MSP writes a feed, or add a tag.
 
-The list for people, with every tag MSP supports and what each version added: [docs/feed-versions.md](../feed-versions.md). `public/llms.txt` holds the same lists.
+The list for people, with every tag MSP supports and what each version added: [docs/feed-versions.md](../feed-versions.md). `public/llms.txt` and the What's New page (`/whats-new`, in the ☰ menu) hold the same lists.
 
 ## What it does
 
@@ -35,7 +35,7 @@ The list for people, with every tag MSP supports and what each version added: [d
 
 ## The lists for people: tags and versions
 
-`docs/feed-versions.md` (the whole page) and two parts of `public/llms.txt` are made from `src/data/feedTags.ts` and `src/data/feedUpdates.ts`. Never edit them by hand. After a change to the data, run `npx vitest run src/data/feedTags.test.ts -u` and read the diff.
+`docs/feed-versions.md` (the whole page) and two parts of `public/llms.txt` are made from `src/data/feedTags.ts` and `src/data/feedUpdates.ts`. Never edit them by hand. After a change to the data, run `npx vitest run src/data/feedTags.test.ts -u` and read the diff. The What's New page (`src/pages/WhatsNewPage.tsx`) reads the data itself; it shows `title`, `what` and `later` of a version, and the `label` of a tag.
 
 - **Each new version adds its section in the same PR.** A version that is not on the page fails `feedTags.test.ts`.
 - **A new tag** goes into `FEED_TAGS`, with `since` = the version that adds it, and that version's `inFeed` names the tag. The test reads every tag out of `xmlGenerator.ts` and fails on one that is in no list. It also makes a full feed of each type, and compares where each tag stands.
@@ -44,4 +44,4 @@ The list for people, with every tag MSP supports and what each version added: [d
 
 ## Desktop App
 
-`App.tsx` and `Editor.tsx` are deep forks, so the banner and the editor section ids do not reach the app through the sync; a port PR on the fork adds them. The stamp itself (`xmlGenerator.ts`, `feedFormat.ts`, `src/data/feedUpdates.ts`) syncs, so the app writes the same format number.
+`App.tsx` and `Editor.tsx` are deep forks, so the banner, the editor section ids and the What's New item with its route do not reach the app through the sync; a port PR on the fork adds them. The page's own files sync, and nothing in the app opens them. The stamp itself (`xmlGenerator.ts`, `feedFormat.ts`, `src/data/feedUpdates.ts`) syncs, so the app writes the same format number.

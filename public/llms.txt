@@ -15,6 +15,9 @@ or relay that this file names is gone from the code.
 - One editor page at `https://musicsideproject.com/`. There are no album,
   artist, track or playlist pages, and no public catalog or search of the
   feeds people make with MSP.
+- `https://musicsideproject.com/whats-new` shows people what each feed version
+  added and the tags that MSP supports. It needs JavaScript; the same lists are
+  in this file.
 - A feed in progress lives in the person's browser (local storage) until
   they download, host or publish it.
 - To find music made with MSP, use the Podcast Index

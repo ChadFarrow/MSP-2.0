@@ -26,7 +26,7 @@
 // - A beta feature gets no entry. When it moves into the main version, its new tag
 //   gets one.
 // - `inFeed` and `later` are not for the banner. They are for the lists that people
-//   read: docs/feed-versions.md and public/llms.txt (feedTags.ts).
+//   read: the What's New page, docs/feed-versions.md and public/llms.txt (feedTags.ts).
 
 import type { Album, FeedType, PublisherFeed } from '../types/feed';
 
@@ -55,6 +55,10 @@ export interface FeedUpdate {
   /** 'action' only: show it only while Beta Features are on. */
   beta?: boolean;
 }
+
+/** `2026-12-20` as people read it: 20 December 2026. */
+export const dayText = (date: string) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 export const FEED_UPDATES: FeedUpdate[] = [
   {

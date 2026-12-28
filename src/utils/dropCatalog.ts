@@ -4,7 +4,7 @@ import { toFileNamePart } from './downloadName';
 import { isFreeAddress } from './cloudStorage';
 import { formatRFC822Date } from './dateUtils';
 import { ARTIST_FIELDS, emptyRelease, MUSIC_FOLDER, musicFolderUrl, releaseFolder, siteProblem, takeDraft, type DropRelease } from './dropRelease';
-import { buildStartFeeds, createStartDraft, readStartDraft, startFeedUrls, type StartDraft, type Told } from './startFeeds';
+import { buildStartFeeds, createStartDraft, readStartDraft, releaseTitle, startFeedUrls, type StartDraft, type Told } from './startFeeds';
 import { generatePublisherRssFeed } from './xmlGenerator';
 
 /** One release: what the artist works on, and its draft of the last download (or a new one). */
@@ -16,8 +16,6 @@ export interface Entry {
 /** What a download holds. The date and the answer are those of the artist page, which lists every release. */
 export interface Catalog {
   version: 1;
-  /** Made from MSP's sample songs. The apps are never told of it. */
-  sample: boolean;
   changedAt: string;
   told: Told;
   /** The artist's storage at Cloudflare, when the music lives there. MSP then sends the files itself. */
@@ -32,14 +30,13 @@ export interface Music {
   entries: Entry[];
   /** The last download. */
   last: Catalog | null;
-  sample: boolean;
   /** Where the music will live, while there is no song yet. Later each release has it. */
   site?: string;
   /** The storage that the artist connected last. It counts only while `site` is the same place. */
   cloud?: string;
 }
 
-export const NO_MUSIC: Music = { entries: [], last: null, sample: false };
+export const NO_MUSIC: Music = { entries: [], last: null };
 
 /**
  * What only MSP needs stands beside MUSIC_FOLDER, never in it: an artist who moves to another place takes that one
@@ -80,7 +77,7 @@ export function artistPageXml(releases: StartDraft[], changedAt: string): string
 }
 
 /** Everything as a download fixes it. Only what changed gets a new date, and the apps are not told of that yet. */
-export function takeCatalog({ entries, last, sample, cloud }: Music, now = new Date()): Catalog {
+export function takeCatalog({ entries, last, cloud }: Music, now = new Date()): Catalog {
   const names = new Set(entries.map(({ base }) => base.releaseFile));
   const releases = entries.map(({ r, base }) => {
     const draft = takeDraft(r, base, now, names);
@@ -89,7 +86,7 @@ export function takeCatalog({ entries, last, sample, cloud }: Music, now = new D
   });
   const same = last !== null && artistPageXml(releases, last.changedAt) === artistPageXml(last.releases, last.changedAt);
   const here = !!cloud && musicFolderUrl(cloud) === releases[0]?.folderUrl;
-  return { version: 1, sample, ...(here ? { cloud } : {}), ...(last?.was ? { was: last.was } : {}), releases, changedAt: same ? last.changedAt : formatRFC822Date(now), told: same ? last.told : 'no' };
+  return { version: 1, ...(here ? { cloud } : {}), ...(last?.was ? { was: last.was } : {}), releases, changedAt: same ? last.changedAt : formatRFC822Date(now), told: same ? last.told : 'no' };
 }
 
 /** Without the dates and the answers of the apps: two downloads with the same files are equal here. */
@@ -123,6 +120,15 @@ export function withTold(catalog: Catalog, told: Record<string, Told>): Catalog 
 export const freeUrlOf = (url: string, { was = [] }: Catalog): string | undefined =>
   isFreeAddress(url) ? undefined : was.find(old => new URL(old).pathname === new URL(url).pathname);
 
+/**
+ * The titles of what the storage lists and this page does not know. MSP writes the whole artist page each time, so an
+ * upload from here would take these releases off it: another computer, or a browser that forgot the music.
+ */
+export const notHere = (there: Catalog | null, { entries, last }: Music): string[] => {
+  const known = new Set([...entries.map(({ base }) => base), ...(last?.releases ?? [])].map(({ releaseFeedGuid }) => releaseFeedGuid));
+  return (there?.releases ?? []).filter(({ releaseFeedGuid }) => !known.has(releaseFeedGuid)).map(releaseTitle);
+};
+
 /** Dated, so that the artist finds the newest one. */
 export const zipName = (catalog: Catalog, now = new Date()): string =>
   `${toFileNamePart(catalog.releases[0].artistName, { fallback: 'my' })}-music-${now.toISOString().slice(0, 10)}.zip`;
@@ -133,7 +139,7 @@ export const zipName = (catalog: Catalog, now = new Date()): string =>
  */
 export function readCatalog(stored: unknown): Catalog | null {
   if (typeof stored !== 'object' || stored === null) return null;
-  const { version, changedAt, told, sample, cloud, was, releases } = stored as Record<string, unknown>;
+  const { version, changedAt, told, cloud, was, releases } = stored as Record<string, unknown>;
   if (version !== 1 || typeof changedAt !== 'string' || !Number.isFinite(Date.parse(changedAt)) || !Array.isArray(releases)) return null;
   const drafts = releases.map(readStartDraft);
   if (drafts.length === 0 || !drafts.every(draft => draft !== null)) return null;
@@ -148,5 +154,5 @@ export function readCatalog(stored: unknown): Catalog | null {
   if (!good || !unique(drafts.map(draft => releaseFolder(draft.releaseFile))) || !unique(drafts.map(draft => draft.releaseFeedGuid))) return null;
   const here = typeof cloud === 'string' && cloud !== '' && musicFolderUrl(cloud) === folderUrl;
   const old = (Array.isArray(was) ? was : []).filter((url): url is string => typeof url === 'string' && FREE_FEED.test(url));
-  return { version: 1, sample: sample === true, ...(here ? { cloud } : {}), ...(old.length > 0 ? { was: old } : {}), changedAt, told: told === 'yes' || told === 'unsure' ? told : 'no', releases: drafts };
+  return { version: 1, ...(here ? { cloud } : {}), ...(old.length > 0 ? { was: old } : {}), changedAt, told: told === 'yes' || told === 'unsure' ? told : 'no', releases: drafts };
 }

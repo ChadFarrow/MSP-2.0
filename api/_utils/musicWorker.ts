@@ -85,6 +85,8 @@ export default {
     headers.set('accept-ranges', 'bytes');
     const fill = object => {
       object.writeHttpMetadata(headers);
+      // A feed is text for an app. Opened in a browser, it runs nothing on the artist's domain.
+      if (type.includes('xml')) headers.set('content-security-policy', "default-src 'none'; sandbox");
       headers.set('etag', object.httpEtag);
       const { sha256 } = object.checksums.toJSON();
       if (sha256) headers.set('x-sha256', sha256);

@@ -44,8 +44,26 @@ function ListenButton({ guid, title, primary, tell }: { guid: string; title: str
   );
 }
 
+/** The music is online, so the browser needs it no more. MSP cannot see if a download arrived: the artist takes the music out, not MSP. */
+function SaveCopy({ download, forget }: { download: () => Promise<void>; forget: () => void }) {
+  const [state, setState] = useState<'busy' | 'saved' | 'failed' | null>(null);
+  return (
+    <section className="start-card drop-again">
+      <h2>Save a copy on your computer</h2>
+      <p>One ZIP file with all your music. When you want to change something or add a release later, MSP opens it again.</p>
+      <div className="drop-row">
+        <button type="button" className="btn btn-secondary" disabled={state === 'busy'} onClick={() => { setState('busy'); void download().then(() => setState('saved'), () => setState('failed')); }}>{state === 'busy' ? 'Making your ZIP file…' : 'Download the ZIP file'}</button>
+      </div>
+      <div role="status">
+        {state === 'failed' && <p className="start-error">MSP could not make the ZIP file. Close other programs or tabs, then try again.</p>}
+        {state === 'saved' && <p>Is the ZIP file on your computer? Then this browser does not need your music any more. <button type="button" className="start-link" onClick={forget}>Take my music out of this browser</button></p>}
+      </div>
+    </section>
+  );
+}
+
 /** The apps know everything: listen, share, and what comes next. */
-export function DoneStep({ catalog, checkAgain }: { catalog: Catalog; checkAgain: () => void }) {
+export function DoneStep({ catalog, checkAgain, download, forget }: { catalog: Catalog; checkAgain: () => void; download: () => Promise<void>; forget: () => void }) {
   /** By release: does the index have it? Nothing before the answer. */
   const [found, setFound] = useState<Partial<Record<string, boolean | null>>>({});
   const tell = useCallback((guid: string, there: boolean | null) => setFound(before => ({ ...before, [guid]: there })), []);
@@ -79,6 +97,7 @@ export function DoneStep({ catalog, checkAgain }: { catalog: Catalog; checkAgain
       </ul>
       <p className="start-hint">The links open in Boost Me Buddy, a decentralized music app in the browser.</p>
       {isFreeAddress(artistPageUrl(catalog)) && <p>Your free address takes one song. For all your music, <a href="#place">connect a domain</a>. Your song then moves there, and you add the rest.</p>}
+      <SaveCopy download={download} forget={forget} />
       <details className="start-details">
         <summary>The addresses that the apps use</summary>
         <ul className="drop-plain">

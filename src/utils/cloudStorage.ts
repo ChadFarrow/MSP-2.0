@@ -83,7 +83,7 @@ const PROBLEMS: Record<string, string> = {
   accounts: 'You chose more than one account. Sign in again, and choose only one on the page of Cloudflare.',
   'r2-off': 'The storage is not on in this Cloudflare account. Do step 1 of the guide, “Turn on R2”, then sign in again.',
   email: 'Cloudflare wants to know that your email address is yours. Look for its email, and choose the link in it. Then sign in again.',
-  'name-taken': 'This account already has a program with the name “msp-music” that MSP did not make. MSP did not change it. Use another Cloudflare account for your music.',
+  'name-taken': 'This account already has something with the name “msp-music” that MSP did not make. MSP did not change it. Use another Cloudflare account for your music.',
   'no-domain': 'Cloudflare does not find this domain in your account. Look at the spelling, and choose the account in which you bought it. A domain that you bought a moment ago can need some minutes. A domain from another company works only when Cloudflare manages it.',
   'domain-taken': 'Your domain already uses the names “music” and “msp-music” for something else. MSP did not change them. Free one of them in Cloudflare, or use another domain.',
   refused: 'Cloudflare did not let MSP make the storage. Sign in again. If it fails again, look on the Cloudflare website for a message about your account.'
@@ -108,9 +108,9 @@ export async function makeStorage({ code, verifier, domain }: SignInAnswer, arti
 export const endKey = ({ site, key }: Storage): Promise<boolean> =>
   fetch(`${site}/msp/sign-out`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: key, keepalive: true, signal: AbortSignal.timeout(10_000) }).then(({ ok }) => ok, () => false);
 
-/** `connect`: the key is too old. The other two can go away by themselves. */
+/** `connect`: the key is too old. `stopped`: the artist said no to `goOn`. The other two can go away by themselves. */
 export class SendError extends Error {
-  readonly why: 'address' | 'connect' | 'upload';
+  readonly why: 'address' | 'connect' | 'upload' | 'stopped';
   constructor(why: SendError['why']) {
     super(why);
     this.why = why;
@@ -150,8 +150,8 @@ const ADDRESS_MS = 10 * 60_000;
 /** For some seconds after a sign-in, the program can still be the one before: it knows only the old key (401), or not yet the folder `msp` (404). */
 const NEW_KEY_MS = 60_000;
 
-/** Puts the files in the storage, one after the other. A file that is there already is not sent again. */
-export async function sendMusic(files: MusicFile[], { site, key }: Storage, onChange: (now: Sending) => void, tools: SendTools = {}): Promise<void> {
+/** Puts the files in the storage, one after the other. A file that is there already is not sent again. `goOn`: asked once the address answers, before the first file. */
+export async function sendMusic(files: MusicFile[], { site, key }: Storage, onChange: (now: Sending) => void, goOn: () => Promise<boolean>, tools: SendTools = {}): Promise<void> {
   const { fetch: ask = fetch, put: send = put, wait: pause = wait, now: clock = Date.now } = tools;
   const total = files.reduce((sum, { file }) => sum + file.size, 0) || 1;
   const begin = clock();
@@ -163,6 +163,7 @@ export async function sendMusic(files: MusicFile[], { site, key }: Storage, onCh
     if (clock() - begin > ADDRESS_MS) throw new SendError('address');
     await pause(4000);
   }
+  if (!(await goOn())) throw new SendError('stopped');
 
   let done = 0;
   for (const [i, { path, file }] of files.entries()) {

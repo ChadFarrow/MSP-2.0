@@ -96,6 +96,13 @@ describe('the program in the storage of the artist', () => {
     expect((await ask(path)).status).toBe(404);
   });
 
+  it('lets a feed run nothing in a browser, and leaves songs alone', async () => {
+    await put('music/a/a.xml', '<rss/>');
+    await put(SONG);
+    expect((await ask('music/a/a.xml')).headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
+    expect((await ask(SONG)).headers.has('content-security-policy')).toBe(false);
+  });
+
   it('keeps the list of MSP beside the music, not in it', async () => {
     expect((await put('msp/msp-catalog.json', '{}')).status).toBe(201);
     expect((await ask('msp/msp-catalog.json')).headers.get('content-type')).toBe('application/json');

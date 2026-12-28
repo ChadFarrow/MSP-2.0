@@ -151,6 +151,8 @@ function mergeDraft(r: DropRelease, base: StartDraft, names: ReadonlySet<string>
     website: webAddress(r.website),
     supportUrl: webAddress(r.supportUrl),
     lightningAddress: r.lightning,
+    // One address and the support of MSP, no more (Chad, 2026-12-27). A copy that somebody else made could hold another payee, which no page shows.
+    sharers: [],
     place: 'folder',
     folderUrl: musicFolderUrl(r.site),
     songs: r.songs.map(song => ({

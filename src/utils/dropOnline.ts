@@ -2,7 +2,7 @@
 // music apps. The feeds are checked and announced by startFeedCheck.ts, as on /start.
 import type { LinkProbe } from './linkCheck';
 import { getAudioMimeType } from './audioUtils';
-import { freeUrlOf, type Catalog } from './dropCatalog';
+import { CATALOG_FILE, freeUrlOf, MSP_FOLDER, readCatalog, type Catalog } from './dropCatalog';
 import { isInAppsAt } from './inApps';
 import { fetchMediaSize } from './mediaSizeApi';
 import { releaseTitle, startFeedUrls, type StartDraft, type Told } from './startFeeds';
@@ -49,6 +49,14 @@ async function checkSong(url: string, bytes: number | undefined, probe: LinkProb
   if (size !== null) return { state: 'wrong', message: 'The file there has another size. The upload did not finish, or it is another file. Upload it again.' };
   const seen = await probe({ url, kind: 'audio', roles: ['enclosure'], trackIds: [], mimeType: getAudioMimeType(url) }, new AbortController().signal);
   return seen.status === 'ok' ? { state: 'ok' } : seen.status === 'broken' ? { state: 'wrong', message: MISSING } : UNREAD;
+}
+
+/** The list that MSP wrote in the storage the last time, or null when there is none. Throws when the storage does not answer. */
+export async function readStored(site: string): Promise<Catalog | null> {
+  const response = await fetch(`${site}/${MSP_FOLDER}/${CATALOG_FILE}`, { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`the list: ${response.status}`);
+  return readCatalog(await response.json().catch(() => null));
 }
 
 interface Tools {

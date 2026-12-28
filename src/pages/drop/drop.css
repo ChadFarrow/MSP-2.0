@@ -13,7 +13,6 @@
 .drop-row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
 .start-page :is(.drop-row, .drop-do) .btn { min-height: 44px; }
 .drop-main [role="status"] > .start-note { margin-bottom: 1rem; }
-.start-page .drop-sample { margin-bottom: 1.5rem; }
 .drop-do .start-error, .drop-do .start-ok { overflow-wrap: anywhere; }
 .drop-busy { margin-bottom: 1rem; color: var(--text-primary); font-weight: 600; }
 

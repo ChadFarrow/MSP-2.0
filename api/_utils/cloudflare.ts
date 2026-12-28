@@ -17,6 +17,8 @@ export const STORAGE_NAME = 'msp-music';
 /** Long enough for a whole catalog on a slow line. */
 const KEY_LIFE_MS = 12 * 3600_000;
 const TIMEOUT_MS = 15_000;
+/** For all calls that make the storage. The rest of the 60 seconds of the function (vercel.json) is to end the sign-in. */
+const SETUP_MS = 30_000;
 
 /** What went wrong, as a word that the page has a text for. */
 export type StorageProblem = 'expired' | 'no-account' | 'accounts' | 'r2-off' | 'email' | 'name-taken' | 'no-domain' | 'domain-taken' | 'refused';
@@ -39,8 +41,10 @@ class CfError extends Error {
   }
 }
 
+const REVOKE_MS = 4000;
+
 const post = (path: string, body: Record<string, string>) => fetch(`${DASH}/${path}`, {
-  method: 'POST', headers: { 'User-Agent': USER_AGENT }, body: new URLSearchParams(body), signal: AbortSignal.timeout(TIMEOUT_MS)
+  method: 'POST', headers: { 'User-Agent': USER_AGENT }, body: new URLSearchParams(body), signal: AbortSignal.timeout(path === 'revoke' ? REVOKE_MS : TIMEOUT_MS)
 });
 
 /** The answer of the sign-in for a token. `verifier` proves that the same browser asked (PKCE). */
@@ -51,20 +55,26 @@ export async function getToken(clientId: string, { code, verifier, redirect }: {
   return body.access_token;
 }
 
-/** MSP needs the token for one request only. It also ends by itself after an hour. */
+/** MSP needs the token for one request only. A second try, because the page says that MSP ends the sign-in. */
 export async function endToken(clientId: string, token: string): Promise<void> {
-  await post('revoke', { token, client_id: clientId }).catch(() => undefined);
+  let status = 0;
+  for (let tries = 0; tries < 2; tries += 1) {
+    const response = await post('revoke', { token, client_id: clientId }).catch(() => null);
+    if (response?.ok) return;
+    status = response?.status ?? 0;
+  }
+  console.error('storage-connect: the sign-in did not end:', status);
 }
 
 type Call = <T>(method: string, path: string, body?: object | FormData) => Promise<T>;
 
-const caller = (token: string): Call => async <T>(method: string, path: string, body?: object | FormData): Promise<T> => {
+const caller = (token: string, end: AbortSignal): Call => async <T>(method: string, path: string, body?: object | FormData): Promise<T> => {
   const isForm = body instanceof FormData;
   const response = await fetch(`${API}${path}`, {
     method,
     headers: { Authorization: `Bearer ${token}`, 'User-Agent': USER_AGENT, ...(body && !isForm ? { 'Content-Type': 'application/json' } : {}) },
     body: isForm ? body : body && JSON.stringify(body),
-    signal: AbortSignal.timeout(TIMEOUT_MS)
+    signal: AbortSignal.any([end, AbortSignal.timeout(TIMEOUT_MS)])
   });
   const json = await response.json().catch(() => null) as { success?: boolean; result?: T; errors?: { code?: number }[] } | null;
   if (!response.ok || !json || json.success === false) throw new CfError(`${method} ${path}`, response.status, (json?.errors ?? []).map(({ code }) => Number(code)));
@@ -79,10 +89,16 @@ async function onlyAccount(cf: Call): Promise<string> {
   return accounts[0].id;
 }
 
-async function makeBucket(cf: Call, account: string): Promise<void> {
+/** `ours`: MSP's program is there, and so the bucket is MSP's too. */
+async function makeBucket(cf: Call, account: string, ours: boolean): Promise<void> {
   try {
     const { buckets } = await cf<{ buckets: { name: string }[] }>('GET', `${account}/r2/buckets?name_contains=${STORAGE_NAME}`);
     if (!buckets.some(({ name }) => name === STORAGE_NAME)) await cf('POST', `${account}/r2/buckets`, { name: STORAGE_NAME });
+    else if (!ours) {
+      // The program would make `music/` public. MSP's own list says that it is MSP's, when only the program is gone.
+      const has = async (prefix: string) => (await cf<unknown[]>('GET', `${account}/r2/buckets/${STORAGE_NAME}/objects?per_page=1&prefix=${prefix}`)).length > 0;
+      if ((await has('music/')) && !(await has('msp/'))) throw new StorageError('name-taken');
+    }
   } catch (error) {
     throw error instanceof CfError && error.codes.includes(10042) ? new StorageError('r2-off') : error;
   }
@@ -183,7 +199,7 @@ export interface Storage {
 /** Safe to repeat: a second time it finds the same storage and only makes a new key. */
 export async function makeStorage(token: string, artist: string, domain = ''): Promise<Storage> {
   try {
-    return await setUp(caller(token), artist, domain);
+    return await setUp(caller(token, AbortSignal.timeout(SETUP_MS)), artist, domain);
   } catch (error) {
     throw error instanceof CfError && error.codes.includes(10034) ? new StorageError('email') : error;
   }
@@ -191,11 +207,11 @@ export async function makeStorage(token: string, artist: string, domain = ''): P
 
 async function setUp(cf: Call, artist: string, domain: string): Promise<Storage> {
   const account = `/accounts/${await onlyAccount(cf)}`;
-  await makeBucket(cf, account);
+  const again = await hasWorker(cf, account);
+  await makeBucket(cf, account, again);
   const key = randomBytes(32).toString('base64url');
   // Only a program that is there can get a domain. One of the last time is replaced after that, in one
   // go: when the domain fails, it stays as it was, and so does its redirect.
-  const again = await hasWorker(cf, account);
   if (!again) await putWorker(cf, account, key, null);
   const name = await accountName(cf, account, artist);
   await cf('POST', `${account}/workers/scripts/${STORAGE_NAME}/subdomain`, { enabled: true, previews_enabled: false });

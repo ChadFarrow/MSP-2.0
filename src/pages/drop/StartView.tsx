@@ -53,8 +53,8 @@ export const StartAlbum = () => (
 /** Below both: the way. One song or a domain is a choice for later, and a ZIP copy opens on the page for the songs: not here (Chad, 2026-12-28). */
 export const StartMore = () => (
   <ol className="drop-three">
-    <li><h2>Set up Cloudflare</h2><p><strong>You need a Cloudflare account.</strong> It is free, and it holds your music.</p></li>
-    <li><h2>Add your songs</h2><p>MSP fills in the titles, the order and the art from your files.</p></li>
-    <li><h2>Put it online</h2><p>MSP sends your music to your storage. The music apps then find it through the Podcast Index.</p></li>
+    <li><h2>Set up Cloudflare</h2><p><strong>You need a Cloudflare account.</strong> It is free, and it holds your music. You can upload one song for free to test it. To upload more music, buy a domain at Cloudflare, usually for $10 to $15 a year. A guide with pictures shows you each step.</p></li>
+    <li><h2>Add your songs</h2><p>Choose your MP3 files and your art. MSP fills in the titles, the order and the art from your files, and you correct what is wrong. Add your Lightning address, so that listeners can support you.</p></li>
+    <li><h2>Put it online</h2><p>MSP sends your music to your own storage, and tells the Podcast Index. The music apps then find it there. You get a link for your fans. Come back at any time to change your music or to add more.</p></li>
   </ol>
 );

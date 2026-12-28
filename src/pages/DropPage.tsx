@@ -8,9 +8,7 @@ import { missingSupport } from '../utils/supportCheck';
 import { makeZip, MAX_ZIP_BYTES, musicFiles, type MusicFile } from '../utils/dropZip';
 import { createStartDraft, releaseTitle, type Told } from '../utils/startFeeds';
 import { AddView } from './drop/AddView';
-import { AlbumView } from './drop/AlbumView';
 import { ArtistStep } from './drop/ArtistStep';
-import { ArtistView } from './drop/ArtistView';
 import { DoneStep } from './drop/DoneStep';
 import { MusicStep } from './drop/MusicStep';
 import { OnlineStep } from './drop/OnlineStep';
@@ -21,7 +19,6 @@ import { UpdateDialog } from './drop/UpdateDialog';
 import { StartAlbum, StartMore, StartView } from './drop/StartView';
 import { blankEntry, lookCatalog, PAGES } from './drop/look';
 import { useMusic } from './drop/useMusic';
-import { usePlayer } from './drop/usePlayer';
 import { useStorage } from './drop/useStorage';
 import './start.css';
 import './drop/drop.css';
@@ -140,7 +137,6 @@ export function DropPage() {
     return view === '' && first && shown ? 'songs' : 'music';
   };
   const view = ask(name);
-  const player = usePlayer(shown?.r.songs ?? [], view === 'songs' && shown ? shown.base.releaseFeedGuid : '');
   /** On the page of the storage: the artist said that Cloudflare is ready, or connected it before. */
   const ready = direct || guid === 'ready';
   const next = wrongSite ? '#place' : '#online';
@@ -383,7 +379,7 @@ export function DropPage() {
           <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Go on in this tab</button>
         </main>
       ) : (
-        <main className={view === 'start' || (view === 'songs' && shown) || artist ? 'drop-main' : 'start-main'}>
+        <main className={view === 'start' ? 'drop-main' : 'start-main'}>
           {!big && brand}
           {first && step >= 0 && (
             <ol className="start-steps drop-steps" aria-label="Steps">
@@ -395,7 +391,7 @@ export function DropPage() {
           {stale && view !== 'start' && view !== 'music' && view !== 'songs' && reload}
           {sample && <p className="start-note drop-sample">These are sample songs. <button type="button" className="start-link" onClick={forget}>Start with your own songs</button></p>}
           {entries.length > 0 && kept === 'no' && <p className="start-note" role="alert">This browser cannot keep your music. Leave this page open until you have the ZIP file.</p>}
-          <div className={view === 'start' ? 'drop-two drop-first' : (view === 'songs' && shown) || artist ? 'drop-two' : undefined}>
+          <div className={view === 'start' ? 'drop-two drop-first' : undefined}>
             <form className={over && (shown || artist) ? 'drop-over' : undefined} onSubmit={event => void submit(event)} noValidate>
               {big && brand}
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
@@ -406,7 +402,7 @@ export function DropPage() {
               {view === 'music' && <MusicStep entries={entries} now={catalog} direct={direct} oneSong={free} saved={taken} next={next} update={canUpdate ? () => setConfirming(true) : undefined} add={files => void addFiles(files)} takeOut={takeOut} forget={forget} />}
               {view === 'songs' && shown && message}
               {view === 'songs' && shown && (
-                <SongsStep r={shown.r} player={player} oneSong={free} known={isTaken(shown.base)} set={change => set(shown.base.releaseFeedGuid, change)} errors={errors} add={files => void addFiles(files, shown.base.releaseFeedGuid)} />
+                <SongsStep key={shown.base.releaseFeedGuid} r={shown.r} oneSong={free} known={isTaken(shown.base)} set={change => set(shown.base.releaseFeedGuid, change)} errors={errors} add={files => void addFiles(files, shown.base.releaseFeedGuid)} />
               )}
               {artist && message}
               {artist && <ArtistStep r={artist.r} set={change => set(artist.base.releaseFeedGuid, change)} errors={errors} setPhoto={files => void setPhoto(files)} />}
@@ -424,18 +420,6 @@ export function DropPage() {
               )}
             </form>
             {view === 'start' && <StartAlbum />}
-            {view === 'songs' && shown && (
-              <aside aria-label="Preview">
-                <p className="drop-caption">So “{releaseName(shown.r) || 'your music'}” can look in a music app</p>
-                <AlbumView r={shown.r} player={player} />
-              </aside>
-            )}
-            {artist && (
-              <aside aria-label="Preview">
-                <p className="drop-caption">So your artist page can look in a music app</p>
-                <ArtistView entries={entries} />
-              </aside>
-            )}
           </div>
           {view === 'start' && <StartMore />}
           {confirming && canUpdate && (

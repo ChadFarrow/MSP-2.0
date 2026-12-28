@@ -5,7 +5,7 @@ import { RequiredHint, RequiredMark, TextField } from '../start/fields';
 import { FileButton } from './FileButton';
 import { PictureNote } from './PictureNote';
 import { PlayButton } from './PlayButton';
-import type { Player } from './usePlayer';
+import { usePlayer } from './usePlayer';
 import { clock, plural } from './words';
 
 export interface DropStepProps {
@@ -13,42 +13,48 @@ export interface DropStepProps {
   set: (change: Partial<DropRelease>) => void;
 }
 
-function SongList({ r, set, errors, player }: DropStepProps & { errors: Record<string, string>; player: Player }) {
+function SongList({ r, set, errors }: DropStepProps & { errors: Record<string, string> }) {
+  // From the artist's computer.
+  const player = usePlayer(r.songs);
   const change = (id: string, part: Partial<DropSong>) => set({ songs: r.songs.map(song => (song.id === id ? { ...song, ...part } : song)) });
   const move = (i: number, by: number) => {
     const songs = [...r.songs];
     [songs[i], songs[i + by]] = [songs[i + by], songs[i]];
     set({ songs });
   };
+  const { current } = player;
   return (
-    <ol className="drop-list">
-      {r.songs.map((song, i) => {
-        const id = `song-${song.id}`;
-        const about = song.title || `song ${i + 1}`;
-        return (
-          <li key={song.id}>
-            <span className="drop-no">{i + 1}</span>
-            <PlayButton song={song} no={i + 1} player={player} />
-            <div className="drop-list-main">
-              <input id={`start-${id}`} className="form-input" aria-label={`Title of song ${i + 1}`} aria-required aria-invalid={!!errors[id]} aria-describedby={errors[id] && `start-${id}-error`}
-                value={song.title} onChange={e => change(song.id, { title: e.target.value, guessed: false })} />
-              {errors[id] && <p id={`start-${id}-error`} className="start-error">{errors[id]}</p>}
-              {song.guessed && (
-                <p className="drop-guess">Is this title right? MSP took it from the file name.{' '}
-                  <button type="button" className="start-link" onClick={() => change(song.id, { guessed: false })} aria-label={`Yes, it is right: ${about}`}>Yes, it is right</button>
-                </p>
-              )}
-            </div>
-            <span className="drop-time">{clock(song.seconds)}</span>
-            <span className="drop-tools">
-              <button type="button" className="drop-tool" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move up: ${about}`}>↑</button>
-              <button type="button" className="drop-tool" disabled={i === r.songs.length - 1} onClick={() => move(i, 1)} aria-label={`Move down: ${about}`}>↓</button>
-              <button type="button" className="drop-tool" onClick={() => set({ songs: r.songs.filter(one => one.id !== song.id) })} aria-label={`Take out: ${about}`}>✕</button>
-            </span>
-          </li>
-        );
-      })}
-    </ol>
+    <>
+      <ol className="drop-list">
+        {r.songs.map((song, i) => {
+          const id = `song-${song.id}`;
+          const about = song.title || `song ${i + 1}`;
+          return (
+            <li key={song.id}>
+              <span className="drop-no">{i + 1}</span>
+              <PlayButton song={song} no={i + 1} player={player} />
+              <div className="drop-list-main">
+                <input id={`start-${id}`} className="form-input" aria-label={`Title of song ${i + 1}`} aria-required aria-invalid={!!errors[id]} aria-describedby={errors[id] && `start-${id}-error`}
+                  value={song.title} onChange={e => change(song.id, { title: e.target.value, guessed: false })} />
+                {errors[id] && <p id={`start-${id}-error`} className="start-error">{errors[id]}</p>}
+                {song.guessed && (
+                  <p className="drop-guess">Is this title right? MSP took it from the file name.{' '}
+                    <button type="button" className="start-link" onClick={() => change(song.id, { guessed: false })} aria-label={`Yes, it is right: ${about}`}>Yes, it is right</button>
+                  </p>
+                )}
+              </div>
+              <span className="drop-time">{clock(song.seconds)}</span>
+              <span className="drop-tools">
+                <button type="button" className="drop-tool" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move up: ${about}`}>↑</button>
+                <button type="button" className="drop-tool" disabled={i === r.songs.length - 1} onClick={() => move(i, 1)} aria-label={`Move down: ${about}`}>↓</button>
+                <button type="button" className="drop-tool" onClick={() => set({ songs: r.songs.filter(one => one.id !== song.id) })} aria-label={`Take out: ${about}`}>✕</button>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      {current && <audio key={current.id} {...player.audio} />}
+    </>
   );
 }
 
@@ -59,12 +65,11 @@ interface SongsStepProps extends DropStepProps {
   oneSong: boolean;
   /** It was put online before, so nobody has to check what MSP read from the files. */
   known: boolean;
-  player: Player;
   add: (files: File[]) => void;
 }
 
 /** Page 1: what MSP read from the files, to correct. */
-export function SongsStep({ r, set, errors, oneSong, known, player, add }: SongsStepProps) {
+export function SongsStep({ r, set, errors, oneSong, known, add }: SongsStepProps) {
   const noun = releaseNoun(r);
   return (
     <>
@@ -82,7 +87,7 @@ export function SongsStep({ r, set, errors, oneSong, known, player, add }: Songs
       </div>
       <div className="start-field">
         <span className="start-label">{plural(r.songs.length, 'song')}<RequiredMark /></span>
-        <SongList r={r} set={set} errors={errors} player={player} />
+        <SongList r={r} set={set} errors={errors} />
         {errors.songs && <p className="start-error">{errors.songs}</p>}
         {oneSong && r.songs.length > 0 ? <p className="start-hint">This is a test with one song. For more songs you need a domain of your own.</p>
           : <div className="drop-row"><FileButton id="start-songs" label={oneSong ? 'Add a song' : 'Add songs'} multiple accept={SONG_TYPES} onFiles={add} /><span className="start-hint">Or drag {oneSong ? 'it' : 'them'} anywhere on this page.</span></div>}

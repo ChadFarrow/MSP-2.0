@@ -9,7 +9,6 @@
 .start-page .drop-main h1 { margin-bottom: .5rem; }
 .drop-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(20rem, 27rem); gap: 2.5rem; align-items: start; }
 .drop-two > aside { position: sticky; top: 1.25rem; }
-.drop-caption { margin-bottom: .75rem; font-size: .9rem; overflow-wrap: anywhere; }
 .drop-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0 1rem; }
 .drop-row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
 .start-page :is(.drop-row, .drop-do) .btn { min-height: 44px; }
@@ -67,8 +66,6 @@
 .drop-dim { opacity: .75; }
 .drop-app-about { margin-top: 1rem; white-space: pre-line; overflow-wrap: anywhere; }
 .drop-app-songs { list-style: none; margin: 1rem 0 0; padding: 0; }
-.drop-app-mini { flex: none; width: 2.75rem; height: 2.75rem; border-radius: var(--radius-sm); background: var(--bg-tertiary); object-fit: cover; }
-.drop-app-page .drop-app-songs li { padding: .5rem 0; }
 .drop-app-songs li { display: flex; align-items: center; gap: .75rem; min-height: 46px; border-top: 1px solid var(--border-color); }
 .drop-song-title { flex: 1; min-width: 0; color: var(--text-primary); overflow-wrap: anywhere; }
 .drop-explicit { margin-left: .5rem; padding: 0 .3rem; border-radius: 3px; background: var(--bg-tertiary); font-size: .75rem; }

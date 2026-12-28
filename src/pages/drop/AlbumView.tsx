@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { isAlbum, releaseName, type DropRelease } from '../../utils/dropRelease';
 import { PlayButton } from './PlayButton';
 import { SupportBadges } from './SupportBadges';
-import type { Player } from './usePlayer';
+import { usePlayer } from './usePlayer';
 import { clock, plural } from './words';
 
-/** The release as a music app could show it. The songs play from the artist's computer. */
-export function AlbumView({ r, player }: { r: DropRelease; player: Player }) {
+/** The release as a music app could show it. On the first page, as an example. */
+export function AlbumView({ r }: { r: DropRelease }) {
+  const player = usePlayer(r.songs);
   const { current, time } = player;
   /** Only for a narrow screen, where the album stands above the form. */
   const [open, setOpen] = useState(false);
@@ -40,7 +41,7 @@ export function AlbumView({ r, player }: { r: DropRelease; player: Player }) {
         <span>{current ? current.title || 'No title' : 'Press ▶ to play a song'}</span>
         <progress aria-label="Position in the song" max={current?.seconds || 1} value={current ? Math.min(time, current.seconds) : 0} />
       </div>
-      <audio {...player.audio} />
+      {current && <audio key={current.id} {...player.audio} />}
     </div>
   );
 }

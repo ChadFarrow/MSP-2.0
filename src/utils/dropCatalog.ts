@@ -1,5 +1,5 @@
 // "Add your songs" (/add): everything of one artist. The browser holds it while the artist works, and
-// one folder keeps it: the songs, the feeds and CATALOG_FILE, from which MSP opens it again.
+// two folders keep it: MUSIC_FOLDER with the songs, the art and the feeds, and MSP_FOLDER, from which MSP opens it again.
 import { toFileNamePart } from './downloadName';
 import { isFreeAddress } from './cloudStorage';
 import { formatRFC822Date } from './dateUtils';
@@ -41,7 +41,11 @@ export interface Music {
 
 export const NO_MUSIC: Music = { entries: [], last: null, sample: false };
 
-/** Inside the folder, so that the ZIP, the folder and the artist's own storage all open the same way. It has nothing that the feeds do not say. */
+/**
+ * What only MSP needs stands beside MUSIC_FOLDER, never in it: an artist who moves to another place takes that one
+ * folder, with nothing to clean out (Chad, 2026-12-28). It has nothing that the feeds do not say.
+ */
+export const MSP_FOLDER = 'msp';
 export const CATALOG_FILE = 'msp-catalog.json';
 const FREE_FEED = /^https:\/\/msp-music\.[a-z0-9-]+\.workers\.dev\/music\/\w[\w.-]*\.xml$/;
 

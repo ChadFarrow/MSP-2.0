@@ -1,8 +1,9 @@
 // "Add your songs" (/add): opens the artist's music again, from the ZIP or from the unpacked folder.
 import { getAudioMimeType } from './audioUtils';
-import { CATALOG_FILE, readCatalog, type Music } from './dropCatalog';
+import { CATALOG_FILE, MSP_FOLDER, readCatalog, type Music } from './dropCatalog';
 import { MAX_FILE_BYTES, PICTURE, readCover, SONG } from './dropFiles';
 import { MUSIC_FOLDER, releaseOf } from './dropRelease';
+import { ARTIST_FILE_NAME as ARTIST_FILE } from './startFeeds';
 
 /** A file with its path inside the ZIP or the folder that the artist gave. */
 export interface Given {
@@ -61,10 +62,13 @@ export type Opened = { music: Music } | { problem: string };
 /** The music in these files, or null when they are not from MSP. */
 export async function openMusic(given: Given[]): Promise<Opened | null> {
   const found = given.find(({ path }) => path.split('/').pop() === CATALOG_FILE);
-  if (!found) return null;
+  // Without its GUIDs, the same music would become new music.
+  if (!found) return given.some(({ path }) => path.split('/').pop() === ARTIST_FILE) ? { problem: `This is only a part of your copy. Open the whole ZIP file, or the folder that has both “${MUSIC_FOLDER}” and “${MSP_FOLDER}” in it.` } : null;
   const catalog = found.file.size > 10_000_000 ? null : await found.file.text().then(text => readCatalog(JSON.parse(text))).catch(() => null);
   if (!catalog) return { problem: 'MSP cannot read this copy of your music. Try an older ZIP file, if you have one.' };
-  const root = found.path.slice(0, -CATALOG_FILE.length);
+  // A copy from before 2026-12-28 has the list in the music folder.
+  const beside = found.path.slice(0, -CATALOG_FILE.length);
+  const root = new RegExp(`(^|/)${MSP_FOLDER}/$`).test(beside) ? `${beside.slice(0, -MSP_FOLDER.length - 1)}${MUSIC_FOLDER}/` : beside;
   const files = new Map(given.map(({ path, file }) => [path, file]));
   const missing: string[] = [];
   const fileAt = (url: string, bytes?: number): File | null => {
@@ -84,5 +88,5 @@ export async function openMusic(given: Given[]): Promise<Opened | null> {
   }
   if (missing.length === 0) return { music: { entries, last: catalog, sample: catalog.sample, ...(catalog.cloud ? { cloud: catalog.cloud } : {}) } };
   for (const { r } of entries) for (const { url } of [...r.songs, r.cover!]) URL.revokeObjectURL(url);
-  return { problem: `This copy is not complete. MSP does not find ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ` and ${missing.length - 3} more` : ''}. Open the whole ZIP file, or the whole folder ${MUSIC_FOLDER}.` };
+  return { problem: `This copy is not complete. MSP does not find ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ` and ${missing.length - 3} more` : ''}. Open the whole ZIP file, or the whole folder that came out of it.` };
 }

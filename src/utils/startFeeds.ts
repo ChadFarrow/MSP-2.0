@@ -98,7 +98,7 @@ const SUPPORT_SHARE = createSupportRecipients().reduce((sum, recipient) => sum +
 /** What the artist can give to other people: they always keep 1% themselves. */
 const MOST_SHARED = SPLIT_TOTAL - SUPPORT_SHARE - 1;
 
-const ARTIST_FILE_NAME = 'artist-page.xml';
+export const ARTIST_FILE_NAME = 'artist-page.xml';
 
 /** The editor's language for a browser language such as "de-AT", else English. */
 function feedLanguage(browserLanguage: string | undefined): string {

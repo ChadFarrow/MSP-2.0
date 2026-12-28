@@ -6,7 +6,8 @@ import { isZip, openFrom, openMusic, unzip, type Given } from '../utils/dropOpen
 import { artistProblems, isTaken, missingFields, musicFolderUrl, releaseName, siteProblem, type DropRelease } from '../utils/dropRelease';
 import { isDirect, isFreeAddress, isOverFreeLimit, SendError, sendMusic, type Sending, type Storage } from '../utils/cloudStorage';
 import { missingSupport } from '../utils/supportCheck';
-import { listFile, makeZip, MAX_ZIP_BYTES, musicFiles, type MusicFile } from '../utils/dropZip';
+import { KeepError, keepOnline, keptFiles, takeFresh } from '../utils/dropMerge';
+import { listFile, makeZip, MAX_ZIP_BYTES, type MusicFile } from '../utils/dropZip';
 import { createStartDraft, releaseTitle, type Told } from '../utils/startFeeds';
 import { AddView } from './drop/AddView';
 import { ArtistStep } from './drop/ArtistStep';
@@ -228,9 +229,12 @@ export function DropPage() {
     if (look) setPretended(true);
     // With all the answers but no website yet, the ZIP is still a real copy.
     if (!real || unready) return;
-    const { entries: these } = latest.current;
+    const { entries: these, last, cloud } = latest.current;
     if (these.reduce((sum, { r }) => r.songs.reduce((all, song) => all + song.file.size, sum + (r.cover?.file.size ?? 0)), these[0]?.r.photo?.file.size ?? 0) > MAX_ZIP_BYTES) throw new Error('too big for one ZIP');
-    const { blob, name: file } = await makeZip(these, takeCatalog(latest.current));
+    const taking = takeCatalog(latest.current);
+    // With what the artist added to the feeds in the storage, when it answers.
+    const keep = cloud ? await keepOnline(taking, last).catch(() => null) : null;
+    const { blob, name: file } = await makeZip(these, taking, keep ? keptFiles(these, taking, keep) : undefined);
     saveBlob(blob, file);
   };
   /** After a sign-out: what is in the storage goes out of this browser. What is not there yet stays. */
@@ -272,18 +276,27 @@ export function DropPage() {
   const send = async (onStart: (files: MusicFile[]) => void, onChange: (now: Sending) => void) => {
     // An artist with two accounts can sign in to the other one: its storage has another address.
     if (!link.storage || musicFolderUrl(link.storage.site) !== musicFolderUrl(site)) throw new SendError('connect');
-    const taking = takeCatalog(latest.current);
-    const files = musicFiles(latest.current.entries, taking);
-    onStart(files);
     const { storage } = link;
-    /** Never take a release off the artist page without a word, only because this browser does not know it. */
-    const goOn = async () => {
-      const others = notHere(await readStored(storage.site).catch(() => { throw new SendError('upload'); }), latest.current);
-      return others.length === 0 || window.confirm(`Your storage has music that is not on this page: ${others.map(title => `“${title}”`).join(', ')}. If you go on, your artist page shows only the music of this page. To keep both, choose Cancel, and sign in again: MSP can then open the music of your storage.`);
+    const music = latest.current;
+    let taking = music.last;
+    /** Looks at the storage before MSP writes there, so that nothing goes without a word. */
+    const plan = async () => {
+      const there = await readStored(storage.site);
+      const others = notHere(there, music);
+      if (others.length > 0 && !window.confirm(`Your storage has music that is not on this page: ${others.map(title => `“${title}”`).join(', ')}. If you go on, your artist page shows only the music of this page. To keep both, choose Cancel, and sign in again: MSP can then open the music of your storage.`)) return null;
+      const fresh = await takeFresh(music);
+      const keep = await keepOnline(fresh, there ?? music.last);
+      if (keep.asks.length > 0 && !window.confirm(`You also changed something outside this page:\n\n${keep.asks.join('\n')}\n\nIf you go on, your storage gets these as they are on this page. All else that you added there stays. To change nothing, choose Cancel.`)) return null;
+      taking = { ...fresh, wrote: keep.wrote };
+      const files = keptFiles(music.entries, taking, keep);
+      onStart(files);
+      return files;
     };
-    await link.during(() => sendMusic(files, storage, onChange, goOn));
-    setMusic(before => letGo(settle(before, taking), taking));
-    return taking;
+    const planned = () => plan().catch(error => { throw error instanceof KeepError ? new SendError(error.why, error.message) : new SendError('upload'); });
+    await link.during(() => sendMusic(planned, storage, onChange));
+    const sent = taking!;
+    setMusic(before => letGo(settle(before, sent), sent));
+    return sent;
   };
   const update = () => {
     setConfirming(false);
@@ -298,7 +311,7 @@ export function DropPage() {
     if (look) return goTo('done');
     setMusic(before => (before.last && sameContent(before.last, about) ? settle(before, withTold(before.last, told)) : before));
     // Another computer must know it too. When this does not arrive, MSP only tells the apps one time more.
-    if (about && link.storage) void sendMusic([listFile(withTold(about, told))], link.storage, () => {}, async () => true).catch(() => undefined);
+    if (about && link.storage) void sendMusic(async () => [listFile(withTold(about, told))], link.storage, () => {}).catch(() => undefined);
   };
 
   const takeOut = (id: string) => {

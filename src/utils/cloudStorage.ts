@@ -4,7 +4,8 @@
 // (api/storage-connect.ts) makes the storage and answers with an address and a key for uploads. The files
 // go from this browser straight to that address. Keep the key in memory only.
 import { apiFetch } from './api';
-import { bytesOf, GoneError, musicFolderUrl } from './dropRelease';
+import { CATALOG_FILE, MSP_FOLDER } from './dropCatalog';
+import { bytesOf, GoneError, musicFolderUrl, sumOf } from './dropRelease';
 import type { MusicFile } from './dropZip';
 
 const SIGN_IN = 'https://dash.cloudflare.com/oauth2/auth';
@@ -109,10 +110,10 @@ export async function makeStorage({ code, verifier, domain }: SignInAnswer, arti
 export const endKey = ({ site, key }: Storage): Promise<boolean> =>
   fetch(`${site}/msp/sign-out`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: key, keepalive: true, signal: AbortSignal.timeout(10_000) }).then(({ ok }) => ok, () => false);
 
-/** `connect`: the key is too old. `stopped`: the artist said no to `goOn`. `gone`: somebody deleted a song of this page in the storage. The other two can go away by themselves. */
+/** `connect`: the key is too old. `stopped`: the artist said no to a question. `gone`: somebody deleted a song of this page in the storage. `other` and `unread`: as in dropMerge.ts. The other two can go away by themselves. */
 export class SendError extends Error {
-  readonly why: 'address' | 'connect' | 'upload' | 'stopped' | 'gone';
-  /** Only for `gone`. */
+  readonly why: 'address' | 'connect' | 'upload' | 'stopped' | 'gone' | 'other' | 'unread';
+  /** Of what: only for `gone`, `other` and `unread`. */
   readonly song: string;
   constructor(why: SendError['why'], song = '') {
     super(why);
@@ -131,7 +132,6 @@ export interface Sending {
 }
 
 const wait = (ms: number): Promise<void> => new Promise(ok => { setTimeout(ok, ms); });
-const hex = (buffer: ArrayBuffer): string => [...new Uint8Array(buffer)].map(byte => byte.toString(16).padStart(2, '0')).join('');
 
 /** XMLHttpRequest, because fetch does not tell how much of an upload is done. 0: no answer. */
 function put(url: string, file: Blob, headers: Record<string, string>, onPart: (part: number) => void): Promise<number> {
@@ -154,20 +154,21 @@ const ADDRESS_MS = 10 * 60_000;
 /** For some seconds after a sign-in, the program can still be the one before: it knows only the old key (401), or not yet the folder `msp` (404). */
 const NEW_KEY_MS = 60_000;
 
-/** Puts the files in the storage, one after the other. A file that is there already is not sent again. `goOn`: asked once the address answers, before the first file. */
-export async function sendMusic(files: MusicFile[], { site, key }: Storage, onChange: (now: Sending) => void, goOn: () => Promise<boolean>, tools: SendTools = {}): Promise<void> {
+/** Puts the files in the storage, one after the other. A file that is there already is not sent again. `plan`: the files, asked once the address answers, because they depend on what is there. Null: the artist said no. */
+export async function sendMusic(plan: () => Promise<MusicFile[] | null>, { site, key }: Storage, onChange: (now: Sending) => void, tools: SendTools = {}): Promise<void> {
   const { fetch: ask = fetch, put: send = put, wait: pause = wait, now: clock = Date.now } = tools;
-  const total = files.reduce((sum, { file }) => sum + file.size, 0) || 1;
   const begin = clock();
   const head = (url: string) => ask(url, { method: 'HEAD', cache: 'no-store' }).catch(() => null);
 
   onChange({ now: null, part: 0, all: 0 });
   // Every answer that the browser may read comes from our program, "not found" too.
-  while (!(await head(`${site}/${files[0].path}`))) {
+  while (!(await head(`${site}/${MSP_FOLDER}/${CATALOG_FILE}`))) {
     if (clock() - begin > ADDRESS_MS) throw new SendError('address');
     await pause(4000);
   }
-  if (!(await goOn())) throw new SendError('stopped');
+  const files = await plan();
+  if (!files) throw new SendError('stopped');
+  const total = files.reduce((sum, { file }) => sum + file.size, 0) || 1;
 
   let done = 0;
   for (const [i, { path, file, label }] of files.entries()) {
@@ -183,8 +184,8 @@ export async function sendMusic(files: MusicFile[], { site, key }: Storage, onCh
         continue;
       }
     }
-    const bytes = await bytesOf(file, ask).catch(error => { throw error instanceof GoneError ? new SendError('gone', label) : new SendError('upload'); });
-    const sha256 = hex(await crypto.subtle.digest('SHA-256', await bytes.arrayBuffer()));
+    const bytes = await bytesOf(file, ask).catch(error => { throw error instanceof GoneError ? new SendError('gone', `“${label}”`) : new SendError('upload'); });
+    const sha256 = await sumOf(bytes);
     if ((await head(url))?.headers.get('x-sha256') !== sha256) {
       const started = clock();
       for (let failed = 0; ;) {

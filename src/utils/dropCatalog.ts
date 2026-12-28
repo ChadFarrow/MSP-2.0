@@ -22,6 +22,8 @@ export interface Catalog {
   cloud?: string;
   /** The feeds that the apps know at the free address of the storage. It leads to the domain of the artist, once there is one. */
   was?: string[];
+  /** By the path in MUSIC_FOLDER: the SHA-256 of each feed that MSP alone wrote, or '' for one that also holds what the artist added somewhere else (dropMerge.ts). */
+  wrote?: Record<string, string>;
   /** The newest first. */
   releases: StartDraft[];
 }
@@ -76,9 +78,12 @@ export function artistPageXml(releases: StartDraft[], changedAt: string): string
   });
 }
 
-/** Everything as a download fixes it. Only what changed gets a new date, and the apps are not told of that yet. */
-export function takeCatalog({ entries, last, cloud }: Music, now = new Date()): Catalog {
-  const names = new Set(entries.map(({ base }) => base.releaseFile));
+const FEED_PATH = /^(?:\w[\w.-]*\/)?\w[\w.-]*\.xml$/;
+
+/** Everything as a download fixes it. Only what changed gets a new date, and the apps are not told of that yet. `used`: names that the storage has for something else (dropMerge.ts). */
+export function takeCatalog({ entries, last, cloud }: Music, now = new Date(), used: ReadonlySet<string> = new Set()): Catalog {
+  // Also those of a release that went out: the apps can still know its address.
+  const names = new Set([...entries.map(({ base }) => base.releaseFile), ...(last?.releases ?? []).map(({ releaseFile }) => releaseFile), ...used]);
   const releases = entries.map(({ r, base }) => {
     const draft = takeDraft(r, base, now, names);
     names.add(draft.releaseFile);
@@ -86,7 +91,7 @@ export function takeCatalog({ entries, last, cloud }: Music, now = new Date()): 
   });
   const same = last !== null && artistPageXml(releases, last.changedAt) === artistPageXml(last.releases, last.changedAt);
   const here = !!cloud && musicFolderUrl(cloud) === releases[0]?.folderUrl;
-  return { version: 1, ...(here ? { cloud } : {}), ...(last?.was ? { was: last.was } : {}), releases, changedAt: same ? last.changedAt : formatRFC822Date(now), told: same ? last.told : 'no' };
+  return { version: 1, ...(here ? { cloud } : {}), ...(last?.was ? { was: last.was } : {}), ...(last?.wrote ? { wrote: last.wrote } : {}), releases, changedAt: same ? last.changedAt : formatRFC822Date(now), told: same ? last.told : 'no' };
 }
 
 /** Without the dates and the answers of the apps: two downloads with the same files are equal here. */
@@ -155,7 +160,7 @@ export const zipName = (catalog: Catalog, now = new Date()): string =>
  */
 export function readCatalog(stored: unknown): Catalog | null {
   if (typeof stored !== 'object' || stored === null) return null;
-  const { version, changedAt, told, cloud, was, releases } = stored as Record<string, unknown>;
+  const { version, changedAt, told, cloud, was, wrote, releases } = stored as Record<string, unknown>;
   if (version !== 1 || typeof changedAt !== 'string' || !Number.isFinite(Date.parse(changedAt)) || !Array.isArray(releases)) return null;
   const drafts = releases.map(readStartDraft);
   if (drafts.length === 0 || !drafts.every(draft => draft !== null)) return null;
@@ -164,11 +169,12 @@ export function readCatalog(stored: unknown): Catalog | null {
   const inside = (url: string) => url.startsWith(`${folderUrl}/`) && /^\w[\w.-]*\/\w[\w.-]*$/.test(url.slice(folderUrl.length + 1));
   const photo = drafts[0].photoUrl;
   if (photo && !(photo.startsWith(`${folderUrl}/`) && /^\w[\w.-]*$/.test(photo.slice(folderUrl.length + 1)))) return null;
-  const good = drafts.every(draft => /^(?:\w[\w.-]*\/)?\w[\w.-]*\.xml$/.test(draft.releaseFile) && draft.artistFeedGuid === artistFeedGuid && draft.folderUrl === folderUrl && draft.photoUrl === photo
+  const good = drafts.every(draft => FEED_PATH.test(draft.releaseFile) && draft.artistFeedGuid === artistFeedGuid && draft.folderUrl === folderUrl && draft.photoUrl === photo
     && [draft.coverUrl, ...draft.songs.map(song => song.mp3Url)].every(inside));
   const unique = (values: string[]) => new Set(values).size === values.length;
   if (!good || !unique(drafts.map(draft => releaseFolder(draft.releaseFile))) || !unique(drafts.map(draft => draft.releaseFeedGuid))) return null;
   const here = typeof cloud === 'string' && cloud !== '' && musicFolderUrl(cloud) === folderUrl;
   const old = (Array.isArray(was) ? was : []).filter((url): url is string => typeof url === 'string' && FREE_FEED.test(url));
-  return { version: 1, ...(here ? { cloud } : {}), ...(old.length > 0 ? { was: old } : {}), changedAt, told: told === 'yes' || told === 'unsure' ? told : 'no', releases: drafts };
+  const sums = Object.entries(typeof wrote === 'object' && wrote !== null ? wrote : {}).filter(([path, sum]) => FEED_PATH.test(path) && typeof sum === 'string');
+  return { version: 1, ...(here ? { cloud } : {}), ...(old.length > 0 ? { was: old } : {}), ...(sums.length > 0 ? { wrote: Object.fromEntries(sums) as Record<string, string> } : {}), changedAt, told: told === 'yes' || told === 'unsure' ? told : 'no', releases: drafts };
 }

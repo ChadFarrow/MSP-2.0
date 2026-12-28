@@ -46,7 +46,7 @@ export function ConnectCard({ link: { client, busy, problem, storage, domain, se
       )}
       {!own && (
         <TextField name="domain" label="Your domain at Cloudflare" kind="url" optional value={domain} placeholder="yourband.com" onChange={setDomain}
-          hint={<>MSP puts your music at <code>music.yourband.com</code>, and changes nothing else on your domain. Did you add music before? Leave this empty: MSP finds your domain, and opens your music.</>} />
+          hint={<>MSP puts your music at <code>music.yourband.com</code>, and changes nothing else on your domain. Did you connect it before? Leave this empty: MSP finds it, and opens your music.</>} />
       )}
       {problem && <p className="start-error" role="alert">{problem}</p>}
       {client === null && <p className="start-error" role="alert">MSP cannot open the sign-in of Cloudflare now. Load this page again later.</p>}

@@ -35,9 +35,8 @@ export function musicFiles(entries: Entry[], catalog: Catalog): MusicFile[] {
 }
 
 /** `entries` in the order of the releases of `catalog`. Without a website the feeds have no addresses yet, so the ZIP is only a copy to open again. */
-export async function makeZip(entries: Entry[], catalog: Catalog): Promise<{ blob: Blob; name: string; files: string[] }> {
+export async function makeZip(entries: Entry[], catalog: Catalog, files = musicFiles(entries, catalog)): Promise<{ blob: Blob; name: string; files: string[] }> {
   const { Zip, ZipPassThrough } = await import('fflate');
-  const files = musicFiles(entries, catalog);
   const parts: Blob[] = [];
   let chunks: BlobPart[] = [];
   let failed: Error | null = null;

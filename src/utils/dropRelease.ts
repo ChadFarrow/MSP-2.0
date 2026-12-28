@@ -4,7 +4,7 @@
 // has at its last page. startFeeds.ts makes the feeds from it: put no feed rule here.
 import { hhmmssToSeconds, secondsToHHMMSS } from './audioUtils';
 import { toFileNamePart } from './downloadName';
-import { buildStartFeeds, editDraft, startFileNames, stepProblems, takenFiles, type StartDraft } from './startFeeds';
+import { buildStartFeeds, editDraft, releaseTitle, stepProblems, takenFiles, type StartDraft } from './startFeeds';
 import { normalizeFeedUrl } from './urlValidation';
 
 /** A song that is in the artist's storage, and not in this browser. It plays from there. */
@@ -25,6 +25,11 @@ export async function bytesOf(file: Blob | StoredFile, ask: typeof fetch = fetch
   const blob = await response.blob();
   if (!response.ok || blob.size !== file.size) throw new Error('not the whole file');
   return blob;
+}
+
+/** The SHA-256 of a file, as the program in the storage notes it. */
+export async function sumOf(file: Blob): Promise<string> {
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 export interface DropSong {
@@ -95,21 +100,21 @@ export function missingFields(r: DropRelease): string[] {
 
 const extension = (name: string): string => /\.(\w+)$/.exec(name)?.[1].toLowerCase() ?? 'mp3';
 const songFile = (song: DropSong, i: number): string =>
-  `${String(i + 1).padStart(2, '0')}-${toFileNamePart(song.title, { fallback: 'song' })}.${extension(song.file.name)}`;
+  `${String(i + 1).padStart(2, '0')}-${toFileNamePart(song.title, { fallback: `song-${song.id.slice(0, 8)}` })}.${extension(song.file.name)}`;
 const pictureFile = (name: string, { id, file }: DropCover): string => `${name}-${id}.${file.type === 'image/png' ? 'png' : 'jpg'}`;
 /** The id in the name of a picture, so that an opened copy keeps its address. */
 const pictureId = (url: string): string | undefined => /-(\w+)\.\w+$/.exec(url)?.[1];
 
-/** A song that was downloaded before keeps its file name: with a new one it would need a new upload, and its old address would be dead. */
-function songFiles(r: DropRelease, base: StartDraft): string[] {
+/** A song that was downloaded before keeps its file name: with a new one it would need a new upload, and its old address would be dead. A new song never gets the name of one that went out. */
+function songFiles(r: DropRelease, base: StartDraft, isUsed: (name: string) => boolean): string[] {
   const old = new Map(isTaken(base) ? base.songs.map(song => [song.guid, song.mp3Url.split('/').pop()!]) : []);
-  const used = new Set(r.songs.flatMap(song => old.get(song.id) ?? []));
+  const used = new Set(old.values());
   return r.songs.map((song, i) => {
     const kept = old.get(song.id);
     if (kept) return kept;
     const plain = songFile(song, i);
     let name = plain;
-    for (let n = 2; used.has(name); n += 1) name = plain.replace(/(\.\w+)$/, `-${n}$1`);
+    for (let n = 2; used.has(name) || isUsed(name); n += 1) name = plain.replace(/(\.\w+)$/, `-${n}$1`);
     used.add(name);
     return name;
   });
@@ -150,9 +155,9 @@ export function siteProblem(site: string, base: StartDraft): string | null {
 }
 
 /**
- * The folder of a release, from the name of its feed: "small_hours/small_hours.xml". Everything of a release is in
+ * The folder of a release, from the name of its feed: "small-hours/small-hours.xml". Everything of a release is in
  * its folder, so many releases are not a long list of feeds (Chad, 2026-12-28). A release from before that has
- * its feed beside its folder ("small_hours.xml") and KEEPS it there: the apps know the feed at that address.
+ * its feed beside its folder ("small_hours.xml", then also with "_") and KEEPS it there: the apps know the feed at that address.
  */
 export const releaseFolder = (releaseFile: string): string => releaseFile.replace(/\/.*$|\.xml$/, '');
 
@@ -181,16 +186,17 @@ function mergeDraft(r: DropRelease, base: StartDraft, names: ReadonlySet<string>
     }))
   };
   if (!draft.releaseFile) {
-    // Two releases can have the same title.
+    // Only a to z, 0 to 9 and dashes (Chad, 2026-12-28). Two releases can have the same title, and a title can have none of these letters.
     const folders = new Set([...names].map(releaseFolder));
-    const plain = releaseFolder(startFileNames(draft).release);
+    const plain = toFileNamePart(releaseTitle(draft), { maxLength: 100, fallback: `${draft.kind}-${draft.releaseFeedGuid.slice(0, 8)}` });
     let name = plain;
     for (let n = 2; folders.has(name); n += 1) name = `${plain}-${n}`;
     draft.releaseFile = `${name}/${name}.xml`;
   }
   // The songs have a folder of their own: the next release never writes over them.
-  const folder = `${draft.folderUrl}/${releaseFolder(draft.releaseFile)}`;
-  const files = songFiles(r, base);
+  const own = releaseFolder(draft.releaseFile);
+  const folder = `${draft.folderUrl}/${own}`;
+  const files = songFiles(r, base, name => names.has(`${own}/${name}`));
   return {
     ...draft,
     // One file for all releases, beside the artist page.
@@ -204,10 +210,12 @@ function mergeDraft(r: DropRelease, base: StartDraft, names: ReadonlySet<string>
 export function artistProblems(r: DropRelease, base: StartDraft): Record<string, string> {
   const draft = { ...base, website: webAddress(r.website), supportUrl: webAddress(r.supportUrl), lightningAddress: r.lightning };
   const problems = [...stepProblems(draft, 'you').filter(({ field }) => field === 'website'), ...stepProblems(draft, 'support')];
-  return { ...(r.artist.trim() ? {} : { artist: 'Type your artist name.' }), ...Object.fromEntries(problems.map(({ field, message }) => [field, message])) };
+  // Words are no address. The message of stepProblems() is about the name of a file.
+  const words = (['website', 'supportUrl'] as const).filter(field => /\s/.test(draft[field])).map(field => [field, 'This is not a web address. It looks like this: yourband.com']);
+  return { ...(r.artist.trim() ? {} : { artist: 'Type your artist name.' }), ...Object.fromEntries(problems.map(({ field, message }) => [field, message])), ...Object.fromEntries(words) };
 }
 
-/** The draft as the download fixes it: file names that stay, and a new date only when the files changed. `names`: the feed files of the other releases. */
+/** The draft as the download fixes it: file names that stay, and a new date only when the files changed. `names`: the paths that something else has: the feeds of the other releases, and what the storage has. */
 export function takeDraft(r: DropRelease, base: StartDraft, now = new Date(), names: ReadonlySet<string> = new Set()): StartDraft {
   const draft = editDraft(base, mergeDraft(r, base, names), now);
   // The photo and the text of the artist are only on the artist page, which has its own date (takeCatalog).

@@ -442,6 +442,9 @@ export function buildStartFeeds(draft: StartDraft): StartFeeds {
     ]
     : []);
 
+  /** `suggested` is in bitcoin: 1 sat, the lowest amount that a feed can say (Chad, 2026-12-28). */
+  const value = (from: Album['value'], sharers: Sharer[]): Album['value'] => ({ ...from, suggested: '0.00000001', recipients: recipients(sharers) });
+
   const shared = {
     author,
     // RSS wants a page to link to. The domain of the storage has none, so it is the release in the Podcast Index (Chad,
@@ -462,7 +465,7 @@ export function buildStartFeeds(draft: StartDraft): StartFeeds {
     description: draft.releaseText.trim(),
     podcastGuid: draft.releaseFeedGuid,
     imageUrl: cover,
-    value: { ...emptyAlbum.value, recipients: recipients(draft.sharers) },
+    value: value(emptyAlbum.value, draft.sharers),
     tracks: songs.map((song, i) => {
       const mp3 = normalizeFeedUrl(song.mp3Url);
       const seconds = songSeconds(song.duration) ?? 0;
@@ -482,7 +485,7 @@ export function buildStartFeeds(draft: StartDraft): StartFeeds {
         duration: secondsToHHMMSS(seconds),
         explicit: song.explicit,
         trackArtUrl: draft.kind === 'album' ? normalizeFeedUrl(song.coverUrl) : '',
-        ...(own ? { overrideValue: true, value: { ...emptyAlbum.value, recipients: recipients(own) } } : {})
+        ...(own ? { overrideValue: true, value: value(emptyAlbum.value, own) } : {})
       };
     }),
     sourceFileName: names.release
@@ -497,7 +500,7 @@ export function buildStartFeeds(draft: StartDraft): StartFeeds {
     description: draft.artistText.trim() || `Music by ${author}`,
     podcastGuid: draft.artistFeedGuid,
     imageUrl: normalizeFeedUrl(draft.photoUrl) || cover,
-    value: { ...emptyPublisher.value, recipients: recipients([]) },
+    value: value(emptyPublisher.value, []),
     remoteItems: [{ ...createEmptyRemoteItem(), feedGuid: draft.releaseFeedGuid, feedUrl: urls.release, title, image: cover }],
     sourceFileName: names.artist,
     ...(urls.artist ? { sourceUrl: urls.artist } : {})

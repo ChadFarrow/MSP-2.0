@@ -104,8 +104,8 @@ describe('takeDraft', () => {
       expect([...getSaveBlockers(snapshot, 'hostedCreate'), ...getShouldFixIssues(snapshot)]).toEqual([]);
     }
     expect(releaseXml).toContain('<podcast:medium>music</podcast:medium>');
-    expect(releaseXml).toContain('url="https://nora.example/music/small_hours/01-first-light.mp3"');
-    expect(artistXml).toContain('feedUrl="https://nora.example/music/small_hours/small_hours.xml"');
+    expect(releaseXml).toContain('url="https://nora.example/music/small-hours/01-first-light.mp3"');
+    expect(artistXml).toContain('feedUrl="https://nora.example/music/small-hours/small-hours.xml"');
     expect(draft.songs[0].fileSize).toBe(String(417 * 80));
   });
 
@@ -141,7 +141,7 @@ describe('takeDraft', () => {
     expect(isTaken(first)).toBe(true);
     expect(takeDraft(r, first, LATER)).toEqual(first);
     const second = takeDraft({ ...r, title: 'Long Hours' }, { ...first, told: { release: 'yes', artist: 'yes' } }, LATER);
-    expect(second.releaseFile).toBe('small_hours/small_hours.xml');
+    expect(second.releaseFile).toBe('small-hours/small-hours.xml');
     expect(second.coverUrl).toBe(first.coverUrl);
     expect(second.changedAt).not.toBe(first.changedAt);
     expect(second.told).toEqual({ release: 'no', artist: 'no' });
@@ -150,13 +150,13 @@ describe('takeDraft', () => {
   it('keeps the feed of an older release beside its folder, where the apps know it', async () => {
     const r = await album();
     const first = takeDraft(r, base(), START);
-    const older = { ...first, releaseFile: 'small_hours.xml' };
+    const older = { ...(JSON.parse(JSON.stringify(first).replaceAll('small-hours', 'small_hours')) as typeof first), releaseFile: 'small_hours.xml' };
     const again = takeDraft({ ...r, title: 'Long Hours' }, older, LATER);
-    expect([again.releaseFile, again.coverUrl, again.songs.map(song => song.mp3Url)]).toEqual(['small_hours.xml', first.coverUrl, first.songs.map(song => song.mp3Url)]);
+    expect([again.releaseFile, again.coverUrl, again.songs.map(song => song.mp3Url)]).toEqual(['small_hours.xml', older.coverUrl, older.songs.map(song => song.mp3Url)]);
     // A new release with the same title must not get the same folder.
-    const next = takeDraft(r, base(), LATER, new Set(['small_hours.xml']));
-    expect(next.releaseFile).toBe('small_hours-2/small_hours-2.xml');
-    expect(next.songs[0].mp3Url).toContain('/music/small_hours-2/');
+    const next = takeDraft(r, base(), LATER, new Set(['small-hours.xml']));
+    expect(next.releaseFile).toBe('small-hours-2/small-hours-2.xml');
+    expect(next.songs[0].mp3Url).toContain('/music/small-hours-2/');
   });
 
   it('says what is missing', async () => {
@@ -183,7 +183,7 @@ describe('the catalog', () => {
     const { last } = await catalogOf(await album(), await single());
     const page = parsePublisherRssFeed(artistPageXml(last!.releases, last!.changedAt));
     expect(page.remoteItems.map(item => [item.title, item.feedUrl])).toEqual([
-      ['Kitchen Radio', 'https://nora.example/music/kitchen_radio/kitchen_radio.xml'], ['Small Hours', 'https://nora.example/music/small_hours/small_hours.xml']
+      ['Kitchen Radio', 'https://nora.example/music/kitchen-radio/kitchen-radio.xml'], ['Small Hours', 'https://nora.example/music/small-hours/small-hours.xml']
     ]);
     expect(page.podcastGuid).toBe(last!.releases[1].artistFeedGuid);
     expect(new Set(last!.releases.map(draft => draft.artistFeedGuid)).size).toBe(1);
@@ -192,8 +192,8 @@ describe('the catalog', () => {
   it('gives two releases with one title two files', async () => {
     const r = await album();
     const { last } = await catalogOf(r, { ...r, cover: { ...cover(), id: 'aa' } });
-    expect(last!.releases.map(draft => draft.releaseFile)).toEqual(['small_hours/small_hours.xml', 'small_hours-2/small_hours-2.xml']);
-    expect(last!.releases[1].songs[0].mp3Url).toContain('/music/small_hours-2/');
+    expect(last!.releases.map(draft => draft.releaseFile)).toEqual(['small-hours/small-hours.xml', 'small-hours-2/small-hours-2.xml']);
+    expect(last!.releases[1].songs[0].mp3Url).toContain('/music/small-hours-2/');
   });
 
   it('dates and announces only what changed', async () => {
@@ -248,7 +248,7 @@ describe('the catalog', () => {
 
   it('gives another picture another address', async () => {
     const { entries: [{ base: old, r }] } = await catalogOf(await album());
-    expect(takeDraft({ ...r, cover: { ...cover(), id: 'other' } }, old, LATER).coverUrl).toBe('https://nora.example/music/small_hours/art-other.png');
+    expect(takeDraft({ ...r, cover: { ...cover(), id: 'other' } }, old, LATER).coverUrl).toBe('https://nora.example/music/small-hours/art-other.png');
   });
 });
 
@@ -262,7 +262,7 @@ describe('the ZIP', () => {
     const files = unzipSync(await bytesOf(await zipped(music)));
     expect(Object.keys(files).filter(path => !path.startsWith('music/'))).toEqual([`msp/${CATALOG_FILE}`]);
     expect(Object.keys(files).filter(path => path.startsWith('music/')).map(path => `https://nora.example/${path}`).sort()).toEqual(pendingFiles(music.last!).map(({ url }) => url).sort());
-    expect(files['music/small_hours/02-slow-train.mp3']).toEqual(await bytesOf(music.entries[1].r.songs[1].file as File));
+    expect(files['music/small-hours/02-slow-train.mp3']).toEqual(await bytesOf(music.entries[1].r.songs[1].file as File));
     expect(strFromU8(files['music/artist-page.xml'])).toBe(artistPageXml(music.last!.releases, music.last!.changedAt));
   });
 
@@ -327,7 +327,7 @@ describe('the ZIP', () => {
   it('says what is missing, and opens nothing', async () => {
     pictures();
     const files = await unzip(await zipped(await catalogOf(await album())));
-    expect(await openMusic(files.filter(({ path }) => !path.includes('02-')))).toEqual({ problem: expect.stringContaining('small_hours/02-slow-train.mp3') });
+    expect(await openMusic(files.filter(({ path }) => !path.includes('02-')))).toEqual({ problem: expect.stringContaining('small-hours/02-slow-train.mp3') });
     expect(await openMusic(files.filter(({ path }) => !path.endsWith('.json')))).toEqual({ problem: expect.stringContaining('only a part of your copy') });
     expect(await openMusic(files.filter(({ path }) => path.endsWith('.mp3')))).toBeNull();
     await expect(unzip(new Blob(['no ZIP at all']))).rejects.toThrow();
@@ -357,7 +357,7 @@ describe('the ZIP', () => {
 
   it('remembers the feeds that the apps know at the free address, also in the copy and without the test song', async () => {
     pictures();
-    const at = (site: string) => ['kitchen_radio/kitchen_radio.xml', 'artist-page.xml'].map(name => `${site}/music/${name}`);
+    const at = (site: string) => ['kitchen-radio/kitchen-radio.xml', 'artist-page.xml'].map(name => `${site}/music/${name}`);
     const free = 'https://msp-music.nora.workers.dev';
     const cloud = 'https://music.nora.com';
     const old = await catalogOf(await single({ site: free }));
@@ -370,7 +370,7 @@ describe('the ZIP', () => {
     expect(opened.music.last!.was).toEqual(at(free));
     // An album in place of the test song is new to the apps. The artist page is the same one.
     const other = { base: newEntry(moved, 'en').base, r: await album({ site: cloud }) };
-    expect(feeds({ ...moved, entries: [other] })).toEqual([[`${cloud}/music/small_hours/small_hours.xml`, undefined], [at(cloud)[1], at(free)[1]]]);
+    expect(feeds({ ...moved, entries: [other] })).toEqual([[`${cloud}/music/small-hours/small-hours.xml`, undefined], [at(cloud)[1], at(free)[1]]]);
     expect(other.base.artistFeedGuid).toBe(old.last!.releases[0].artistFeedGuid);
     expect(readCatalog({ ...told.last!, was: ['https://evil.example/music/a.xml', `${free}/music/../a.xml`, 5] })).not.toHaveProperty('was');
   });
@@ -435,7 +435,7 @@ describe('the music in the storage', () => {
     expect(pendingFiles(takeCatalog(opened.music, LATER))).toEqual(pendingFiles(music.last!));
     expect(ask.mock.calls.some(([url]) => url.endsWith('.mp3'))).toBe(false);
     const [song] = opened.music.entries[1].r.songs;
-    expect(song).toMatchObject({ title: 'First Light', url: `${SITE}/music/small_hours/01-first-light.mp3`, file: { size: (music.entries[1].r.songs[0].file as File).size } });
+    expect(song).toMatchObject({ title: 'First Light', url: `${SITE}/music/small-hours/01-first-light.mp3`, file: { size: (music.entries[1].r.songs[0].file as File).size } });
     expect(isSaved(opened.music)).toBe(true);
     // The ZIP gets the songs from the storage.
     const copy = await openMusic(await unzip((await makeZip(opened.music.entries, opened.music.last!)).blob)) as { music: Music };
@@ -538,8 +538,8 @@ describe('announce', () => {
   const sender = (...answers: TellResult[]) => vi.fn<(...args: unknown[]) => Promise<TellResult>>(async () => answers.shift()!);
   const told = (sure: boolean): TellResult => ({ state: 'told', sure });
   const refused = (missing: boolean): TellResult => ({ state: 'refused', missing, message: 'No.' });
-  const RELEASE = 'https://nora.example/music/small_hours/small_hours.xml';
-  const SINGLE = 'https://nora.example/music/kitchen_radio/kitchen_radio.xml';
+  const RELEASE = 'https://nora.example/music/small-hours/small-hours.xml';
+  const SINGLE = 'https://nora.example/music/kitchen-radio/kitchen-radio.xml';
   const PAGE = 'https://nora.example/music/artist-page.xml';
 
   it('sends each release first, then the artist page once', async () => {
@@ -564,7 +564,7 @@ describe('announce', () => {
     ['at its new address, once the index has that', true, true, false],
     ['at its new address, when the old one does not lead there', false, false, false]
   ])('tells of a moved feed %s', async (_name, leads, known, old) => {
-    const was = 'https://msp-music.nora.workers.dev/music/small_hours/small_hours.xml';
+    const was = 'https://msp-music.nora.workers.dev/music/small-hours/small-hours.xml';
     const files = pendingFiles({ ...(await catalogOf(await album())).last!, was: [was] });
     const send = sender(told(true), told(true));
     const answer = await announce(files, [], null, send as never, { leads: async () => leads, known: async () => known });

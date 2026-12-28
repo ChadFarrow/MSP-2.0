@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { zipName, type Catalog } from '../../utils/dropCatalog';
+import { isRealTest } from '../../utils/api';
 import { announce, checkOnline, pendingFiles } from '../../utils/dropOnline';
 import { MUSIC_FOLDER } from '../../utils/dropRelease';
 import { probeLink } from '../../utils/mediaProbe';
@@ -48,6 +49,8 @@ export function OnlineStep({ catalog, taken, look, before, download, link, kept,
   const { folderUrl } = releases[0];
   const direct = isDirect(folderUrl, catalog.cloud);
   const free = isFreeAddress(folderUrl);
+  /** Preview branch only. */
+  const really = isRealTest(`${folderUrl}/`) && !look ? 'for real' : 'pretend';
   const tooMany = !isOverFreeLimit(folderUrl, releases.flatMap(draft => draft.songs).length) ? null : releases.length > 1 ? '#music' : `#songs/${releases[0].releaseFeedGuid}`;
   const version = versionOf(files);
   const latest = useRef(0);
@@ -209,7 +212,7 @@ export function OnlineStep({ catalog, taken, look, before, download, link, kept,
         <h2>Tell the music apps</h2>
         <p>Your music is then on its way to Boost Me Bitch, Fountain, Podtunes, StableKraft, V4V Music and other apps.</p>
         <button type="button" className={`btn ${canTell ? 'btn-primary' : 'btn-secondary'}`} disabled={busy !== null} onClick={() => void tell()}>
-          {busy === 'tell' ? 'Telling the music apps…' : canTell && (unread.length || said?.force) ? 'Tell the music apps anyway (pretend)' : 'Tell the music apps (pretend)'}
+          {busy === 'tell' ? 'Telling the music apps…' : canTell && (unread.length || said?.force) ? `Tell the music apps anyway (${really})` : `Tell the music apps (${really})`}
         </button>
         {!canTell ? <p className="start-hint">You can do this when your files are online and right.</p>
             : free ? <p className="start-hint">This works with your free address too. When you connect a domain later, your song moves there.</p>

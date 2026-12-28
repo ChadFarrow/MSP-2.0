@@ -6,7 +6,8 @@ import { freeUrlOf, type Catalog } from './dropCatalog';
 import { isInAppsAt } from './inApps';
 import { fetchMediaSize } from './mediaSizeApi';
 import { releaseTitle, startFeedUrls, type StartDraft, type Told } from './startFeeds';
-import { checkFile, type FileCheck, type StartFile, type TellResult } from './startFeedCheck';
+import { isRealTest } from './api';
+import { checkFile, tellApps, type FileCheck, type StartFile, type TellResult } from './startFeedCheck';
 
 export interface OnlineFile {
   url: string;
@@ -72,8 +73,8 @@ export async function checkOnline(files: OnlineFile[], onResult: (url: string, r
 }
 
 type Send = (url: string, which: StartFile, draft: StartDraft, force: boolean) => Promise<TellResult>;
-/** Preview branch only: nobody is told. */
-const pretend: Send = async () => ({ state: 'told', sure: true });
+/** Preview branch only: nobody is told, but for the one test address. */
+const pretend: Send = async (url, which, draft, force) => (isRealTest(url) ? tellApps(url, which, draft, force) : { state: 'told', sure: true });
 
 export interface Announced {
   /** By the address of the feed. */
@@ -111,7 +112,8 @@ export async function announce(files: OnlineFile[], unread: string[], force: str
   for (const file of files) {
     const { url, kind, group, draft } = file;
     if (kind !== 'release' && kind !== 'artist') continue;
-    const address = await addressFor(file, moves);
+    // Preview branch only: nobody was told of the free address, so the test domain has nothing to move.
+    const address = send === pretend && isRealTest(url) ? url : await addressFor(file, moves);
     let result: TellResult = await send(address, kind, draft, force === url);
     if (unread.includes(url) && result.state === 'refused' && !result.missing) result = await send(address, kind, draft, true);
     if (result.state !== 'told') {

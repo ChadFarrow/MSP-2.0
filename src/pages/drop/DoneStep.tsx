@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { artistPageUrl, type Catalog } from '../../utils/dropCatalog';
 import { isFreeAddress } from '../../utils/cloudStorage';
+import { isRealTest } from '../../utils/api';
 import { isInApps } from '../../utils/inApps';
 import { releaseTitle, startFeedUrls } from '../../utils/startFeeds';
 
@@ -46,7 +47,12 @@ export function DoneStep({ catalog, checkAgain }: { catalog: Catalog; checkAgain
   return (
     <>
       <p className="start-lead">{sure ? 'MSP told the music apps. The links below work as soon as the apps have read your files. That can take some time.' : 'MSP told the music apps, but is not sure that they can read your files.'}</p>
-      <p className="start-note">Preview: MSP told nobody, so the apps will not find this music.</p>
+      {isRealTest(artistPageUrl(catalog)) ? (
+        <div className="start-note">
+          <p>Preview: from this test domain, MSP can tell the apps for real. Did you only pretend before? Then send it for real.</p>
+          <a className="btn btn-secondary" href="#online" onClick={checkAgain}>Send it for real</a>
+        </div>
+      ) : <p className="start-note">Preview: MSP told nobody, so the apps will not find this music.</p>}
       {!sure && (
         <div className="start-unsure">
           <p>Look for your music in a music app tomorrow. If it is not there, Cloudflare may block the apps: look for "bot protection" in the settings of your domain. Then check your files again here.</p>

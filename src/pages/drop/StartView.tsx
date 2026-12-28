@@ -19,7 +19,7 @@ const SAMPLE: DropRelease = {
 
 /** Chad's own list, by hand: apps that do music well and read the Podcast Index. Only he adds or removes one. Alphabetical. */
 const APPS = [
-  ['Boost Me Bitch', 'https://www.boostmebitch.com'], ['Fountain', 'https://fountain.fm'], ['OnlyBoosts', 'https://onlyboosts.social'],
+  ['Boost Me Buddy', 'https://www.boostmebuddy.com'], ['Fountain', 'https://fountain.fm'], ['OnlyBoosts', 'https://onlyboosts.social'],
   ['Podtunes', 'https://podtunes.app'], ['StableKraft', 'https://stablekraft.app'], ['V4V Music', 'https://v4vmusic.com']
 ] as const;
 

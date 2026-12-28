@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
-import { changeRelease, newEntry, NO_MUSIC, sameContent, settle, takeCatalog, withTold, type Music } from '../utils/dropCatalog';
-import { droppedFiles, readFiles, withFound, withOne, type FoundFiles } from '../utils/dropFiles';
+import { artistChanged, changeRelease, newEntry, NO_MUSIC, sameContent, settle, takeCatalog, withTold, type Music } from '../utils/dropCatalog';
+import { droppedFiles, readFiles, readPhoto, withFound, withOne, type FoundFiles } from '../utils/dropFiles';
 import { isZip, openMusic, unzip, type Given } from '../utils/dropOpen';
-import { isTaken, missingFields, musicFolderUrl, releaseName, siteProblem, supportProblems, type DropRelease } from '../utils/dropRelease';
+import { artistProblems, isTaken, missingFields, musicFolderUrl, releaseName, siteProblem, type DropRelease } from '../utils/dropRelease';
 import { isDirect, isFreeAddress, isOverFreeLimit, SendError, sendMusic, type Sending, type Storage } from '../utils/cloudStorage';
 import { missingSupport } from '../utils/supportCheck';
 import { makeZip, MAX_ZIP_BYTES, musicFiles, type MusicFile } from '../utils/dropZip';
 import { createStartDraft, releaseTitle, type Told } from '../utils/startFeeds';
 import { AddView } from './drop/AddView';
 import { AlbumView } from './drop/AlbumView';
+import { ArtistStep } from './drop/ArtistStep';
+import { ArtistView } from './drop/ArtistView';
 import { DoneStep } from './drop/DoneStep';
 import { MusicStep } from './drop/MusicStep';
 import { OnlineStep } from './drop/OnlineStep';
@@ -25,13 +27,12 @@ import './drop/drop.css';
 // The 192px logo in public/, never assets/msp-logo.png (1.8 MB, see CLAUDE.md).
 const mspLogo = '/msp-logo-192.png';
 
-type View = 'start' | 'music' | 'songs' | 'place' | 'online' | 'done';
-const STEPS: { view: View; name: string }[] = [{ view: 'place', name: 'Your storage' }, { view: 'songs', name: 'Your songs' }, { view: 'online', name: 'Put it online' }];
+type View = 'start' | 'music' | 'songs' | 'artist' | 'place' | 'online' | 'done';
+const STEPS: { view: View; name: string }[] = [{ view: 'place', name: 'Your storage' }, { view: 'songs', name: 'Your songs' }, { view: 'artist', name: 'Your artist page' }, { view: 'online', name: 'Put it online' }];
 const TITLES: Record<Exclude<View, 'done'>, string> = {
-  start: 'Put your music in decentralized music apps', music: 'Your music', songs: 'Is this right?', place: 'Connect your Cloudflare account', online: 'Put it online'
+  start: 'Put your music in decentralized music apps', music: 'Your music', songs: 'Is this right?', artist: 'Your artist page', place: 'Connect your Cloudflare account', online: 'Put it online'
 };
 const MESSAGES: Record<string, string> = {
-  artist: 'Type your artist name.',
   title: 'Type the title of the album.',
   cover: 'Choose your art: a square JPG or PNG, 1400 to 3000 pixels wide.',
   songs: 'Add one song or more.'
@@ -40,7 +41,7 @@ const MESSAGES: Record<string, string> = {
 /** For the check of an address before the first song: it does not depend on the release. */
 const NO_RELEASE = createStartDraft('en');
 
-const problems = (r: DropRelease, base: Music['entries'][number]['base']): string[] => [...missingFields(r), ...Object.keys(supportProblems(r, base))];
+const problems = (r: DropRelease, base: Music['entries'][number]['base']): string[] => [...missingFields(r), ...Object.keys(artistProblems(r, base))];
 
 const NOT_FOUND = {
   website: 'There is no page at the address of your website.',
@@ -58,8 +59,9 @@ const focusField = (field: string): void => {
   });
 };
 
-/** The songs, or the last page when they are there and complete. */
-const afterPlace = (entries: Music['entries']): string => (entries.length > 0 && !entries.some(({ r, base }) => problems(r, base).length > 0) ? 'online' : 'songs');
+/** The first page that still needs something: the songs, the artist, or the last page. */
+const afterPlace = (entries: Music['entries']): string => (entries.length === 0 || entries.some(({ r }) => missingFields(r).length > 0) ? 'songs'
+  : Object.keys(artistProblems(entries[0].r, entries[0].base)).length > 0 ? 'artist' : 'online');
 
 const goTo = (to: string): void => { window.location.hash = to; };
 
@@ -129,13 +131,14 @@ export function DropPage() {
     // The songs come after the place: it decides how many fit.
     if (entries.length === 0) return view === 'start' ? 'start' : !wrongSite ? 'songs' : view === 'songs' ? 'place' : 'start';
     if (view === 'songs' && shown) return 'songs';
+    if (view === 'artist') return 'artist';
     if (view === 'online' && catalog) return wrongSite ? 'place' : allTold ? 'done' : 'online';
     return view === '' && first && shown ? 'songs' : 'music';
   };
   const view = ask(name);
   /** On the page of the storage: the artist said that Cloudflare is ready, or connected it before. */
   const ready = direct || guid === 'ready';
-  const next = unready ? `#songs/${unready.base.releaseFeedGuid}` : wrongSite ? '#place' : '#online';
+  const next = unready ? (missingFields(unready.r).length > 0 ? `#songs/${unready.base.releaseFeedGuid}` : '#artist') : wrongSite ? '#place' : '#online';
 
   const set = useCallback((id: string, change: Partial<DropRelease>) => setMusic(before => ({ ...before, entries: changeRelease(before.entries, id, change) })), [setMusic]);
 
@@ -208,11 +211,17 @@ export function DropPage() {
     }
     setReading(n => n - 1);
   };
+  const setPhoto = async (files: File[]) => {
+    const read = await readPhoto(files);
+    const one = latest.current.entries[0];
+    setNotes('problem' in read ? [read.problem] : []);
+    if ('photo' in read && one) set(one.base.releaseFeedGuid, { photo: read.photo });
+  };
   const addFiles = (files: File[], to?: string) => add(files.map(file => ({ path: file.webkitRelativePath || file.name, file })), to);
 
   const download = async () => {
     const { entries: these } = latest.current;
-    if (these.reduce((sum, { r }) => r.songs.reduce((all, song) => all + song.file.size, sum + (r.cover?.file.size ?? 0)), 0) > MAX_ZIP_BYTES) throw new Error('too big for one ZIP');
+    if (these.reduce((sum, { r }) => r.songs.reduce((all, song) => all + song.file.size, sum + (r.cover?.file.size ?? 0)), these[0]?.r.photo?.file.size ?? 0) > MAX_ZIP_BYTES) throw new Error('too big for one ZIP');
     const taking = takeCatalog(latest.current);
     const { blob, name: file } = await makeZip(these, taking);
     saveBlob(blob, file);
@@ -294,8 +303,11 @@ export function DropPage() {
     heading.current?.focus({ preventScroll: true });
   }, [title, page, loading]);
 
-  const missing = shown ? problems(shown.r, shown.base) : [];
-  const support = shown && view === 'songs' ? `${page} ${shown.r.website} ${shown.r.supportUrl} ${shown.r.lightning}` : '';
+  const artist = view === 'artist' ? entries[0] : undefined;
+  const wrong: Record<string, string> = artist ? artistProblems(artist.r, artist.base)
+    : view === 'songs' && shown ? Object.fromEntries(missingFields(shown.r).map(field => [field, MESSAGES[field] ?? 'Type the title of the song.'])) : {};
+  const missing = Object.keys(wrong);
+  const support = artist ? `${artist.r.website} ${artist.r.supportUrl} ${artist.r.lightning}` : '';
   const doubted = doubt && doubt.about === support ? doubt.field : null;
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -305,16 +317,15 @@ export function DropPage() {
       if (link.domain.trim()) link.connect();
       return;
     }
-    const field = view === 'songs' ? missing[0] : undefined;
-    if (field) {
+    if (missing.length > 0) {
       setTried(page);
-      focusField(field);
+      focusField(missing[0]);
       return;
     }
-    if (view === 'songs' && shown && !doubted) {
+    if (artist && !doubted) {
       const at = window.location.hash;
       setAsking(true);
-      const lost = await missingSupport(shown.r);
+      const lost = await missingSupport(artist.r);
       setAsking(false);
       if (window.location.hash !== at) return;
       if (lost) {
@@ -323,21 +334,20 @@ export function DropPage() {
         return;
       }
     }
-    if (view === 'songs' && canUpdate) {
+    if ((view === 'songs' || artist) && canUpdate) {
       setConfirming(true);
       return;
     }
-    goTo(view === 'place' ? afterPlace(entries) : first ? (wrongSite ? 'place' : 'online') : 'music');
+    goTo(view === 'place' ? afterPlace(entries) : first && view === 'songs' ? 'artist' : first ? (wrongSite ? 'place' : 'online') : 'music');
   };
 
-  const canDrop = view === 'start' || view === 'music' || view === 'songs';
+  const canDrop = view === 'start' || view === 'music' || view === 'songs' || view === 'artist';
   const drop = {
     onDragOver: (event: DragEvent) => { event.preventDefault(); setOver(canDrop); },
     onDragLeave: (event: DragEvent) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false); },
-    onDrop: (event: DragEvent) => { event.preventDefault(); setOver(false); if (canDrop && !loading) void add(droppedFiles(event.dataTransfer), view === 'songs' ? shown?.base.releaseFeedGuid : undefined); }
+    onDrop: (event: DragEvent) => { event.preventDefault(); setOver(false); if (canDrop && !loading) void (view === 'artist' ? droppedFiles(event.dataTransfer).then(given => setPhoto(given.map(({ file }) => file))) : add(droppedFiles(event.dataTransfer), view === 'songs' ? shown?.base.releaseFeedGuid : undefined)); }
   };
-  const errors: Record<string, string> = tried !== page || !shown ? {}
-    : { ...Object.fromEntries(missingFields(shown.r).map(field => [field, MESSAGES[field] ?? 'Type the title of the song.'])), ...supportProblems(shown.r, shown.base) };
+  const errors = tried === page ? wrong : {};
   const reload = <p className="start-note" role="alert">MSP has an update, or you are offline. Load this page again, then do this step again. {entries.length > 0 && kept !== 'no' && 'Your music stays. '}<button type="button" className="start-link" onClick={() => window.location.reload()}>Load this page again</button></p>;
   const message = stale ? reload : (
     <div role="status">
@@ -366,7 +376,7 @@ export function DropPage() {
           <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Go on in this tab</button>
         </main>
       ) : (
-        <main className={view === 'start' || (view === 'songs' && shown) ? 'drop-main' : 'start-main'}>
+        <main className={view === 'start' || (view === 'songs' && shown) || artist ? 'drop-main' : 'start-main'}>
           {!big && brand}
           {first && step >= 0 && (
             <ol className="start-steps drop-steps" aria-label="Steps">
@@ -378,8 +388,8 @@ export function DropPage() {
           {stale && view !== 'start' && view !== 'music' && view !== 'songs' && reload}
           {sample && <p className="start-note drop-sample">These are sample songs. <button type="button" className="start-link" onClick={forget}>Start with your own songs</button></p>}
           {entries.length > 0 && kept === 'no' && <p className="start-note" role="alert">This browser cannot keep your music. Leave this page open until you have the ZIP file.</p>}
-          <div className={view === 'start' ? 'drop-two drop-first' : view === 'songs' && shown ? 'drop-two' : undefined}>
-            <form className={over && shown ? 'drop-over' : undefined} onSubmit={event => void submit(event)} noValidate>
+          <div className={view === 'start' ? 'drop-two drop-first' : (view === 'songs' && shown) || artist ? 'drop-two' : undefined}>
+            <form className={over && (shown || artist) ? 'drop-over' : undefined} onSubmit={event => void submit(event)} noValidate>
               {big && brand}
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
               {view === 'start' && <StartView message={message} />}
@@ -389,19 +399,21 @@ export function DropPage() {
               {view === 'music' && <MusicStep entries={entries} now={catalog} direct={direct} oneSong={free} saved={taken} next={next} update={canUpdate ? () => setConfirming(true) : undefined} add={files => void addFiles(files)} takeOut={takeOut} forget={forget} />}
               {view === 'songs' && shown && message}
               {view === 'songs' && shown && (
-                <SongsStep r={shown.r} oneSong={free} known={isTaken(shown.base)} others={entries.length > 1} set={change => set(shown.base.releaseFeedGuid, change)} errors={errors} add={files => void addFiles(files, shown.base.releaseFeedGuid)} />
+                <SongsStep r={shown.r} oneSong={free} known={isTaken(shown.base)} set={change => set(shown.base.releaseFeedGuid, change)} errors={errors} add={files => void addFiles(files, shown.base.releaseFeedGuid)} />
               )}
+              {artist && message}
+              {artist && <ArtistStep r={artist.r} set={change => set(artist.base.releaseFeedGuid, change)} errors={errors} setPhoto={files => void setPhoto(files)} />}
               {view === 'place' && (
                 <PlaceStep link={link} ready={ready} address={direct ? site : ''} kept={entries.length > 0 ? kept : 'yes'} />
               )}
               {view === 'online' && catalog && <OnlineStep catalog={catalog} taken={taken} before={last !== null} download={download} link={link} kept={kept === 'yes'} auto={auto} onAuto={() => setAuto(false)} send={send} setTold={setTold} />}
               {view === 'done' && catalog && <DoneStep catalog={catalog} checkAgain={() => setMusic(before => (before.last ? settle(before, { ...before.last, told: 'no', releases: before.last.releases.map(draft => ({ ...draft, told: { release: 'no', artist: 'no' } })) }) : before))} />}
-              {tried === page && view === 'songs' && missing.length > 0 && <p className="start-error" role="alert">{missing.length === 1 ? 'One thing is' : `${missing.length} things are`} missing or wrong.</p>}
+              {tried === page && missing.length > 0 && <p className="start-error" role="alert">{missing.length === 1 ? 'One thing is' : `${missing.length} things are`} missing or wrong.</p>}
               {doubted && <p className="start-error" role="alert">{NOT_FOUND[doubted]} Correct it, or press “{first ? 'Next' : 'Done'}” again to go on with it.</p>}
               {view !== 'start' && view !== 'music' && !picking && (
                 <div className="start-nav">
-                  {(view !== 'place' || !first || entries.length === 0) && <a className="btn btn-secondary" href={view === 'done' || !first || entries.length > 1 ? '#music' : view === 'online' ? '#songs' : view === 'songs' || (view === 'place' && ready && !direct) ? '#place' : '#start'}>{view === 'done' ? 'See all my music' : 'Back'}</a>}
-                  {((view === 'songs' && shown) || (view === 'place' && direct && !link.busy)) && <button type="submit" className="btn btn-primary" disabled={asking}>{asking ? 'MSP checks your links…' : view === 'songs' && !first ? 'Done' : 'Next'}</button>}
+                  {(view !== 'place' || !first || entries.length === 0) && <a className="btn btn-secondary" href={view === 'done' || !first || entries.length > 1 ? '#music' : view === 'online' ? '#artist' : artist ? '#songs' : view === 'songs' || (view === 'place' && ready && !direct) ? '#place' : '#start'}>{view === 'done' ? 'See all my music' : 'Back'}</a>}
+                  {((view === 'songs' && shown) || artist || (view === 'place' && direct && !link.busy)) && <button type="submit" className="btn btn-primary" disabled={asking}>{asking ? 'MSP checks your links…' : view !== 'place' && !first ? 'Done' : 'Next'}</button>}
                 </div>
               )}
             </form>
@@ -412,11 +424,18 @@ export function DropPage() {
                 <AlbumView r={shown.r} />
               </aside>
             )}
+            {artist && (
+              <aside aria-label="Preview">
+                <p className="drop-caption">So your artist page can look in a music app</p>
+                <ArtistView entries={entries} />
+              </aside>
+            )}
           </div>
           {view === 'start' && <StartMore />}
           {confirming && canUpdate && (
             <UpdateDialog signedIn={link.storage !== null} wait={link.storage === null && kept !== 'yes'} yes={update} no={() => { setConfirming(false); goTo('music'); }}
               changed={catalog!.releases.filter(({ told, releaseFeedGuid: id }) => told.release === 'no' && entries.some(({ base }) => base.releaseFeedGuid === id && isTaken(base))).map(releaseTitle)}
+              page={artistChanged(catalog!, last)}
               added={entries.filter(({ base }) => !isTaken(base)).map(({ r }) => releaseName(r))} />
           )}
         </main>

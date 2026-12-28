@@ -79,14 +79,19 @@ export async function openMusic(given: Given[]): Promise<Opened | null> {
     return null;
   };
   const entries: Music['entries'] = [];
+  const { photoUrl } = catalog.releases[0];
+  const face = photoUrl ? fileAt(photoUrl) : null;
+  const photo = face && await readCover(face, false);
+  if (face && !photo) missing.push(face.name);
   for (const base of catalog.releases) {
     const songs = base.songs.map(song => fileAt(song.mp3Url, Number(song.fileSize)));
     const picture = fileAt(base.coverUrl);
     const cover = picture && await readCover(picture, false);
     if (picture && !cover) missing.push(picture.name);
-    if (cover && songs.every(file => file !== null)) entries.push({ base, r: releaseOf(base, songs, cover) });
+    if (cover && songs.every(file => file !== null)) entries.push({ base, r: releaseOf(base, songs, cover, photo) });
   }
   if (missing.length === 0) return { music: { entries, last: catalog, sample: catalog.sample, ...(catalog.cloud ? { cloud: catalog.cloud } : {}) } };
+  if (photo) URL.revokeObjectURL(photo.url);
   for (const { r } of entries) for (const { url } of [...r.songs, r.cover!]) URL.revokeObjectURL(url);
   return { problem: `This copy is not complete. MSP does not find ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ` and ${missing.length - 3} more` : ''}. Open the whole ZIP file, or the whole folder that came out of it.` };
 }

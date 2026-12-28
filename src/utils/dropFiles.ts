@@ -55,6 +55,14 @@ export async function readCover(file: Blob, fromSong: boolean): Promise<DropCove
   return { id: crypto.randomUUID().slice(0, 8), file, url, width: image.naturalWidth, height: image.naturalHeight, fromSong };
 }
 
+/** The photo of the artist, or what is wrong with the file. */
+export async function readPhoto(files: File[]): Promise<{ photo: DropCover } | { problem: string }> {
+  const file = files.find(({ name }) => PICTURE.test(name));
+  if (!file) return { problem: 'Choose a JPG or PNG picture.' };
+  const photo = file.size > MAX_FILE_BYTES ? null : await readCover(file, false);
+  return photo ? { photo } : { problem: `This picture does not open: ${file.name}.` };
+}
+
 /** The middle of a picture that is not square, as a JPG. */
 export async function squareCover(cover: DropCover): Promise<DropCover | null> {
   const side = Math.min(cover.width, cover.height, ARTWORK_MAX_PX);

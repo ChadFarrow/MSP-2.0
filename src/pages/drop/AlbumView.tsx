@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { isAlbum, releaseName, type DropRelease } from '../../utils/dropRelease';
+import { SupportBadges } from './SupportBadges';
 import { clock, plural } from './words';
 
 /** The release as a music app could show it. The songs play from the artist's computer. */
@@ -38,12 +39,7 @@ export function AlbumView({ r }: { r: DropRelease }) {
           <p className={`drop-app-title${releaseName(r) ? '' : ' drop-dim'}`}>{releaseName(r) || 'Your title'}</p>
           <p className={`drop-app-artist${r.artist.trim() ? '' : ' drop-dim'}`}>{r.artist.trim() || 'Your name'}</p>
           <p className="drop-app-count">{isAlbum(r) ? `Album, ${plural(r.songs.length, 'song')}` : 'Song'}, {clock(r.songs.reduce((sum, song) => sum + song.seconds, 0))}</p>
-          {(r.supportUrl.trim() || r.lightning.trim()) && (
-            <div className="drop-app-pay">
-              {r.supportUrl.trim() && <p className="drop-app-support">♥ Support</p>}
-              {r.lightning.trim() && <p className="drop-app-support drop-app-boost"><svg viewBox="0 0 10 16" width="9" height="14" aria-hidden="true"><path fill="currentColor" d="M6.5 0 0 9h4l-1 7 7-10H5.6z" /></svg> Boost</p>}
-            </div>
-          )}
+          <SupportBadges r={r} />
         </div>
       </div>
       {r.about.trim() && <p className="drop-app-about">{r.about.trim()}</p>}

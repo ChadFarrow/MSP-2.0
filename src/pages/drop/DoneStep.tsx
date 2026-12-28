@@ -67,9 +67,8 @@ export function DoneStep({ catalog, checkAgain }: { catalog: Catalog; checkAgain
           );
         })}
       </ul>
-      <p className="start-hint">The links open in BoostMeBitch, a decentralized music app in the browser.</p>
-      <h2>For your next release</h2>
-      {isFreeAddress(artistPageUrl(catalog)) ? <p>Your free address takes one song. For all your music, <a href="#place">connect a domain</a>. Your song then moves there, and you add the rest.</p> : <p>Come back to this page, or open your ZIP file here on another computer. Then add the new songs. Leave your files online, and do not rename them.</p>}
+      <p className="start-hint">The links open in Boost Me Bitch, a decentralized music app in the browser.</p>
+      {isFreeAddress(artistPageUrl(catalog)) && <p>Your free address takes one song. For all your music, <a href="#place">connect a domain</a>. Your song then moves there, and you add the rest.</p>}
       <details className="start-details">
         <summary>The addresses that the apps use</summary>
         <ul className="drop-plain">

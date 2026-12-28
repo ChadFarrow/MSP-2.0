@@ -43,6 +43,10 @@
     {
       "source": "/start/r2",
       "destination": "/"
+    },
+    {
+      "source": "/whats-new",
+      "destination": "/"
     }
   ],
   "headers": [

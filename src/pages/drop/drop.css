@@ -117,7 +117,7 @@
   .drop-list .drop-play::after { content: ""; position: absolute; inset: -5px; }
   /* The copy of the title behind the field makes the row as high as its text. */
   .drop-title { display: grid; }
-  .drop-title > textarea, .drop-title::after { grid-area: 1 / 1; padding: 12px; font: inherit; font-size: 1rem; line-height: 1.25; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .start-field .drop-title > textarea, .start-field .drop-title::after { grid-area: 1 / 1; padding: 12px; font: inherit; font-size: 1rem; line-height: 1.25; white-space: pre-wrap; overflow-wrap: anywhere; }
   .drop-title::after { content: attr(data-text) " "; border: 1px solid transparent; visibility: hidden; }
   .drop-app { padding: 1rem; }
   .drop-app-top { align-items: flex-start; }

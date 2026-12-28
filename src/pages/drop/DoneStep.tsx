@@ -33,7 +33,7 @@ function ListenButton({ guid, title, primary, tell }: { guid: string; title: str
   }, [guid, asked, tell]);
   return (
     <span role="status" className="drop-row">
-      {there === 'asking' ? <span className="start-hint">MSP looks if the apps have it…</span>
+      {there === 'asking' ? <span className="start-hint">MSP checks if the apps have it…</span>
         : there === false ? (
           <>
             <span className="start-hint">Not in the apps yet.</span>
@@ -58,7 +58,7 @@ export function DoneStep({ catalog, checkAgain }: { catalog: Catalog; checkAgain
       <p className="start-lead">{there ? 'Music apps can now find your music through the Podcast Index.' : sure ? 'MSP told the music apps. The links below work as soon as the apps have read your files. That can take some time.' : 'MSP told the music apps, but is not sure that they can read your files.'}</p>
       {!sure && (
         <div className="start-unsure">
-          <p>Look for your music in a music app tomorrow. If it is not there, Cloudflare may block the apps: look for "bot protection" in the settings of your domain. Then check your files again here.</p>
+          <p>Look for your music in a music app tomorrow. If it is not there, Cloudflare may block the apps: look for “bot protection” in the settings of your domain. Then check your files again here.</p>
           <button type="button" className="btn btn-primary" onClick={checkAgain}>Check my files again</button>
         </div>
       )}

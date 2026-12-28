@@ -16,7 +16,7 @@ function CoverNote({ cover, setCover }: { cover: DropCover | null; setCover: (co
   if (!cover) return null;
   const { width, height } = cover;
   if (width !== height) return <p className="start-note">This picture is {width} by {height} pixels. Apps want a square one.{' '}
-      <button type="button" className="start-link" onClick={() => void squareCover(cover).then(square => { if (square) setCover(square); }, () => {})}>Cut it square for me</button></p>;
+      <button type="button" className="start-link" onClick={() => void squareCover(cover).then(square => { if (square) setCover(square); }, () => {})}>Crop it square for me</button></p>;
   if (width >= ARTWORK_MIN_PX && width <= ARTWORK_MAX_PX) return null;
   return (
     <p className="start-note">
@@ -109,12 +109,12 @@ export function SongsStep({ r, set, errors, oneSong, add, others }: SongsStepPro
           value={r.supportUrl} error={errors.supportUrl} onChange={supportUrl => set({ supportUrl })} />
         {!errors.supportUrl && <SupportNote kind="url" value={r.supportUrl} />}
         <TextField name="lightningAddress" label="A Lightning address" optional kind="email" value={r.lightning} error={errors.lightningAddress}
-          hint="For small payments inside the music apps. It looks like an email address: name@wallet.com. You get 98%; MSP 2.0 and Podcast Index get 1% each. No wallet? Leave it empty, and add it later."
+          hint="For small payments inside the music apps. It looks like an email address: name@wallet.com. You get 98%; MSP and the Podcast Index get 1% each. No wallet? Leave it empty, and add it later."
           onChange={lightning => set({ lightning })} />
         {!errors.lightningAddress && <SupportNote kind="address" value={r.lightning} />}
       </details>
       <details className="start-details">
-        <summary>Language and explicit words (optional)</summary>
+        <summary>Language and explicit lyrics (optional)</summary>
         <div className="start-field">
           <label htmlFor="start-language" className="start-label">Language of the {noun} and the texts</label>
           <select id="start-language" className="form-select" value={r.language} onChange={e => set({ language: e.target.value })}>
@@ -122,7 +122,7 @@ export function SongsStep({ r, set, errors, oneSong, add, others }: SongsStepPro
           </select>
         </div>
         <fieldset className="start-choice">
-          <legend className="start-label">Which songs have explicit words?</legend>
+          <legend className="start-label">Which songs have explicit lyrics?</legend>
           {r.songs.map((song, i) => (
             <label key={song.id} className="start-check">
               <input type="checkbox" checked={song.explicit} onChange={e => set({ songs: r.songs.map(one => (one.id === song.id ? { ...one, explicit: e.target.checked } : one)) })} />

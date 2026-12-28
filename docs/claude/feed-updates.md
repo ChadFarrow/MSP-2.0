@@ -41,6 +41,7 @@ The list for people, with every tag MSP supports and what each version added: [d
 - **A new tag** goes into `FEED_TAGS`, with `since` = the version that adds it, and that version's `inFeed` names the tag. The test reads every tag out of `xmlGenerator.ts` and fails on one that is in no list. It also makes a full feed of each type, and compares where each tag stands.
 - **Beta stays out** (Chad, 2026-12-28). A tag that only a beta feature writes goes into `BETA_TAGS`, by name. When the feature moves into the main version, move the tag to `FEED_TAGS` and give it a new version. Of a tag that is partly beta (`rel` on `<podcast:remoteItem>`), list the tag and leave that part out.
 - `KEPT_TAGS` are examples of tags with no field that MSP writes back; the test sends them through an import and a save.
+- **Each tag on the What's New page links to the page about it**, shown as the name of the site only (Chad, 2026-12-28): `tagPage()` in `feedTags.ts`. A `podcast:` tag goes to podcasting2.org. A tag that is not there goes to GitHub through `ON_GITHUB`, and a tag with no page on either has no link. Open the page of a new tag before you add it: a wrong name is a 404.
 
 ## Desktop App
 

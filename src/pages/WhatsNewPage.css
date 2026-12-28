@@ -51,6 +51,13 @@
   overflow-wrap: anywhere;
 }
 
+/* 24px high, so that a finger can hit it. */
+.whats-new-link {
+  display: inline-block;
+  font-size: 0.8rem;
+  line-height: 24px;
+}
+
 .whats-new-version {
   margin-top: 1rem;
   padding: 1.25rem;
@@ -87,7 +94,6 @@
 }
 
 .whats-new-badge {
-  margin-left: 0.5rem;
   padding: 0.05rem 0.5rem;
   border: 1px solid var(--accent-secondary);
   border-radius: 999px;

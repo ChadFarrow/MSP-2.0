@@ -15,7 +15,7 @@ import type { Album, FeedType, PublisherFeed } from '../types/feed';
 import { FEED_FORMAT_VERSION, MSP_GENERATOR } from '../utils/feedFormat';
 import { generatePublisherRssFeed, generateRssFeed } from '../utils/xmlGenerator';
 import { createFeedXmlParser, parsePublisherRssFeed, parseRssFeed } from '../utils/xmlParser';
-import { BETA_TAGS, FEED_TAGS, KEPT_TAGS, type FeedTag } from './feedTags';
+import { BETA_TAGS, FEED_TAGS, KEPT_TAGS, tagPage, type FeedTag } from './feedTags';
 import { dayText, FEED_UPDATES, type FeedUpdate } from './feedUpdates';
 
 // ---------------------------------------------------------------------------
@@ -265,5 +265,20 @@ ${item}</channel></rss>`;
     const publisher = generatePublisherRssFeed(parsePublisherRssFeed(xml('publisher', '')));
     for (const t of KEPT_TAGS.filter(k => k.on !== 'song')) expect(publisher, t.tag).toContain(`<${t.tag}>yes</${t.tag}>`);
     expect(publisher).toContain('<podcast:person>Pat</podcast:person>');
+  });
+});
+
+describe('the page about a tag', () => {
+  // Each of these was opened by hand on 2026-12-28. A new podcast: tag fails here: open its
+  // page on podcasting2.org first, and give it a line in ON_GITHUB when there is none.
+  it('is on podcasting2.org for these podcast: tags', () => {
+    const names = [...FEED_TAGS, ...KEPT_TAGS]
+      .map(t => tagPage(t.tag))
+      .filter(page => page?.site === 'podcasting2.org')
+      .map(page => page?.url.replace('https://podcasting2.org/docs/podcast-namespace/tags/', ''));
+    expect(names.sort()).toEqual([
+      'block', 'chapters', 'episode', 'funding', 'guid', 'image', 'license', 'live-item', 'location', 'locked', 'medium', 'person',
+      'podroll', 'publisher', 'remote-item', 'season', 'social-interact', 'soundbite', 'trailer', 'transcript', 'txt', 'value', 'value-time-split',
+    ]);
   });
 });

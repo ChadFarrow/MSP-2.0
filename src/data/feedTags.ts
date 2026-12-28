@@ -91,3 +91,34 @@ export const KEPT_TAGS: { tag: string; what: string; on: 'feed' | 'song' | 'valu
 
 /** Tags that only a beta feature writes. They are in no list that people read. */
 export const BETA_TAGS = ['podcast:alternateEnclosure', 'podcast:source', 'podcast:pinned'];
+
+const PSP1 = 'https://github.com/Podcast-Standards-Project/PSP-1-Podcast-RSS-Specification#';
+
+/**
+ * Tags that podcasting2.org has no page for, with the page about them on GitHub: PSP-1, the
+ * podcast RSS standard. A podcast: tag that is not on podcasting2.org yet goes here too, with
+ * its page in github.com/Podcastindex-org/podcast-namespace.
+ */
+const ON_GITHUB: Record<string, string> = {
+  'atom:link': `${PSP1}channel-atom`,
+  title: `${PSP1}channel-title`,
+  description: `${PSP1}channel-description`,
+  link: `${PSP1}channel-link`,
+  language: `${PSP1}channel-language`,
+  enclosure: `${PSP1}item-enclosure`,
+  guid: `${PSP1}item-guid`,
+  pubDate: `${PSP1}item-pubdate`,
+  'itunes:author': `${PSP1}channel-itunes-author`,
+  'itunes:category': `${PSP1}channel-itunes-category`,
+  'itunes:duration': `${PSP1}item-itunesduration`,
+  'itunes:explicit': `${PSP1}channel-itunes-explicit`,
+  'itunes:image': `${PSP1}channel-itunes-image`,
+};
+
+/** The page about a tag, for people who want to read more. Some plain RSS and iTunes tags have none. */
+export function tagPage(tag: string): { site: 'podcasting2.org' | 'GitHub'; url: string } | undefined {
+  if (Object.hasOwn(ON_GITHUB, tag)) return { site: 'GitHub', url: ON_GITHUB[tag] };
+  if (!tag.startsWith('podcast:')) return undefined;
+  const name = tag.slice('podcast:'.length).replace(/[A-Z]/g, c => `-${c.toLowerCase()}`);
+  return { site: 'podcasting2.org', url: `https://podcasting2.org/docs/podcast-namespace/tags/${name}` };
+}

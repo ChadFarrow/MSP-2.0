@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import type { MouseEvent } from 'react';
-import { FEED_TAGS, KEPT_TAGS } from '../data/feedTags';
+import { FEED_TAGS, KEPT_TAGS, tagPage } from '../data/feedTags';
 import type { FeedTag } from '../data/feedTags';
 import { dayText, FEED_UPDATES } from '../data/feedUpdates';
 import type { FeedUpdate } from '../data/feedUpdates';
@@ -27,6 +27,30 @@ const FIRST = FEED_UPDATES[0];
 /** A text of the data files, with each `<tag>` in it set as code. */
 function WithTags({ text }: { text: string }) {
   return text.split(/(<[a-z][\w:]*>)/i).map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
+}
+
+/** A tag, with a link to the page about it when there is one. */
+function Tag({ tag }: { tag: string }) {
+  const page = tagPage(tag);
+  return (
+    <>
+      <code>{`<${tag}>`}</code>
+      {page && (
+        <>
+          {' '}
+          <a
+            className="whats-new-link"
+            href={page.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`${page.site}: ${tag}`}
+          >
+            {page.site}
+          </a>
+        </>
+      )}
+    </>
+  );
 }
 
 /** The changes that got no number, by day, the newest day first. */
@@ -118,7 +142,7 @@ export function WhatsNewPage() {
             <ul className="whats-new-tags">
               {FEED_TAGS.filter(t => t.by === by).map(t => (
                 <li key={t.tag}>
-                  <strong>{t.label}</strong> <code>{`<${t.tag}>`}</code>
+                  <strong>{t.label}</strong> <Tag tag={t.tag} />{' '}
                   {t.since > FIRST.version && <span className="whats-new-badge">New in version {t.since}</span>}
                   <p>{t.what}</p>
                 </li>
@@ -133,7 +157,7 @@ export function WhatsNewPage() {
             Almost every other tag stays too.
           </p>
           <ul className="whats-new-kept">
-            {KEPT_TAGS.map(t => <li key={t.tag}>{t.what} <code>{`<${t.tag}>`}</code></li>)}
+            {KEPT_TAGS.map(t => <li key={t.tag}>{t.what} <Tag tag={t.tag} /></li>)}
           </ul>
         </section>
       </main>

@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import app from '../App.tsx?raw';
 import vercel from '../../vercel.json?raw';
-import { BETA_TAGS, FEED_TAGS, KEPT_TAGS } from '../data/feedTags';
+import { BETA_TAGS, FEED_TAGS, KEPT_TAGS, tagPage } from '../data/feedTags';
 import { FEED_UPDATES } from '../data/feedUpdates';
 import { MSP_GENERATOR } from '../utils/feedFormat';
 import { WhatsNewPage } from './WhatsNewPage';
@@ -39,6 +39,20 @@ describe("the What's New page", () => {
   it('says what the number in the generator tag is, and names no beta tag', () => {
     expect(text).toContain(MSP_GENERATOR);
     for (const tag of BETA_TAGS) expect(text).not.toContain(tag);
+  });
+
+  // The page can reach the editor tab (rel="opener" in the menu), so a page of another site
+  // opens in its own tab and gets no handle on this one.
+  it('links a tag to the page about it, by the name of the site', () => {
+    const tags = [...FEED_TAGS, ...KEPT_TAGS].map(t => t.tag);
+    for (const tag of tags) {
+      const page = tagPage(tag);
+      const link = page && `<a class="whats-new-link" href="${page.url}" target="_blank" rel="noopener noreferrer" aria-label="${page.site}: ${tag}">${page.site}</a>`;
+      if (link) expect(html, tag).toContain(`<code>&lt;${tag}&gt;</code> ${link}`);
+      else expect(html, tag).not.toContain(`<code>&lt;${tag}&gt;</code> <a`);
+    }
+    expect(html.match(/href="http/g)).toHaveLength(tags.filter(tagPage).length);
+    expect(text).not.toContain('https://');
   });
 
   it('has one h1, a main part and a way back to the editor', () => {

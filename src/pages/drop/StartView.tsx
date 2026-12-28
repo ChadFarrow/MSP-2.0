@@ -46,36 +46,19 @@ export const StartAlbum = () => (
   </aside>
 );
 
-/** Below both: what it takes (Cloudflare either way, then one song or a domain: Chad, 2026-12-27), the way, and the music that was made on another computer. */
+/** Below both: the way, and the music that was made on another computer. One song or a domain is a choice for later: not on this page (Chad, 2026-12-28). */
 export function StartMore({ add }: { add: (files: File[]) => void }) {
   return (
     <>
-      <section className="drop-ways">
-        <div>
-          <h2>You need a Cloudflare account</h2>
-          <p>It does two jobs. It holds your music, in storage that is yours. And it is how you sign in here: MSP has no account and no password for you.</p>
-          <p>The account is free. Cloudflare asks for a card or PayPal, but you pay only when you use more than 10 GB.</p>
-        </div>
-        <div className="start-card">
-          <h2>One song, for free</h2>
-          <p>Test it all with one song, on a free address. You hear it play, and the music apps get it too.</p>
-          <p>You can add a domain later. Your song then moves there.</p>
-        </div>
-        <div className="start-card">
-          <h2>All your music, with a domain</h2>
-          <p>Buy a domain such as yourband.com at Cloudflare, often for $10 to $15 a year. The address of your music is then your own.</p>
-          <p>The 10 GB have room for about 800 songs.</p>
-        </div>
-      </section>
       <ol className="drop-three">
-        <li><h2>Set up Cloudflare</h2><p>MSP shows you each step, with pictures. It takes about 15 minutes, and you do it once.</p></li>
-        <li><h2>Add your songs</h2><p>MSP reads the titles, the order and the art, so you type very little.</p></li>
-        <li><h2>Put it online</h2><p>MSP sends your music to your storage and checks it. The music apps then find it through the Podcast Index.</p></li>
+        <li><h2>Set up Cloudflare</h2><p>It holds your music, in a free account of your own. MSP shows you each step.</p></li>
+        <li><h2>Add your songs</h2><p>MSP fills in the titles, the order and the art from your files.</p></li>
+        <li><h2>Put it online</h2><p>MSP sends your music to your storage. The music apps then find it through the Podcast Index.</p></li>
       </ol>
       <section className="drop-before">
         <div>
           <h2>Did you add music here before?</h2>
-          <p>In the same browser, MSP opens it by itself. On another computer, open the ZIP copy that you kept, before you add more.</p>
+          <p>In the same browser, MSP opens it by itself. On another computer, open your ZIP copy first.</p>
         </div>
         <div className="drop-row">
           <FileButton label="Open my ZIP file" accept=".zip,application/zip" onFiles={add} />

@@ -49,7 +49,8 @@ describe("the What's New page", () => {
 
   // Without the rewrite the live site answers 404. The page has its own tab, so that
   // the editor keeps a feed that is not saved; rel="opener" lets it close that tab.
-  it('has a route, a rewrite and an item in the menu', () => {
+  // The Desktop App syncs this file but keeps its own App.tsx, which has no such page.
+  it.runIf(app.includes('/whats-new'))('has a route, a rewrite and an item in the menu', () => {
     expect(JSON.parse(vercel).rewrites).toContainEqual({ source: '/whats-new', destination: '/' });
     expect(app).toContain("window.location.pathname === '/whats-new'");
     const item = /<a\s[^>]*href="\/whats-new"[^>]*>/.exec(app.replace(/=>/g, ''))?.[0];

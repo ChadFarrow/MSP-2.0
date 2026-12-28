@@ -55,7 +55,7 @@ export function DoneStep({ catalog, checkAgain }: { catalog: Catalog; checkAgain
   const sure = there || answers.includes(undefined) || (catalog.told === 'yes' && catalog.releases.every(draft => draft.told.release === 'yes'));
   return (
     <>
-      <p className="start-lead">{there ? 'Music apps can now find your music through the Podcast Index.' : sure ? 'MSP told the music apps. The links below work as soon as the apps have read your files. That can take some time.' : 'MSP told the music apps, but is not sure that they can read your files.'}</p>
+      <p className="start-lead">{there ? 'Music apps can now find your music through the Podcast Index. If you changed something, an app can need some time to show it.' : sure ? 'MSP told the music apps. The links below work as soon as the apps have read your files. That can take some time.' : 'MSP told the music apps, but is not sure that they can read your files.'}</p>
       {!sure && (
         <div className="start-unsure">
           <p>Look for your music in a music app tomorrow. If it is not there, Cloudflare may block the apps: look for “bot protection” in the settings of your domain. Then check your files again here.</p>

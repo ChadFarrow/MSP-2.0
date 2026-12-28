@@ -6,7 +6,7 @@ import { isTaken, missingFields, musicFolderUrl, releaseName, siteProblem, suppo
 import { isDirect, isFreeAddress, isOverFreeLimit, SendError, sendMusic, type Sending, type Storage } from '../utils/cloudStorage';
 import { missingSupport } from '../utils/supportCheck';
 import { makeZip, MAX_ZIP_BYTES, musicFiles, type MusicFile } from '../utils/dropZip';
-import { createStartDraft, type Told } from '../utils/startFeeds';
+import { createStartDraft, releaseTitle, type Told } from '../utils/startFeeds';
 import { AddView } from './drop/AddView';
 import { AlbumView } from './drop/AlbumView';
 import { DoneStep } from './drop/DoneStep';
@@ -15,6 +15,7 @@ import { OnlineStep } from './drop/OnlineStep';
 import { PickSong } from './drop/PickSong';
 import { PlaceStep } from './drop/PlaceStep';
 import { SongsStep } from './drop/SongsStep';
+import { UpdateDialog } from './drop/UpdateDialog';
 import { StartAlbum, StartMore, StartView } from './drop/StartView';
 import { useMusic } from './drop/useMusic';
 import { useStorage } from './drop/useStorage';
@@ -94,6 +95,10 @@ export function DropPage() {
   const [over, setOver] = useState(false);
   /** More songs than the free address takes: the artist picks one. `to`: as in add(). */
   const [picking, setPicking] = useState<{ found: FoundFiles; to?: string } | null>(null);
+  /** The question after a change is open. */
+  const [confirming, setConfirming] = useState(false);
+  /** The artist said yes to it: the page "Put it online" does all its steps by itself, one time. */
+  const [auto, setAuto] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const keepNotes = useRef(false);
   const latest = useRef(music);
@@ -112,6 +117,9 @@ export function DropPage() {
   const catalog = taken ? last! : now;
   const first = !entries.some(({ base }) => isTaken(base));
   const allTold = taken && !wrongSite && catalog!.told !== 'no' && catalog!.releases.every(draft => draft.told.release !== 'no');
+
+  /** Something is not online, or the apps do not know it, and MSP can do all of that itself. */
+  const canUpdate = !first && direct && now !== null && !wrongSite && !allTold && !isOverFreeLimit(site, entries.reduce((sum, { r }) => sum + r.songs.length, 0));
 
   const shown = entries.find(({ base }) => base.releaseFeedGuid === guid) ?? (entries.length === 1 ? entries[0] : undefined);
   // The page in the address, but never one that still waits for another.
@@ -210,10 +218,12 @@ export function DropPage() {
     // With its own storage, `last` is what is there. The ZIP is then only a copy.
     if (!direct) setMusic(before => settle(before, taking));
   };
-  const link = useStorage(loading ? null : entries[0]?.r.artist ?? '', () => goTo('place/ready'), ({ site: made }: Storage) => {
+  const link = useStorage(loading ? null : entries[0]?.r.artist ?? '', () => goTo('place/ready'), ({ site: made }: Storage, update) => {
     setSite(made);
     setMusic(before => ({ ...before, cloud: made }));
-    goTo(afterPlace(latest.current.entries));
+    // The yes was for the storage that the music has. Another one is a move, which the artist looks at first.
+    if (update && musicFolderUrl(made) === musicFolderUrl(site)) setAuto(true);
+    goTo(update ? 'online' : afterPlace(latest.current.entries));
   });
   const send = async (onStart: (files: MusicFile[]) => void, onChange: (now: Sending) => void) => {
     // An artist with two accounts can sign in to the other one: its storage has another address.
@@ -224,6 +234,15 @@ export function DropPage() {
     await sendMusic(files, link.storage, onChange);
     setMusic(before => settle(before, taking));
     return taking;
+  };
+  const update = () => {
+    setConfirming(false);
+    if (link.storage || !link.client) {
+      setAuto(link.storage !== null);
+      goTo('online');
+    } else {
+      link.connect(free ? '' : new URL(site).hostname, true);
+    }
   };
   const setTold = (about: Music['last'], told: Record<string, Told>) => setMusic(before => (before.last && sameContent(before.last, about) ? settle(before, withTold(before.last, told)) : before));
 
@@ -303,6 +322,10 @@ export function DropPage() {
         return;
       }
     }
+    if (view === 'songs' && canUpdate) {
+      setConfirming(true);
+      return;
+    }
     goTo(view === 'place' ? afterPlace(entries) : first ? (wrongSite ? 'place' : 'online') : 'music');
   };
 
@@ -362,7 +385,7 @@ export function DropPage() {
               {view === 'songs' && !shown && !picking && <AddView over={over} oneSong={free} site={site} message={message} add={files => void addFiles(files)} />}
               {picking && <PickSong songs={picking.found.songs} pick={id => take(withOne(picking.found, id), picking.to)} cancel={() => setPicking(null)} />}
               {view === 'music' && message}
-              {view === 'music' && <MusicStep entries={entries} now={catalog} direct={direct} oneSong={free} saved={taken} next={next} add={files => void addFiles(files)} takeOut={takeOut} forget={forget} />}
+              {view === 'music' && <MusicStep entries={entries} now={catalog} direct={direct} oneSong={free} saved={taken} next={next} update={canUpdate ? () => setConfirming(true) : undefined} add={files => void addFiles(files)} takeOut={takeOut} forget={forget} />}
               {view === 'songs' && shown && message}
               {view === 'songs' && shown && (
                 <SongsStep r={shown.r} oneSong={free} others={entries.length > 1} set={change => set(shown.base.releaseFeedGuid, change)} errors={errors} add={files => void addFiles(files, shown.base.releaseFeedGuid)} />
@@ -370,14 +393,14 @@ export function DropPage() {
               {view === 'place' && (
                 <PlaceStep link={link} ready={ready} address={direct ? site : ''} kept={entries.length > 0 ? kept : 'yes'} />
               )}
-              {view === 'online' && catalog && <OnlineStep catalog={catalog} taken={taken} before={last !== null} download={download} link={link} kept={kept === 'yes'} send={send} setTold={setTold} />}
+              {view === 'online' && catalog && <OnlineStep catalog={catalog} taken={taken} before={last !== null} download={download} link={link} kept={kept === 'yes'} auto={auto} onAuto={() => setAuto(false)} send={send} setTold={setTold} />}
               {view === 'done' && catalog && <DoneStep catalog={catalog} checkAgain={() => setMusic(before => (before.last ? settle(before, { ...before.last, told: 'no', releases: before.last.releases.map(draft => ({ ...draft, told: { release: 'no', artist: 'no' } })) }) : before))} />}
               {tried === page && view === 'songs' && missing.length > 0 && <p className="start-error" role="alert">{missing.length === 1 ? 'One thing is' : `${missing.length} things are`} missing or wrong.</p>}
-              {doubted && <p className="start-error" role="alert">{NOT_FOUND[doubted]} Correct it, or press “Next” again to go on with it.</p>}
+              {doubted && <p className="start-error" role="alert">{NOT_FOUND[doubted]} Correct it, or press “{first ? 'Next' : 'Done'}” again to go on with it.</p>}
               {view !== 'start' && view !== 'music' && !picking && (
                 <div className="start-nav">
                   {(view !== 'place' || !first || entries.length === 0) && <a className="btn btn-secondary" href={view === 'done' || !first || entries.length > 1 ? '#music' : view === 'online' ? '#songs' : view === 'songs' || (view === 'place' && ready && !direct) ? '#place' : '#start'}>{view === 'done' ? 'See all my music' : 'Back'}</a>}
-                  {((view === 'songs' && shown) || (view === 'place' && direct && !link.busy)) && <button type="submit" className="btn btn-primary" disabled={asking}>{asking ? 'MSP checks your links…' : 'Next'}</button>}
+                  {((view === 'songs' && shown) || (view === 'place' && direct && !link.busy)) && <button type="submit" className="btn btn-primary" disabled={asking}>{asking ? 'MSP checks your links…' : view === 'songs' && !first ? 'Done' : 'Next'}</button>}
                 </div>
               )}
             </form>
@@ -390,6 +413,11 @@ export function DropPage() {
             )}
           </div>
           {view === 'start' && <StartMore />}
+          {confirming && canUpdate && (
+            <UpdateDialog signedIn={link.storage !== null} wait={link.storage === null && kept !== 'yes'} yes={update} no={() => { setConfirming(false); goTo('music'); }}
+              changed={catalog!.releases.filter(({ told, releaseFeedGuid: id }) => told.release === 'no' && entries.some(({ base }) => base.releaseFeedGuid === id && isTaken(base))).map(releaseTitle)}
+              added={entries.filter(({ base }) => !isTaken(base)).map(({ r }) => releaseName(r))} />
+          )}
         </main>
       )}
     </div>

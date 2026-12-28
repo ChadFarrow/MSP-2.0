@@ -18,7 +18,7 @@ const SAMPLE: DropRelease = {
 export function StartView({ message }: { message: ReactNode }) {
   return (
     <>
-      <p className="start-lead">Apps such as Fountain, OnlyBoosts, Podtunes, StableKraft and V4V Music play songs from your own storage. Listeners can support you there directly.</p>
+      <p className="start-lead">Apps such as Boost Me Bitch, Fountain, OnlyBoosts, Podtunes, StableKraft and V4V Music play songs from your own storage. Listeners can support you there directly.</p>
       <p><a className="btn btn-primary drop-begin" href="#place">Start</a></p>
       {message}
     </>

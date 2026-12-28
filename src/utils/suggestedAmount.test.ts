@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import exampleFeedSource from '../../api/example-feed.ts?raw';
 import {
   createEmptyAlbum,
   createEmptyPublisherFeed,
@@ -69,6 +70,12 @@ describe('the suggested payment that MSP writes', () => {
     };
     const album = await convertNostrMusicToAlbum({ albumName: 'B', artist: 'A', tracks: [track] }, false);
     expect(album.value.suggested).toBe(DEFAULT_SUGGESTED_AMOUNT);
+  });
+
+  // api/ cannot import from src/, so /api/example-feed holds its own copy.
+  it('is what the example feed shows', () => {
+    const amounts = [...exampleFeedSource.matchAll(/suggested="([^"]*)"/g)].map(m => m[1]);
+    expect(amounts).toEqual(Array(4).fill(DEFAULT_SUGGESTED_AMOUNT));
   });
 });
 

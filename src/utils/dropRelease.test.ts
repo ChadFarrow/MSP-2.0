@@ -1,8 +1,8 @@
 import { strFromU8, unzipSync, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fromFileName, MAX_FILE_BYTES, readFiles, withFound } from './dropFiles';
-import { artistPageXml, CATALOG_FILE, changeRelease, newEntry, NO_MUSIC, readCatalog, sameContent, settle, takeCatalog, withTold, type Music } from './dropCatalog';
-import { emptyRelease, isTaken, missingFields, musicFolderUrl, siteProblem, takeDraft, type DropRelease } from './dropRelease';
+import { artistChanged, artistPageXml, CATALOG_FILE, changeRelease, newEntry, NO_MUSIC, readCatalog, sameContent, settle, takeCatalog, withTold, type Music } from './dropCatalog';
+import { artistProblems, emptyRelease, isTaken, missingFields, musicFolderUrl, releaseOf, siteProblem, takeDraft, webAddress, type DropRelease } from './dropRelease';
 import { announce, checkOnline, pendingFiles } from './dropOnline';
 import { openMusic, unzip, type Given } from './dropOpen';
 import { makeZip } from './dropZip';
@@ -109,6 +109,24 @@ describe('takeDraft', () => {
     expect(draft.songs[0].fileSize).toBe(String(417 * 80));
   });
 
+  it('links the feeds to the website of the band, and keeps it', async () => {
+    const r = await album({ website: ' nora.example/band ', supportUrl: 'ko-fi.com/nora' });
+    const draft = takeDraft(r, base());
+    const { album: feed, publisher } = buildStartFeeds(draft);
+    expect([feed.link, publisher.link, feed.funding[0].url]).toEqual(['https://nora.example/band', 'https://nora.example/band', 'https://ko-fi.com/nora']);
+    expect(releaseOf(draft, r.songs.map(song => song.file), r.cover!, null).website).toBe('https://nora.example/band');
+    // Never the domain of the storage: it has files, and no page.
+    expect(buildStartFeeds(takeDraft(await album(), base())).album.link).toMatch(/^https:\/\/podcastindex\.org\/podcast\/[0-9a-f-]{36}$/);
+  });
+
+  it('takes a web address without https://, and says what is no address', async () => {
+    expect(['yourband.com', ' https://a.example/x ', 'http://a.example', 'nora', 'nora@a.example', ''].map(webAddress))
+      .toEqual(['https://yourband.com', 'https://a.example/x', 'http://a.example', 'nora', 'nora@a.example', '']);
+    const fields = async (change: Partial<DropRelease>) => Object.keys(artistProblems(await album(change), base()));
+    expect(await fields({ website: 'yourband.com', supportUrl: 'ko-fi.com/nora' })).toEqual([]);
+    expect(await fields({ artist: ' ', website: 'my band', supportUrl: 'nora', lightning: 'nora' })).toEqual(['artist', 'website', 'supportUrl', 'lightningAddress']);
+  });
+
   it('makes a single of one song, whatever album its file names', async () => {
     const two = await album();
     const draft = takeDraft({ ...two, songs: two.songs.slice(0, 1) }, base());
@@ -143,8 +161,8 @@ describe('takeDraft', () => {
 
   it('says what is missing', async () => {
     const r = await album({ artist: ' ', title: '', cover: null });
-    expect(missingFields(r)).toEqual(['artist', 'title', 'cover']);
-    expect(missingFields({ ...r, songs: [] })).toEqual(['artist', 'cover', 'songs']);
+    expect(missingFields(r)).toEqual(['title', 'cover']);
+    expect(missingFields({ ...r, songs: [] })).toEqual(['cover', 'songs']);
     expect(missingFields({ ...r, artist: 'Nora', cover: cover(), songs: [{ ...r.songs[0], title: '' }] })).toEqual([`song-${r.songs[0].id}`]);
   });
 });
@@ -240,6 +258,37 @@ describe('the ZIP', () => {
     expect(opened.music.entries.map(({ r }) => r.about)).toEqual(music.entries.map(({ r }) => r.about));
     expect(await bytesOf(opened.music.entries[1].r.songs[0].file)).toEqual(await bytesOf(music.entries[1].r.songs[0].file));
     expect(opened.music.entries[0].r.songs[0].file.type).toBe('audio/mpeg');
+  });
+
+  it('has the photo and the text of the artist one time, for all releases', async () => {
+    pictures();
+    const old = await catalogOf(await album(), await single());
+    const told = settle(old, withTold(old.last!, Object.fromEntries(pendingFiles(old.last!).map(({ url }) => [url, 'yes' as const]))));
+    expect(pendingFiles(takeCatalog(told, LATER))).toEqual([]);
+    expect(artistPageXml(old.last!.releases, old.last!.changedAt)).toContain('Music by Nora');
+
+    const photo = { ...cover(), id: 'fade0000', file: new Blob(['a face'], { type: 'image/jpeg' }) };
+    const music: Music = { ...told, entries: changeRelease(told.entries, told.entries[1].base.releaseFeedGuid, { photo, artistText: ' Two sisters & a piano. ' }) };
+    const now = takeCatalog(music, LATER);
+    const address = 'https://nora.example/music/artist-photo-fade0000.jpg';
+    // The albums did not change: the apps are told only of the artist page.
+    expect(pendingFiles(now).map(({ url }) => url)).toEqual([address, 'https://nora.example/music/artist-page.xml']);
+    expect(now.releases.map(({ changedAt }) => changedAt)).toEqual(told.last!.releases.map(({ changedAt }) => changedAt));
+    expect([artistChanged(now, told.last), artistChanged(told.last!, told.last), artistChanged(now, null)]).toEqual([true, false, false]);
+    const xml = artistPageXml(now.releases, now.changedAt);
+    expect(xml).toContain(`<itunes:image href="${address}"`);
+    expect(xml).toContain('Two sisters &amp; a piano.');
+
+    const zip = await zipped(settle(music, now));
+    expect(Object.keys(unzipSync(await bytesOf(zip))).filter(path => path.includes('artist-photo'))).toEqual(['music/artist-photo-fade0000.jpg']);
+    const opened = await openMusic(await unzip(zip)) as { music: Music };
+    expect(takeCatalog(opened.music, LATER)).toEqual(now);
+    expect(opened.music.entries.map(({ r }) => [r.photo!.id, r.artistText])).toEqual([['fade0000', 'Two sisters & a piano.'], ['fade0000', 'Two sisters & a piano.']]);
+    expect(newEntry(opened.music, 'en').r).toMatchObject({ artistText: 'Two sisters & a piano.', photo: { id: 'fade0000' } });
+    expect(await openMusic((await unzip(zip)).filter(({ path }) => !path.includes('artist-photo')))).toEqual({ problem: expect.stringContaining('artist-photo-fade0000.jpg') });
+    for (const photoUrl of ['https://evil.example/a.jpg', 'https://nora.example/music/../a.jpg', 'https://nora.example/music/x/a.jpg']) {
+      expect(readCatalog({ ...now, releases: now.releases.map(draft => ({ ...draft, photoUrl })) })).toBeNull();
+    }
   });
 
   it('is a copy to open again when there is no website yet, without feeds', async () => {

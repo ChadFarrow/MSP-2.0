@@ -4,7 +4,7 @@
 // has at its last page. startFeeds.ts makes the feeds from it: put no feed rule here.
 import { hhmmssToSeconds, secondsToHHMMSS } from './audioUtils';
 import { toFileNamePart } from './downloadName';
-import { editDraft, startFileNames, stepProblems, takenFiles, type StartDraft } from './startFeeds';
+import { buildStartFeeds, editDraft, startFileNames, stepProblems, takenFiles, type StartDraft } from './startFeeds';
 import { normalizeFeedUrl } from './urlValidation';
 
 export interface DropSong {
@@ -33,12 +33,17 @@ export interface DropCover {
 
 export interface DropRelease {
   artist: string;
+  /** Of the artist page (the publisher feed). Without a photo it has the art of the newest release. */
+  artistText: string;
+  photo: DropCover | null;
   /** Of an album. One song has its own title. */
   title: string;
   about: string;
   cover: DropCover | null;
   songs: DropSong[];
   language: string;
+  /** The band's own page, as typed. Not `site`: a storage has no page. */
+  website: string;
   supportUrl: string;
   lightning: string;
   /** The artist's website, as typed. The folder MUSIC_FOLDER goes there. */
@@ -46,22 +51,21 @@ export interface DropRelease {
 }
 
 /** What is about the artist, and so the same in every release. */
-export const ARTIST_FIELDS = ['artist', 'supportUrl', 'lightning', 'site'] as const satisfies readonly (keyof DropRelease)[];
+export const ARTIST_FIELDS = ['artist', 'artistText', 'photo', 'website', 'supportUrl', 'lightning', 'site'] as const satisfies readonly (keyof DropRelease)[];
 
 /** The one folder that the artist uploads, with every release in it. */
 export const MUSIC_FOLDER = 'music';
 
 export const emptyRelease = (base: StartDraft): DropRelease =>
-  ({ artist: '', title: '', about: '', cover: null, songs: [], language: base.language, supportUrl: '', lightning: '', site: '' });
+  ({ artist: '', artistText: '', photo: null, title: '', about: '', cover: null, songs: [], language: base.language, website: '', supportUrl: '', lightning: '', site: '' });
 
 export const isAlbum = (r: DropRelease): boolean => r.songs.length > 1;
 export const releaseName = (r: DropRelease): string => (isAlbum(r) ? r.title : r.songs[0]?.title ?? '').trim();
 export const releaseNoun = (r: DropRelease): 'song' | 'album' => (isAlbum(r) ? 'album' : 'song');
 
-/** What is still missing on the first page, by the id of its field, in the order of the page. */
+/** What is still missing on the page of the songs, by the id of its field, in the order of the page. */
 export function missingFields(r: DropRelease): string[] {
   return [
-    ...(r.artist.trim() ? [] : ['artist']),
     ...(isAlbum(r) && !r.title.trim() ? ['title'] : []),
     ...(r.cover ? [] : ['cover']),
     ...(r.songs.length > 0 ? [] : ['songs']),
@@ -72,7 +76,9 @@ export function missingFields(r: DropRelease): string[] {
 const extension = (name: string): string => /\.(\w+)$/.exec(name)?.[1].toLowerCase() ?? 'mp3';
 const songFile = (song: DropSong, i: number): string =>
   `${String(i + 1).padStart(2, '0')}-${toFileNamePart(song.title, { fallback: 'song' })}.${extension(song.file.name)}`;
-const coverFile = (cover: DropCover): string => `art-${cover.id}.${cover.file.type === 'image/png' ? 'png' : 'jpg'}`;
+const pictureFile = (name: string, { id, file }: DropCover): string => `${name}-${id}.${file.type === 'image/png' ? 'png' : 'jpg'}`;
+/** The id in the name of a picture, so that an opened copy keeps its address. */
+const pictureId = (url: string): string | undefined => /-(\w+)\.\w+$/.exec(url)?.[1];
 
 /** A song that was downloaded before keeps its file name: with a new one it would need a new upload, and its old address would be dead. */
 function songFiles(r: DropRelease, base: StartDraft): string[] {
@@ -90,6 +96,12 @@ function songFiles(r: DropRelease, base: StartDraft): string[] {
 }
 
 const automaticText = (name: string, artist: string): string => `${name} by ${artist}`;
+
+/** A web address as the feed gets it. "yourband.com" is enough. */
+export function webAddress(typed: string): string {
+  const url = normalizeFeedUrl(typed);
+  return /^[\w-]+(\.[\w-]+)+(?:[/?#]|$)/.test(url) ? `https://${url}` : url;
+}
 
 /** The address of the folder that the artist uploads, or '' for no address. "example.com" is enough. */
 export function musicFolderUrl(site: string): string {
@@ -131,11 +143,13 @@ function mergeDraft(r: DropRelease, base: StartDraft, names: ReadonlySet<string>
     ...base,
     step: 'online',
     artistName: artist,
+    artistText: r.artistText.trim(),
     kind: isAlbum(r) ? 'album' : 'song',
     albumTitle: r.title.trim(),
     releaseText: r.about.trim() || automaticText(releaseName(r), artist),
     language: r.language,
-    supportUrl: normalizeFeedUrl(r.supportUrl),
+    website: webAddress(r.website),
+    supportUrl: webAddress(r.supportUrl),
     lightningAddress: r.lightning,
     place: 'folder',
     folderUrl: musicFolderUrl(r.site),
@@ -157,19 +171,26 @@ function mergeDraft(r: DropRelease, base: StartDraft, names: ReadonlySet<string>
   const files = songFiles(r, base);
   return {
     ...draft,
-    coverUrl: r.cover ? `${folder}/${coverFile(r.cover)}` : '',
+    // One file for all releases, beside the artist page.
+    photoUrl: r.photo ? `${draft.folderUrl}/${pictureFile('artist-photo', r.photo)}` : '',
+    coverUrl: r.cover ? `${folder}/${pictureFile('art', r.cover)}` : '',
     songs: draft.songs.map((song, i) => ({ ...song, mp3Url: `${folder}/${files[i]}` }))
   };
 }
 
-/** What is wrong with the support link or the Lightning address, by field. */
-export function supportProblems(r: DropRelease, base: StartDraft): Record<string, string> {
-  return Object.fromEntries(stepProblems({ ...base, supportUrl: r.supportUrl, lightningAddress: r.lightning }, 'support').map(({ field, message }) => [field, message]));
+/** What is missing or wrong on the page of the artist, by field, in the order of the page. */
+export function artistProblems(r: DropRelease, base: StartDraft): Record<string, string> {
+  const draft = { ...base, website: webAddress(r.website), supportUrl: webAddress(r.supportUrl), lightningAddress: r.lightning };
+  const problems = [...stepProblems(draft, 'you').filter(({ field }) => field === 'website'), ...stepProblems(draft, 'support')];
+  return { ...(r.artist.trim() ? {} : { artist: 'Type your artist name.' }), ...Object.fromEntries(problems.map(({ field, message }) => [field, message])) };
 }
 
 /** The draft as the download fixes it: file names that stay, and a new date only when the files changed. `names`: the feed files of the other releases. */
 export function takeDraft(r: DropRelease, base: StartDraft, now = new Date(), names: ReadonlySet<string> = new Set()): StartDraft {
   const draft = editDraft(base, mergeDraft(r, base, names), now);
+  // The photo and the text of the artist are only on the artist page, which has its own date (takeCatalog).
+  const { changedAt, told } = base;
+  if (draft.changedAt !== changedAt && buildStartFeeds({ ...draft, changedAt }).releaseXml === buildStartFeeds(base).releaseXml) Object.assign(draft, { changedAt, told });
   return { ...draft, ...takenFiles(draft) };
 }
 
@@ -186,18 +207,21 @@ export function mediaPaths(r: DropRelease, draft: StartDraft): { path: string; f
 }
 
 /** A downloaded release with its files again, to change it. The order of `songs` is the order of the draft. */
-export function releaseOf(draft: StartDraft, songs: File[], cover: DropCover): DropRelease {
+export function releaseOf(draft: StartDraft, songs: File[], cover: DropCover, photo: DropCover | null): DropRelease {
   const name = draft.kind === 'album' ? draft.albumTitle : draft.songs[0].title;
   return {
     artist: draft.artistName,
+    artistText: draft.artistText,
+    photo: photo && { ...photo, id: pictureId(draft.photoUrl) ?? photo.id },
     title: draft.albumTitle,
     about: draft.releaseText === automaticText(name, draft.artistName) ? '' : draft.releaseText,
-    cover: { ...cover, id: /(?:art|cover)-(\w+)\.\w+$/.exec(draft.coverUrl)?.[1] ?? cover.id },
+    cover: { ...cover, id: pictureId(draft.coverUrl) ?? cover.id },
     songs: draft.songs.map((song, i) => ({
       id: song.guid, title: song.title, guessed: false, explicit: song.explicit, seconds: hhmmssToSeconds(song.duration) ?? 0,
       file: songs[i], url: URL.createObjectURL(songs[i])
     })),
     language: draft.language,
+    website: draft.website,
     supportUrl: draft.supportUrl,
     lightning: draft.lightningAddress,
     site: draft.folderUrl

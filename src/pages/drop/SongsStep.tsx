@@ -1,28 +1,14 @@
 import { LANGUAGES } from '../../types/feed';
-import { ARTWORK_MAX_PX, ARTWORK_MIN_PX } from '../../utils/artworkSize';
-import { PICTURE_TYPES, SONG_TYPES, squareCover } from '../../utils/dropFiles';
-import { isAlbum, releaseName, releaseNoun, type DropCover, type DropRelease, type DropSong } from '../../utils/dropRelease';
+import { PICTURE_TYPES, SONG_TYPES } from '../../utils/dropFiles';
+import { isAlbum, releaseName, releaseNoun, type DropRelease, type DropSong } from '../../utils/dropRelease';
 import { RequiredHint, RequiredMark, TextField } from '../start/fields';
 import { FileButton } from './FileButton';
-import { SupportNote } from './SupportNote';
+import { PictureNote } from './PictureNote';
 import { clock, plural } from './words';
 
 export interface DropStepProps {
   r: DropRelease;
   set: (change: Partial<DropRelease>) => void;
-}
-
-function CoverNote({ cover, setCover }: { cover: DropCover | null; setCover: (cover: DropCover) => void }) {
-  if (!cover) return null;
-  const { width, height } = cover;
-  if (width !== height) return <p className="start-note">This picture is {width} by {height} pixels. Apps want a square one.{' '}
-      <button type="button" className="start-link" onClick={() => void squareCover(cover).then(square => { if (square) setCover(square); }, () => {})}>Crop it square for me</button></p>;
-  if (width >= ARTWORK_MIN_PX && width <= ARTWORK_MAX_PX) return null;
-  return (
-    <p className="start-note">
-      {cover.fromSong ? 'MSP found this art inside your song. It' : 'This art'} is {width} pixels wide. It works, but apps want {ARTWORK_MIN_PX} to {ARTWORK_MAX_PX}.
-    </p>
-  );
 }
 
 function SongList({ r, set, errors }: DropStepProps & { errors: Record<string, string> }) {
@@ -64,8 +50,6 @@ function SongList({ r, set, errors }: DropStepProps & { errors: Record<string, s
 }
 
 interface SongsStepProps extends DropStepProps {
-  /** Are there other releases? Then the answers about the artist change there too. */
-  others: boolean;
   /** By the id of the field. Empty until the artist tries to go on. */
   errors: Record<string, string>;
   /** The free address takes one song. */
@@ -76,16 +60,13 @@ interface SongsStepProps extends DropStepProps {
 }
 
 /** Page 1: what MSP read from the files, to correct. */
-export function SongsStep({ r, set, errors, oneSong, known, add, others }: SongsStepProps) {
+export function SongsStep({ r, set, errors, oneSong, known, add }: SongsStepProps) {
   const noun = releaseNoun(r);
   return (
     <>
       <p>{known ? 'You can change everything here. Nothing goes online before you say yes.' : 'MSP filled this in from your files. Correct what is wrong.'}</p>
       <RequiredHint />
-      <div className="drop-pair">
-        <TextField name="artist" label="Artist name" hint={others ? 'The same in all your releases.' : undefined} value={r.artist} error={errors.artist} onChange={artist => set({ artist })} />
-        {isAlbum(r) && <TextField name="title" label="Album title" value={r.title} error={errors.title} onChange={title => set({ title })} />}
-      </div>
+      {isAlbum(r) && <TextField name="title" label="Album title" value={r.title} error={errors.title} onChange={title => set({ title })} />}
       <div className="start-field">
         <span className="start-label">Art<RequiredMark /></span>
         <div className="drop-row">
@@ -93,7 +74,7 @@ export function SongsStep({ r, set, errors, oneSong, known, add, others }: Songs
           <FileButton id="start-cover" label={r.cover ? 'Choose another picture' : 'Choose a picture'} accept={PICTURE_TYPES} onFiles={add} />
         </div>
         {errors.cover && <p className="start-error">{errors.cover}</p>}
-        <CoverNote cover={r.cover} setCover={cover => set({ cover })} />
+        <PictureNote picture={r.cover} set={cover => set({ cover })} />
       </div>
       <div className="start-field">
         <span className="start-label">{plural(r.songs.length, 'song')}<RequiredMark /></span>
@@ -104,17 +85,6 @@ export function SongsStep({ r, set, errors, oneSong, known, add, others }: Songs
       </div>
       <TextField name="about" label={`A few words about the ${noun}`} optional multiline value={r.about}
         placeholder={`${releaseName(r) || 'Your title'} by ${r.artist.trim() || 'your name'}`} onChange={about => set({ about })} />
-      <details className="start-details">
-        <summary>Let listeners support you (optional)</summary>
-        {others && <p>These two are for all your releases.</p>}
-        <TextField name="supportUrl" label="A support link" optional kind="url" placeholder="https://" hint="Patreon, PayPal, Ko-fi, or your shop."
-          value={r.supportUrl} error={errors.supportUrl} onChange={supportUrl => set({ supportUrl })} />
-        {!errors.supportUrl && <SupportNote kind="url" value={r.supportUrl} />}
-        <TextField name="lightningAddress" label="A Lightning address" optional kind="email" value={r.lightning} error={errors.lightningAddress}
-          hint="For small payments inside the music apps. It looks like an email address: name@wallet.com. You get 98%; MSP and the Podcast Index get 1% each. No wallet? Leave it empty, and add it later."
-          onChange={lightning => set({ lightning })} />
-        {!errors.lightningAddress && <SupportNote kind="address" value={r.lightning} />}
-      </details>
       <details className="start-details">
         <summary>Language and explicit lyrics (optional)</summary>
         <div className="start-field">

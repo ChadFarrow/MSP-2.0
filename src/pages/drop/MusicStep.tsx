@@ -34,9 +34,21 @@ function state({ base, r }: Entry, now: Catalog | null): { text: string; look: s
 
 /** Everything of the artist: open a release, add one, take one out. */
 export function MusicStep({ entries, now, direct, oneSong, saved, next, update, add, takeOut, forget }: MusicStepProps) {
+  const artist = entries[0].r;
+  const face = artist.photo ?? artist.cover;
   return (
     <>
       <p>{direct ? (saved ? 'All of this is in your storage.' : 'This browser holds your changes. They are not in your storage yet.') : saved ? 'All of this is in your last ZIP file.' : 'This browser holds your changes. They are not in a ZIP file yet.'}</p>
+      <ul className="drop-releases drop-releases-artist">
+        <li>
+          <a href="#artist" tabIndex={-1} aria-hidden="true">{face ? <img className="drop-thumb" src={face.url} alt="" /> : <span className="drop-thumb drop-no-cover">No photo</span>}</a>
+          <div className="drop-release-words">
+            <h2><a href="#artist">{artist.artist.trim() || 'No name yet'}</a></h2>
+            <p>Your artist page</p>
+          </div>
+          <div className="drop-row"><a className="btn btn-secondary" href="#artist" aria-label="View: your artist page">View</a></div>
+        </li>
+      </ul>
       <ul className="drop-releases">
         {entries.map(entry => {
           const { r, base } = entry;

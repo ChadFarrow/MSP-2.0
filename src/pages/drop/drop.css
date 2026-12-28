@@ -66,6 +66,8 @@
 .drop-dim { opacity: .75; }
 .drop-app-about { margin-top: 1rem; white-space: pre-line; overflow-wrap: anywhere; }
 .drop-app-songs { list-style: none; margin: 1rem 0 0; padding: 0; }
+.drop-app-mini { flex: none; width: 2.75rem; height: 2.75rem; border-radius: var(--radius-sm); background: var(--bg-tertiary); object-fit: cover; }
+.drop-app-page .drop-app-songs li { padding: .5rem 0; }
 .drop-app-songs li { display: flex; align-items: center; gap: .75rem; min-height: 46px; border-top: 1px solid var(--border-color); }
 .drop-song-title { flex: 1; min-width: 0; color: var(--text-primary); overflow-wrap: anywhere; }
 .drop-explicit { margin-left: .5rem; padding: 0 .3rem; border-radius: 3px; background: var(--bg-tertiary); font-size: .75rem; }
@@ -123,6 +125,8 @@
 .start-page .drop-releases a.btn-secondary { color: var(--text-primary); }
 .start-page :is(.drop-releases, .start-nav) a.btn-primary { color: #fff; text-decoration: none; }
 .drop-releases { list-style: none; margin: 1rem 0; padding: 0; border-top: 1px solid var(--border-color); }
+.drop-releases-artist { margin-bottom: 0; }
+.drop-releases-artist + .drop-releases { margin-top: 0; border-top: 0; }
 .drop-releases > li { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; padding: 1rem 0; border-bottom: 1px solid var(--border-color); }
 .drop-release-words { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
 .drop-release-words h2 { margin: 0 0 .15rem; }

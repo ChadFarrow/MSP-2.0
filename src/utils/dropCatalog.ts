@@ -49,19 +49,19 @@ export const MSP_FOLDER = 'msp';
 export const CATALOG_FILE = 'msp-catalog.json';
 const FREE_FEED = /^https:\/\/msp-music\.[a-z0-9-]+\.workers\.dev\/music\/(?:\w[\w.-]*\/)?\w[\w.-]*\.xml$/;
 
+const artistPart = (r: Partial<DropRelease>): Partial<DropRelease> => Object.fromEntries(ARTIST_FIELDS.filter(field => field in r).map(field => [field, r[field]]));
+
 /** A new release of the same artist: the same artist page, and the answers that are about the artist. */
 export function newEntry({ entries, last, site = '' }: Music, language: string): Entry {
   const known = entries[0]?.base ?? last?.releases[0];
   const base = createStartDraft(language);
   if (known) Object.assign(base, { artistFeedGuid: known.artistFeedGuid, language: known.language });
-  const r = { ...emptyRelease(base), site };
-  for (const field of entries[0] ? ARTIST_FIELDS : []) r[field] = entries[0].r[field];
-  return { base, r };
+  return { base, r: { ...emptyRelease(base), site, ...(entries[0] && artistPart(entries[0].r)) } };
 }
 
 /** Change one release. What is about the artist changes in every release. */
 export function changeRelease(entries: Entry[], guid: string, change: Partial<DropRelease>): Entry[] {
-  const shared = Object.fromEntries(ARTIST_FIELDS.filter(field => field in change).map(field => [field, change[field]]));
+  const shared = artistPart(change);
   const all = Object.keys(shared).length > 0;
   return entries.map(entry => (entry.base.releaseFeedGuid === guid ? { ...entry, r: { ...entry.r, ...change } } : all ? { ...entry, r: { ...entry.r, ...shared } } : entry));
 }
@@ -95,6 +95,10 @@ export function takeCatalog({ entries, last, sample, cloud }: Music, now = new D
 /** Without the dates and the answers of the apps: two downloads with the same files are equal here. */
 const content = ({ releases }: Catalog): string => JSON.stringify(releases.map(draft => ({ ...draft, changedAt: '', told: '' })));
 export const sameContent = (a: Catalog | null, b: Catalog | null): boolean => !!a && !!b && content(a) === content(b);
+
+/** Did something about the artist change since the last download? */
+export const artistChanged = (now: Catalog, last: Catalog | null): boolean => !!last
+  && (['artistName', 'artistText', 'photoUrl', 'website', 'supportUrl', 'lightningAddress'] as const).some(field => now.releases[0][field] !== last.releases[0][field]);
 
 /** The music after a download, or after the apps were told. */
 export function settle(music: Music, catalog: Catalog): Music {
@@ -136,7 +140,9 @@ export function readCatalog(stored: unknown): Catalog | null {
   const { artistFeedGuid, folderUrl } = drafts[0];
   if (folderUrl && (!folderUrl.endsWith(`/${MUSIC_FOLDER}`) || siteProblem(folderUrl, drafts[0]))) return null;
   const inside = (url: string) => url.startsWith(`${folderUrl}/`) && /^\w[\w.-]*\/\w[\w.-]*$/.test(url.slice(folderUrl.length + 1));
-  const good = drafts.every(draft => /^(?:\w[\w.-]*\/)?\w[\w.-]*\.xml$/.test(draft.releaseFile) && draft.artistFeedGuid === artistFeedGuid && draft.folderUrl === folderUrl
+  const photo = drafts[0].photoUrl;
+  if (photo && !(photo.startsWith(`${folderUrl}/`) && /^\w[\w.-]*$/.test(photo.slice(folderUrl.length + 1)))) return null;
+  const good = drafts.every(draft => /^(?:\w[\w.-]*\/)?\w[\w.-]*\.xml$/.test(draft.releaseFile) && draft.artistFeedGuid === artistFeedGuid && draft.folderUrl === folderUrl && draft.photoUrl === photo
     && [draft.coverUrl, ...draft.songs.map(song => song.mp3Url)].every(inside));
   const unique = (values: string[]) => new Set(values).size === values.length;
   if (!good || !unique(drafts.map(draft => releaseFolder(draft.releaseFile))) || !unique(drafts.map(draft => draft.releaseFeedGuid))) return null;

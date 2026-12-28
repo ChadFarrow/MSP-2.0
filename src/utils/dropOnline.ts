@@ -35,6 +35,7 @@ export function pendingFiles(catalog: Catalog): OnlineFile[] {
         { ...about, ...feed(startFeedUrls(draft).release), label: `The ${draft.kind === 'album' ? 'album' : 'song'} file for the apps`, kind: 'release' }
       ];
     }),
+    ...(told === 'no' && releases[0].photoUrl ? [{ group: '', draft: releases[0], url: releases[0].photoUrl, label: 'Your photo', kind: 'cover' as const }] : []),
     ...(told === 'no' ? [{ group: '', draft: { ...releases[0], changedAt }, ...feed(startFeedUrls(releases[0]).artist), label: 'Your artist page for the apps', kind: 'artist' as const }] : [])
   ];
 }

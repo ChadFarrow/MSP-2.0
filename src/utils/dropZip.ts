@@ -18,8 +18,11 @@ export interface MusicFile {
 export function musicFiles(entries: Entry[], catalog: Catalog): MusicFile[] {
   const { releases } = catalog;
   const text = (name: string, words: string, label: string, folder = MUSIC_FOLDER) => ({ path: `${folder}/${name}`, file: new Blob([words]), label });
+  const artist = entries[0].r.photo;
+  const photo = artist ? [{ path: `${MUSIC_FOLDER}/${releases[0].photoUrl.split('/').pop()}`, file: artist.file, label: 'Your photo' }] : [];
   return [
     ...releases.flatMap((draft, i) => mediaPaths(entries[i].r, draft).map((one, n) => ({ ...one, label: draft.songs[n]?.title ?? `Art of “${releaseTitle(draft)}”` }))),
+    ...photo,
     ...(releases[0].folderUrl ? [
       ...releases.map(draft => text(draft.releaseFile, buildStartFeeds(draft).releaseXml, `“${releaseTitle(draft)}” for the apps`)),
       text(startFileNames(releases[0]).artist, artistPageXml(releases, catalog.changedAt), 'Your artist page for the apps')

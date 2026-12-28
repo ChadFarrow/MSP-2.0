@@ -15,7 +15,7 @@ const answer = <T>(request: IDBRequest<T>): Promise<T> => new Promise((ok, no) =
   request.onerror = () => no(request.error);
 });
 
-type StoredRelease = Omit<DropRelease, 'songs' | 'cover'> & { songs: Omit<DropSong, 'file' | 'url'>[]; cover: Omit<DropCover, 'file' | 'url'> | null };
+type StoredRelease = Omit<DropRelease, 'songs' | 'cover' | 'photo'> & { photo?: Omit<DropCover, 'file' | 'url'> | null; songs: Omit<DropSong, 'file' | 'url'>[]; cover: Omit<DropCover, 'file' | 'url'> | null };
 type Stored = Omit<Music, 'entries'> & { entries: { base: Music['entries'][number]['base']; r: StoredRelease }[] };
 
 function strip<T extends { file: Blob; url: string }>(part: T): Omit<T, 'file' | 'url'> {
@@ -37,12 +37,16 @@ export async function loadMusic(): Promise<Music> {
       if (!file) throw new Error('a file is gone');
       return { ...part, file, url: URL.createObjectURL(file) };
     };
+    // One photo for all releases.
+    const face = stored.entries[0]?.r.photo;
+    const photo = face ? await withFile<typeof face, Blob>(face, coverKey(face)) : null;
     const entries = await Promise.all(stored.entries.map(async ({ base, r }) => {
       const [cover, ...songs] = await Promise.all([
         r.cover && withFile<typeof r.cover, Blob>(r.cover, coverKey(r.cover)),
         ...r.songs.map(song => withFile<typeof song, File>(song, song.id))
       ]);
-      return { base, r: { ...r, cover, songs: songs as DropSong[] } };
+      // Music from before 2026-12-28 has no website, text or photo of the artist.
+      return { base, r: { ...r, website: r.website ?? '', artistText: r.artistText ?? '', photo, cover, songs: songs as DropSong[] } };
     }));
     return { ...stored, entries };
   } finally {
@@ -57,8 +61,8 @@ export async function saveMusic(music: Music): Promise<void> {
     const work = db.transaction(['music', 'files'], 'readwrite');
     const done = new Promise<void>((ok, no) => { work.oncomplete = () => ok(); work.onabort = () => no(work.error); });
     const files = work.objectStore('files');
-    const wanted = new Map(music.entries.flatMap(({ r }) => [...r.songs.map((song): [string, Blob] => [song.id, song.file]), ...(r.cover ? [[coverKey(r.cover), r.cover.file] as [string, Blob]] : [])]));
-    const stored: Stored = { ...music, entries: music.entries.map(({ base, r }) => ({ base, r: { ...r, cover: r.cover && strip(r.cover), songs: r.songs.map(strip) } })) };
+    const wanted = new Map(music.entries.flatMap(({ r }) => [...r.songs.map((song): [string, Blob] => [song.id, song.file]), ...[r.cover, r.photo].flatMap((picture): [string, Blob][] => (picture ? [[coverKey(picture), picture.file]] : []))]));
+    const stored: Stored = { ...music, entries: music.entries.map(({ base, r }) => ({ base, r: { ...r, cover: r.cover && strip(r.cover), photo: r.photo && strip(r.photo), songs: r.songs.map(strip) } })) };
     if (music.entries.length > 0 || music.last || music.site) work.objectStore('music').put(stored, 'now');
     else work.objectStore('music').delete('now');
     const have = new Set(await answer(files.getAllKeys()) as string[]);

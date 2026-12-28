@@ -82,6 +82,11 @@ describe('tellApps', () => {
     const send = async () => json(200, { success: true, podcastIndexId: null, addResult: { httpStatus: 200, status, description: 'Feed added' } });
     expect(await tellApps(URLS.release, 'release', draft, false, send)).toEqual({ state: 'told', sure: true });
   });
+  it('does not doubt the files when Podcast Index refused the key of MSP', async () => {
+    const send = async () => json(200, { success: true, podcastIndexId: null, addResult: { httpStatus: 401, description: 'empty response body' } });
+    expect(await tellApps(URLS.release, 'release', draft, false, send)).toEqual({ state: 'told', sure: true });
+    expect(await tellApps(URLS.release, 'release', draft, true, send)).toEqual({ state: 'told', sure: false });
+  });
   it('is not sure when Podcast Index gave no clear answer', async () => {
     for (const addResult of [{ httpStatus: 200, description: 'empty response body' }, { error: 'fetch failed' }]) {
       const send = async () => json(200, { success: true, podcastIndexId: null, addResult });

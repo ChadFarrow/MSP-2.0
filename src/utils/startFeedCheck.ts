@@ -87,9 +87,11 @@ export async function tellApps(url: string, which: StartFile, draft: StartDraft,
   try {
     const response = await send(`/api/pubnotify?${params}`);
     if (response.status === 429) return { state: 'failed', message: 'You sent this many times in a short time. Wait an hour, then try again.' };
-    const body = (await response.json()) as { addResult?: { status?: unknown } | null } | null;
+    const body = (await response.json()) as { addResult?: { status?: unknown; httpStatus?: unknown } | null } | null;
     // A new feed has no id yet: Podcast Index queues it and answers with `status` true. That is a success.
-    if (response.ok) return { state: 'told', sure: !force && (!body?.addResult || String(body.addResult.status) === 'true') };
+    // A 401 is about MSP's own key, which can only read: it says nothing about the artist's files.
+    const add = body?.addResult;
+    if (response.ok) return { state: 'told', sure: !force && (!add || String(add.status) === 'true' || add.httpStatus === 401) };
     // The words of the server are for people who know what a feed is.
     if (isGuardRefusal(body)) {
       const missing = body.reachability.reason === 'not-found';

@@ -113,7 +113,7 @@ export function R2GuidePage() {
           <p>Then your test song has a free address. When you want to add all your music, give your storage a domain:</p>
           <ol>
             <li><a href="#domain">Buy a domain</a>, as above. Use the same Cloudflare account.</li>
-            <li>In MSP, open <a href="/add#place">your storage</a>.</li>
+            <li>Open <a href="/add#place">your storage</a> in MSP, in the same browser as before.</li>
             <li>Type your domain, and choose <strong>Sign in to Cloudflare</strong>.</li>
             <li>Choose <strong>Send my music</strong>. Your song is there already, so this is quick.</li>
             <li>Choose <strong>Tell the music apps</strong>. MSP tells them that your song moved.</li>

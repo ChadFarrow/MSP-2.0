@@ -2,7 +2,7 @@
 
 Read this before you change how MSP writes a feed, or add a tag.
 
-The list for people, with every tag MSP supports and what each version added: [docs/feed-versions.md](../feed-versions.md). `public/llms.txt` holds the same lists.
+The list for people, with every tag MSP supports and what each version added: [docs/feed-versions.md](../feed-versions.md). `public/llms.txt` and the What's New page (`/whats-new`, in the ☰ menu) hold the same lists.
 
 ## What it does
 
@@ -35,13 +35,14 @@ The list for people, with every tag MSP supports and what each version added: [d
 
 ## The lists for people: tags and versions
 
-`docs/feed-versions.md` (the whole page) and two parts of `public/llms.txt` are made from `src/data/feedTags.ts` and `src/data/feedUpdates.ts`. Never edit them by hand. After a change to the data, run `npx vitest run src/data/feedTags.test.ts -u` and read the diff.
+`docs/feed-versions.md` (the whole page) and two parts of `public/llms.txt` are made from `src/data/feedTags.ts` and `src/data/feedUpdates.ts`. Never edit them by hand. After a change to the data, run `npx vitest run src/data/feedTags.test.ts -u` and read the diff. The What's New page (`src/pages/WhatsNewPage.tsx`) reads the data itself; it shows `title`, `what` and `later` of a version, and the `label` of a tag.
 
 - **Each new version adds its section in the same PR.** A version that is not on the page fails `feedTags.test.ts`.
 - **A new tag** goes into `FEED_TAGS`, with `since` = the version that adds it, and that version's `inFeed` names the tag. The test reads every tag out of `xmlGenerator.ts` and fails on one that is in no list. It also makes a full feed of each type, and compares where each tag stands.
 - **Beta stays out** (Chad, 2026-12-28). A tag that only a beta feature writes goes into `BETA_TAGS`, by name. When the feature moves into the main version, move the tag to `FEED_TAGS` and give it a new version. Of a tag that is partly beta (`rel` on `<podcast:remoteItem>`), list the tag and leave that part out.
 - `KEPT_TAGS` are examples of tags with no field that MSP writes back; the test sends them through an import and a save.
+- **Each tag on the What's New page links to the page about it**, shown as the name of the site only (Chad, 2026-12-28): `tagPage()` in `feedTags.ts`. A `podcast:` tag goes to podcasting2.org. A tag that is not there goes to GitHub through `ON_GITHUB`, and a tag with no page on either has no link. Open the page of a new tag before you add it: a wrong name is a 404.
 
 ## Desktop App
 
-`App.tsx` and `Editor.tsx` are deep forks, so the banner and the editor section ids do not reach the app through the sync; a port PR on the fork adds them. The stamp itself (`xmlGenerator.ts`, `feedFormat.ts`, `src/data/feedUpdates.ts`) syncs, so the app writes the same format number.
+`App.tsx` and `Editor.tsx` are deep forks, so the banner, the editor section ids and the What's New item with its route do not reach the app through the sync; a port PR on the fork adds them. The page's own files sync, and nothing in the app opens them. The stamp itself (`xmlGenerator.ts`, `feedFormat.ts`, `src/data/feedUpdates.ts`) syncs, so the app writes the same format number.

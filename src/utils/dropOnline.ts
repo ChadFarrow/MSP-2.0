@@ -2,7 +2,7 @@
 // music apps. The feeds are checked and announced by startFeedCheck.ts, as on /start.
 import type { LinkProbe } from './linkCheck';
 import { getAudioMimeType } from './audioUtils';
-import { CATALOG_FILE, freeUrlOf, MSP_FOLDER, readCatalog, type Catalog } from './dropCatalog';
+import { artistPageUrl, CATALOG_FILE, freeUrlOf, MSP_FOLDER, readCatalog, withTold, type Catalog } from './dropCatalog';
 import { isInAppsAt } from './inApps';
 import { fetchMediaSize } from './mediaSizeApi';
 import { releaseTitle, startFeedUrls, type StartDraft, type Told } from './startFeeds';
@@ -57,6 +57,20 @@ export async function readStored(site: string): Promise<Catalog | null> {
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`the list: ${response.status}`);
   return readCatalog(await response.json().catch(() => null));
+}
+
+/**
+ * The list with what the apps know. Before 2026-12-28 it did not learn that MSP had told them, so there a "no" can be wrong on
+ * another device. Such a list has no `wrote`. The index says it then, and MSP does not tell the apps a second time.
+ * `here`: the same list as this browser has it, with what it told.
+ */
+export async function withKnown(list: Catalog, here: Catalog | null = null, known: typeof isInAppsAt = isInAppsAt): Promise<Catalog> {
+  const told = here ? [...here.releases.map((draft): [string, Told] => [startFeedUrls(draft).release, draft.told.release]), [artistPageUrl(here), here.told] as [string, Told]] : [];
+  const catalog = withTold(list, Object.fromEntries(told.filter(([, answer]) => answer !== 'no')));
+  if (catalog.wrote) return catalog;
+  const feeds = [...catalog.releases.filter(({ told }) => told.release === 'no').map(draft => startFeedUrls(draft).release), ...(catalog.told === 'no' ? [artistPageUrl(catalog)] : [])];
+  const there = await Promise.all(feeds.map(async url => ((await known(url)) === true ? [url] : [])));
+  return withTold(catalog, Object.fromEntries(there.flat().map(url => [url, 'yes' as const])));
 }
 
 interface Tools {

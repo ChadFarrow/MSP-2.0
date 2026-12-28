@@ -33,7 +33,7 @@ const SAYS = { ok: 'Online', wrong: 'Not right', unread: 'Not sure' } as const;
 const SEND_PROBLEMS: Record<SendError['why'], string> = {
   other: 'has the same address as another release that is in your storage. MSP sent nothing, so that nothing is lost. Take it out of your music, and add it again: it then gets a new address.',
   unread: 'has a file for the apps in your storage that MSP cannot read. MSP sent nothing, so that nothing is lost. Correct the file, or delete it on the Cloudflare website. Then send your music again.',
-  gone: 'is not in your storage any more. Go to your songs, take it out, and add it again from your computer. Then send your music again.',
+  gone: 'is not in your storage any more. Go to your songs, take it out, and add it again from your files. Then send your music again.',
   address: 'Cloudflare did not make your address yet. Wait some minutes, then send your music again.',
   connect: 'Your sign-in is too old. Sign in to Cloudflare again, then send your music. MSP does not send again what is there already.',
   stopped: 'MSP sent nothing. Your storage stays as it is.',

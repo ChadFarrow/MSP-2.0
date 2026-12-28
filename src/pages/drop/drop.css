@@ -39,6 +39,12 @@
 .drop-list > li > :not(.drop-list-main) { min-height: 44px; display: flex; align-items: center; }
 .drop-list > li > .drop-play { justify-content: center; min-height: 34px; margin-top: 5px; }
 .drop-list-main { flex: 1; min-width: 0; }
+.drop-title textarea { display: block; height: 100%; resize: none; overflow: hidden; white-space: nowrap; }
+.drop-touch { display: none; }
+@media (hover: none) {
+  .drop-touch { display: block; }
+  .drop-mouse { display: none; }
+}
 .drop-no { width: 1.25rem; justify-content: flex-end; }
 .drop-guess, .drop-list-main .start-error { margin-top: .3rem; font-size: .9rem; }
 .drop-guess { color: var(--text-primary); }
@@ -81,7 +87,7 @@
 .drop-checks { list-style: none; margin: .5rem 0 0; padding: 0; }
 .drop-checks li { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); padding: .4rem 0; border-top: 1px solid var(--border-color); overflow-wrap: anywhere; }
 .drop-checks li > span { font-weight: 700; }
-.drop-checks a { display: inline-block; min-height: 24px; }
+.drop-checks a { display: inline-block; min-width: 24px; min-height: 24px; }
 .start-lead a { white-space: nowrap; }
 .drop-checks p { font-size: .9rem; color: var(--text-primary); }
 .drop-check-ok > span { color: var(--success-text); }
@@ -96,10 +102,23 @@
 @media (max-width: 40rem) {
   .drop-main { padding: 1.25rem 1rem 2.5rem; }
   .drop-zone { padding: 1.75rem 1rem; }
-  .drop-list > li { flex-wrap: wrap; }
-  .drop-list-main { flex-basis: calc(100% - 3rem); }
-  .drop-list .drop-time { margin-left: 2rem; }
-  .drop-tools { margin-left: auto; }
+  .drop-brand:has(a + button) > span:not(.drop-brand-links) { display: none; }
+  .drop-brand-links { white-space: nowrap; }
+  .drop-pick .drop-list > li { flex-wrap: wrap; }
+  /* A song: number, play and title in one line; its length and the small buttons under it. */
+  .drop-list > li:has(.drop-tools) { display: grid; grid-template-columns: 1.25rem 34px minmax(0, 1fr); gap: .3rem .6rem; padding: .5rem 0; }
+  .drop-list > li > .drop-time { grid-column: 2; min-height: 36px; justify-content: center; }
+  .drop-list > li > .drop-tools { grid-column: 3; min-height: 36px; justify-content: flex-end; gap: .35rem; }
+  .drop-tools > .drop-tool { width: 44px; height: 36px; }
+  .drop-tools > .drop-tool:last-child { margin-left: .6rem; }
+  /* The finger gets 44 px, also where the button looks smaller. */
+  .drop-list :is(.drop-play, .drop-tool) { position: relative; }
+  .drop-list .drop-tool::after { content: ""; position: absolute; inset: -4px 0; }
+  .drop-list .drop-play::after { content: ""; position: absolute; inset: -5px; }
+  /* The copy of the title behind the field makes the row as high as its text. */
+  .drop-title { display: grid; }
+  .drop-title > textarea, .drop-title::after { grid-area: 1 / 1; padding: 12px; font: inherit; font-size: 1rem; line-height: 1.25; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .drop-title::after { content: attr(data-text) " "; border: 1px solid transparent; visibility: hidden; }
   .drop-app { padding: 1rem; }
   .drop-app-top { align-items: flex-start; }
   .drop-app-cover { width: 7.5rem; }
@@ -135,7 +154,7 @@
 .drop-app > .drop-app-more { display: none; }
 .start-header a + a { margin-left: 1.25rem; }
 @media (max-width: 60rem) {
-  .drop-two > aside { order: -1; }
+  .drop-two:not(.drop-first) > aside { order: -1; }
   .drop-app > .drop-app-more { display: block; width: 100%; min-height: 44px; margin-top: 1rem; }
   .drop-app:not(.drop-app-open) :is(.drop-app-songs, .drop-player, .drop-app-about) { display: none; }
 }
@@ -160,5 +179,5 @@
 .drop-confirm ol { padding-left: 1.4rem; }
 .drop-confirm-do { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem; margin-top: 1.25rem; }
 .drop-confirm-do .btn { min-height: 44px; }
-.drop-release-words h2 a { color: inherit; text-decoration: none; }
+.drop-release-words h2 a { display: inline-block; min-height: 24px; color: inherit; text-decoration: none; }
 .drop-release-words h2 a:hover { text-decoration: underline; }

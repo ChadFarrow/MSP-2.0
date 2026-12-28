@@ -34,8 +34,16 @@ function SongList({ r, set, errors }: DropStepProps & { errors: Record<string, s
               <span className="drop-no">{i + 1}</span>
               <PlayButton song={song} no={i + 1} player={player} />
               <div className="drop-list-main">
-                <input id={`start-${id}`} className="form-input" aria-label={`Title of song ${i + 1}`} aria-required aria-invalid={!!errors[id]} aria-describedby={errors[id] && `start-${id}-error`}
-                  value={song.title} onChange={e => change(song.id, { title: e.target.value, guessed: false })} />
+                {/* A text area, so that a long title gets more lines on a phone. It is still one line of text: Enter goes on, as in a field. */}
+                <div className="drop-title" data-text={song.title}>
+                  <textarea id={`start-${id}`} className="form-input" rows={1} aria-label={`Title of song ${i + 1}`} aria-required aria-invalid={!!errors[id]} aria-describedby={errors[id] && `start-${id}-error`}
+                    value={song.title} onChange={e => change(song.id, { title: e.target.value.replace(/\s*[\r\n]+\s*/g, ' '), guessed: false })}
+                    onKeyDown={e => {
+                      if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                      e.preventDefault();
+                      e.currentTarget.form?.requestSubmit();
+                    }} />
+                </div>
                 {errors[id] && <p id={`start-${id}-error`} className="start-error">{errors[id]}</p>}
                 {song.guessed && (
                   <p className="drop-guess">Is this title right? MSP took it from the file name.{' '}
@@ -90,7 +98,7 @@ export function SongsStep({ r, set, errors, oneSong, known, add }: SongsStepProp
         <SongList r={r} set={set} errors={errors} />
         {errors.songs && <p className="start-error">{errors.songs}</p>}
         {oneSong && r.songs.length > 0 ? <p className="start-hint">This is a test with one song. For more songs you need a domain of your own.</p>
-          : <div className="drop-row"><FileButton id="start-songs" label={oneSong ? 'Add a song' : 'Add songs'} multiple accept={SONG_TYPES} onFiles={add} /><span className="start-hint">Or drag {oneSong ? 'it' : 'them'} anywhere on this page.</span></div>}
+          : <div className="drop-row"><FileButton id="start-songs" label={oneSong ? 'Add a song' : 'Add songs'} multiple accept={SONG_TYPES} onFiles={add} /><span className="start-hint drop-mouse">Or drag {oneSong ? 'it' : 'them'} anywhere on this page.</span></div>}
       </div>
       <TextField name="about" label={`A few words about the ${noun}`} optional multiline value={r.about}
         placeholder={`${releaseName(r) || 'Your title'} by ${r.artist.trim() || 'your name'}`} onChange={about => set({ about })} />

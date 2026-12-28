@@ -1,35 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { isAlbum, releaseName, type DropRelease } from '../../utils/dropRelease';
+import { PlayButton } from './PlayButton';
 import { SupportBadges } from './SupportBadges';
+import type { Player } from './usePlayer';
 import { clock, plural } from './words';
 
 /** The release as a music app could show it. The songs play from the artist's computer. */
-export function AlbumView({ r }: { r: DropRelease }) {
-  const audio = useRef<HTMLAudioElement>(null);
-  const [now, setNow] = useState<string | null>(null);
-  const [playing, setPlaying] = useState(false);
-  const [time, setTime] = useState(0);
+export function AlbumView({ r, player }: { r: DropRelease; player: Player }) {
+  const { current, time } = player;
   /** Only for a narrow screen, where the album stands above the form. */
   const [open, setOpen] = useState(false);
-  const current = r.songs.find(song => song.id === now);
-  const url = current?.url;
-
-  useEffect(() => {
-    if (url && audio.current) void audio.current.play().catch(() => setPlaying(false));
-  }, [url]);
-
-  const start = (id: string) => { setTime(0); setNow(id); };
-  const toggle = (id: string) => {
-    const player = audio.current;
-    if (id !== now || !player) start(id);
-    else if (player.paused) void player.play().catch(() => setPlaying(false));
-    else player.pause();
-  };
-  const ended = () => {
-    const next = r.songs[r.songs.findIndex(song => song.id === now) + 1];
-    if (next) start(next.id);
-    else setPlaying(false);
-  };
 
   return (
     <div className={`drop-app${open ? ' drop-app-open' : ''}`}>
@@ -46,12 +26,10 @@ export function AlbumView({ r }: { r: DropRelease }) {
       <button type="button" className="btn btn-secondary drop-app-more" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide the songs' : 'Play the songs'}</button>
       <ol className="drop-app-songs">
         {r.songs.map((song, i) => {
-          const isNow = song.id === now;
+          const isNow = song.id === current?.id;
           return (
             <li key={song.id} className={isNow ? 'drop-now' : undefined}>
-              <button type="button" className="drop-play" onClick={() => toggle(song.id)} aria-label={`${isNow && playing ? 'Pause' : 'Play'}: ${song.title || `song ${i + 1}`}`}>
-                {isNow && playing ? '❚❚' : '▶'}
-              </button>
+              <PlayButton song={song} no={i + 1} player={player} />
               <span className="drop-song-title">{song.title || 'No title'}{song.explicit && <span className="drop-explicit" title="Explicit lyrics">E</span>}</span>
               <span className="drop-time">{clock(song.seconds)}</span>
             </li>
@@ -62,7 +40,7 @@ export function AlbumView({ r }: { r: DropRelease }) {
         <span>{current ? current.title || 'No title' : 'Press ▶ to play a song'}</span>
         <progress aria-label="Position in the song" max={current?.seconds || 1} value={current ? Math.min(time, current.seconds) : 0} />
       </div>
-      <audio ref={audio} src={url} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={ended} onTimeUpdate={e => setTime(e.currentTarget.currentTime)} />
+      <audio {...player.audio} />
     </div>
   );
 }

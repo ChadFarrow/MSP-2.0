@@ -39,6 +39,7 @@
 .drop-list { list-style: none; margin: 0 0 .75rem; padding: 0; border-top: 1px solid var(--border-color); }
 .drop-list > li { display: flex; align-items: flex-start; gap: .75rem; padding: .6rem 0; border-bottom: 1px solid var(--border-color); }
 .drop-list > li > :not(.drop-list-main) { min-height: 44px; display: flex; align-items: center; }
+.drop-list > li > .drop-play { justify-content: center; min-height: 34px; margin-top: 5px; }
 .drop-list-main { flex: 1; min-width: 0; }
 .drop-no { width: 1.25rem; justify-content: flex-end; }
 .drop-guess, .drop-list-main .start-error { margin-top: .3rem; font-size: .9rem; }

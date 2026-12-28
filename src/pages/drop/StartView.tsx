@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from 'react';
 import { emptyRelease, type DropRelease } from '../../utils/dropRelease';
 import { createStartDraft } from '../../utils/startFeeds';
 import { AlbumView } from './AlbumView';
+import { usePlayer } from './usePlayer';
 
 /**
  * A real album, by the choice of Chad (2026-12-28): it plays from his own storage at Cloudflare, as the music of an
@@ -42,12 +43,15 @@ export function StartView({ message }: { message: ReactNode }) {
 }
 
 /** Beside it: what the artist gets. It plays. */
-export const StartAlbum = () => (
-  <aside aria-label="Example">
-    <AlbumView r={SAMPLE} />
-    <p className="drop-example">An example of an album in a music app</p>
-  </aside>
-);
+export function StartAlbum() {
+  const player = usePlayer(SAMPLE.songs, '');
+  return (
+    <aside aria-label="Example">
+      <AlbumView r={SAMPLE} player={player} />
+      <p className="drop-example">An example of an album in a music app</p>
+    </aside>
+  );
+}
 
 /** Below both: the way. One song or a domain is a choice for later, and a ZIP copy opens on the page for the songs: not here (Chad, 2026-12-28). */
 export const StartMore = () => (

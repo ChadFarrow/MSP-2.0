@@ -4,6 +4,8 @@ import { isAlbum, releaseName, releaseNoun, type DropRelease, type DropSong } fr
 import { RequiredHint, RequiredMark, TextField } from '../start/fields';
 import { FileButton } from './FileButton';
 import { PictureNote } from './PictureNote';
+import { PlayButton } from './PlayButton';
+import type { Player } from './usePlayer';
 import { clock, plural } from './words';
 
 export interface DropStepProps {
@@ -11,7 +13,7 @@ export interface DropStepProps {
   set: (change: Partial<DropRelease>) => void;
 }
 
-function SongList({ r, set, errors }: DropStepProps & { errors: Record<string, string> }) {
+function SongList({ r, set, errors, player }: DropStepProps & { errors: Record<string, string>; player: Player }) {
   const change = (id: string, part: Partial<DropSong>) => set({ songs: r.songs.map(song => (song.id === id ? { ...song, ...part } : song)) });
   const move = (i: number, by: number) => {
     const songs = [...r.songs];
@@ -26,6 +28,7 @@ function SongList({ r, set, errors }: DropStepProps & { errors: Record<string, s
         return (
           <li key={song.id}>
             <span className="drop-no">{i + 1}</span>
+            <PlayButton song={song} no={i + 1} player={player} />
             <div className="drop-list-main">
               <input id={`start-${id}`} className="form-input" aria-label={`Title of song ${i + 1}`} aria-required aria-invalid={!!errors[id]} aria-describedby={errors[id] && `start-${id}-error`}
                 value={song.title} onChange={e => change(song.id, { title: e.target.value, guessed: false })} />
@@ -56,11 +59,12 @@ interface SongsStepProps extends DropStepProps {
   oneSong: boolean;
   /** It was put online before, so nobody has to check what MSP read from the files. */
   known: boolean;
+  player: Player;
   add: (files: File[]) => void;
 }
 
 /** Page 1: what MSP read from the files, to correct. */
-export function SongsStep({ r, set, errors, oneSong, known, add }: SongsStepProps) {
+export function SongsStep({ r, set, errors, oneSong, known, player, add }: SongsStepProps) {
   const noun = releaseNoun(r);
   return (
     <>
@@ -78,7 +82,7 @@ export function SongsStep({ r, set, errors, oneSong, known, add }: SongsStepProp
       </div>
       <div className="start-field">
         <span className="start-label">{plural(r.songs.length, 'song')}<RequiredMark /></span>
-        <SongList r={r} set={set} errors={errors} />
+        <SongList r={r} set={set} errors={errors} player={player} />
         {errors.songs && <p className="start-error">{errors.songs}</p>}
         {oneSong && r.songs.length > 0 ? <p className="start-hint">This is a test with one song. For more songs you need a domain of your own.</p>
           : <div className="drop-row"><FileButton id="start-songs" label={oneSong ? 'Add a song' : 'Add songs'} multiple accept={SONG_TYPES} onFiles={add} /><span className="start-hint">Or drag {oneSong ? 'it' : 'them'} anywhere on this page.</span></div>}

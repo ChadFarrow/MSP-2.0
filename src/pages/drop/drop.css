@@ -33,8 +33,6 @@
 .drop-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3rem; margin: 0; padding: 2.5rem 0; border-top: 1px solid var(--border-color); list-style: none; counter-reset: step; }
 .drop-three li { counter-increment: step; }
 .drop-three li::before { content: counter(step); display: block; margin-bottom: .6rem; color: var(--link-text); font-size: 2rem; font-weight: 700; line-height: 1; }
-.drop-before { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.25rem 3rem; padding-top: 2rem; border-top: 1px solid var(--border-color); }
-.drop-before > div:first-child { flex: 1 1 24rem; max-width: 40rem; }
 
 /* The songs. */
 .drop-thumb { width: 6rem; height: 6rem; border-radius: var(--radius-md); object-fit: cover; }

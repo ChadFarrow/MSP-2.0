@@ -391,7 +391,7 @@ export function DropPage() {
               </aside>
             )}
           </div>
-          {view === 'start' && <StartMore add={files => void addFiles(files)} />}
+          {view === 'start' && <StartMore />}
         </main>
       )}
     </div>

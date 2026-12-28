@@ -1,5 +1,6 @@
 import { apiFetch } from './api';
 import { isLightningAddress } from './addressUtils';
+import { plainDomain } from './cloudStorage';
 import { webAddress, type DropRelease } from './dropRelease';
 import { isWebAddress, ownAddress } from './startFeeds';
 
@@ -38,6 +39,19 @@ export function checkSupport(kind: SupportKind, value: string): Promise<Found> {
   asked.set(key, answer);
   void answer.then(found => { if (found === 'unknown') asked.delete(key); });
   return answer;
+}
+
+/** Where the domain that the artist typed is. `null`: it is no domain yet, MSP cannot tell, or all is well at Cloudflare. Not kept: a new domain can be there a minute later. */
+export async function domainProblem(typed: string): Promise<'no' | 'elsewhere' | null> {
+  const domain = plainDomain(typed);
+  if (!domain) return null;
+  try {
+    const response = await apiFetch(`/api/support-check?domain=${encodeURIComponent(domain)}`, { signal: AbortSignal.timeout(10_000) });
+    const { found } = response.ok ? await response.json() as { found?: unknown } : {};
+    return found === 'no' || found === 'elsewhere' ? found : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The field that names something that does not exist, or null. */

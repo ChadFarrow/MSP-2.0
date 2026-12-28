@@ -112,7 +112,7 @@
   .drop-first .drop-player { margin-top: .6rem; }
   .drop-first .drop-example { margin-top: .5rem; }
 }
-@media (min-width: 60.01rem) and (max-height: 43rem) {
+@media (min-width: 60.01rem) and (max-height: 43rem), (min-width: 60.01rem) and (max-width: 66rem) and (max-height: 48rem) {
   .drop-brand-big { margin-bottom: .6rem; }
   .drop-brand-big img { width: 44px; height: 44px; }
   .start-page .drop-first h1 { font-size: 2rem; }

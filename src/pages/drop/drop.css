@@ -94,6 +94,7 @@
 .drop-checks li { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); padding: .4rem 0; border-top: 1px solid var(--border-color); overflow-wrap: anywhere; }
 .drop-checks li > span { font-weight: 700; }
 .drop-checks a { display: inline-block; min-height: 24px; }
+.start-lead a { white-space: nowrap; }
 .drop-checks p { font-size: .9rem; color: var(--text-primary); }
 .drop-check-ok > span { color: var(--success-text); }
 .drop-check-wrong > span { color: var(--error-text); }

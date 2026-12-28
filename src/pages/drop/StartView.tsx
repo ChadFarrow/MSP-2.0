@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { emptyRelease, type DropRelease } from '../../utils/dropRelease';
 import { createStartDraft } from '../../utils/startFeeds';
 import { AlbumView } from './AlbumView';
@@ -14,11 +14,24 @@ const SAMPLE: DropRelease = {
   songs: SONGS.map(([file, title, seconds]) => ({ id: file, title, guessed: false, explicit: false, seconds, file: new File([], `${file}.mp3`), url: `/sample-music/${file}.mp3` }))
 };
 
+/** Chad's own list, by hand: apps that do music well and read the Podcast Index. Only he adds or removes one. Alphabetical. */
+const APPS = [
+  ['Boost Me Bitch', 'https://www.boostmebitch.com'], ['Fountain', 'https://fountain.fm'], ['OnlyBoosts', 'https://onlyboosts.social'],
+  ['Podtunes', 'https://podtunes.app'], ['StableKraft', 'https://stablekraft.app'], ['V4V Music', 'https://v4vmusic.com']
+] as const;
+
 /** The first screen: what this is, and the way in. */
 export function StartView({ message }: { message: ReactNode }) {
   return (
     <>
-      <p className="start-lead">Apps such as Boost Me Bitch, Fountain, OnlyBoosts, Podtunes, StableKraft and V4V Music play songs from your own storage. Listeners can support you there directly.</p>
+      <p className="start-lead">
+        Apps such as {APPS.map(([name, url], i) => (
+          <Fragment key={name}>
+            {i > 0 && (i === APPS.length - 1 ? ' and ' : ', ')}
+            <a href={url} target="_blank" rel="noopener noreferrer">{name}</a>
+          </Fragment>
+        ))} play songs from your own storage. Listeners can support you there directly.
+      </p>
       <p><a className="btn btn-primary drop-begin" href="#place">Start</a></p>
       {message}
     </>

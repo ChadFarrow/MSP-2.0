@@ -243,6 +243,7 @@ export function DropPage() {
       goTo('music');
       return;
     }
+    const same = found !== 'keep' && 'same' in found ? letGo(latest.current, found.same) : null;
     if (found !== 'keep' && 'same' in found) setMusic(before => letGo(before, found.same));
     if (found !== 'keep' && 'problem' in found) {
       setNotes([found.problem]);
@@ -252,7 +253,8 @@ export function DropPage() {
     setMusic(before => ({ ...before, cloud: made }));
     // The yes was for the storage that the music has. Another one is a move, which the artist looks at first.
     if (update && musicFolderUrl(made) === musicFolderUrl(site)) setAuto(true);
-    goTo(update ? 'online' : afterPlace(latest.current.entries));
+    // Nothing to send: the artist came to look at the music, or to change it.
+    goTo(update ? 'online' : same && isSaved(same) ? 'music' : afterPlace(latest.current.entries));
   }, () => leave('MSP signed you out, because nobody used this page for 30 minutes.'));
   const signOut = async () => {
     heading.current?.focus({ preventScroll: true });

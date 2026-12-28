@@ -14,7 +14,7 @@ const SAMPLE: DropRelease = {
   // Only for the two buttons in the picture.
   supportUrl: 'https://example.com', lightning: 'name@example.com',
   cover: { id: 'sample', file: new Blob(), url: `${PLACE}/art-de23d082.png`, width: 1024, height: 1024, fromSong: false },
-  songs: SONGS.map(([file, title, seconds]) => ({ id: file, title, guessed: false, explicit: false, seconds, file: new File([], `${file}.mp3`), url: `${PLACE}/${file}.mp3` }))
+  songs: SONGS.map(([file, title, seconds]) => ({ id: file, title, guessed: false, explicit: false, seconds, file: { name: `${file}.mp3`, size: 0, at: `${PLACE}/${file}.mp3` }, url: `${PLACE}/${file}.mp3` }))
 };
 
 /** Chad's own list, by hand: apps that do music well and read the Podcast Index. Only he adds or removes one. Alphabetical. */

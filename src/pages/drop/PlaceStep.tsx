@@ -25,7 +25,7 @@ export function PlaceStep({ link, ready, address, kept }: PlaceStepProps) {
       <div className="drop-ask">
         <section className="start-card">
           <h2>Yes, I have one</h2>
-          <p>R2, its storage, is turned on. Now you only sign in. If you have a domain there, you type it.</p>
+          <p>R2, its storage, is turned on. Now you only sign in. If you have a domain there, you type it. Music that you added before opens again.</p>
           <a className="btn btn-primary" href="#place/ready">Connect it</a>
         </section>
         <section className="start-card">

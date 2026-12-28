@@ -111,10 +111,12 @@ export async function readFiles(given: File[], have: DropSong[]): Promise<FoundF
   const otherSound = files.filter(file => OTHER_SOUND.test(file.name));
   const big = files.filter(file => (SONG.test(file.name) || PICTURE.test(file.name)) && file.size > MAX_FILE_BYTES);
   const known = new Set(have.map(({ file }) => `${file.name} ${file.size}`));
+  // In the storage a song has another name.
+  const stored = new Set(have.flatMap(({ file }) => (file instanceof Blob ? [] : [file.size])));
   let twice = 0;
   const audio = files.filter(file => SONG.test(file.name) && !big.includes(file)).filter(file => {
     const key = `${file.name} ${file.size}`;
-    const isNew = !known.has(key);
+    const isNew = !known.has(key) && !stored.has(file.size);
     if (!isNew) twice += 1;
     known.add(key);
     return isNew;
@@ -144,7 +146,7 @@ export async function readFiles(given: File[], have: DropSong[]): Promise<FoundF
       } satisfies DropSong
     };
   }));
-  otherSound.push(...read.filter(one => one.disguised).map(one => one.song.file));
+  otherSound.push(...audio.filter((_, i) => read[i].disguised));
   const good = read.filter(one => !one.disguised && one.song.seconds > 0);
   const bad = read.filter(one => !one.disguised && one.song.seconds <= 0);
   for (const one of read) if (!good.includes(one)) URL.revokeObjectURL(one.song.url);

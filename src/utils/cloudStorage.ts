@@ -4,7 +4,7 @@
 // (api/storage-connect.ts) makes the storage and answers with an address and a key for uploads. The files
 // go from this browser straight to that address. Keep the key in memory only.
 import { apiFetch } from './api';
-import { musicFolderUrl } from './dropRelease';
+import { bytesOf, GoneError, musicFolderUrl } from './dropRelease';
 import type { MusicFile } from './dropZip';
 
 const SIGN_IN = 'https://dash.cloudflare.com/oauth2/auth';
@@ -13,7 +13,8 @@ const PENDING = 'msp2-connect';
 
 export interface Client { clientId: string; scopes: string }
 export interface Storage { site: string; key: string }
-export type Connected = { storage: Storage } | { problem: string };
+/** `known`: MSP was there before, so there can be music. */
+export type Connected = { storage: Storage; known: boolean } | { problem: string };
 
 /** The storage that MSP made, at Cloudflare's free address. Cloudflare means that address for tests only. */
 export const isFreeAddress = (site: string): boolean => /^https:\/\/msp-music\.[a-z0-9-]+\.workers\.dev(\/|$)/.test(site);
@@ -96,8 +97,8 @@ export async function makeStorage({ code, verifier, domain }: SignInAnswer, arti
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, verifier, redirect: redirect(), artist: artist.slice(0, 300), domain })
     });
     if (response.status === 429) return { problem: 'You signed in many times. Wait an hour, then sign in again.' };
-    const { site, key, problem } = await response.json() as Record<string, unknown>;
-    if (response.ok && typeof site === 'string' && (isFreeAddress(site) || isOwnAddress(site)) && typeof key === 'string') return { storage: { site, key } };
+    const { site, key, known, problem } = await response.json() as Record<string, unknown>;
+    if (response.ok && typeof site === 'string' && (isFreeAddress(site) || isOwnAddress(site)) && typeof key === 'string') return { storage: { site, key }, known: known === true };
     return { problem: PROBLEMS[String(problem)] ?? PROBLEMS.refused };
   } catch {
     return { problem: 'MSP got no answer. Look at your internet connection, then sign in again.' };
@@ -108,12 +109,15 @@ export async function makeStorage({ code, verifier, domain }: SignInAnswer, arti
 export const endKey = ({ site, key }: Storage): Promise<boolean> =>
   fetch(`${site}/msp/sign-out`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: key, keepalive: true, signal: AbortSignal.timeout(10_000) }).then(({ ok }) => ok, () => false);
 
-/** `connect`: the key is too old. `stopped`: the artist said no to `goOn`. The other two can go away by themselves. */
+/** `connect`: the key is too old. `stopped`: the artist said no to `goOn`. `gone`: somebody deleted a song of this page in the storage. The other two can go away by themselves. */
 export class SendError extends Error {
-  readonly why: 'address' | 'connect' | 'upload' | 'stopped';
-  constructor(why: SendError['why']) {
+  readonly why: 'address' | 'connect' | 'upload' | 'stopped' | 'gone';
+  /** Only for `gone`. */
+  readonly song: string;
+  constructor(why: SendError['why'], song = '') {
     super(why);
     this.why = why;
+    this.song = song;
   }
 }
 
@@ -166,15 +170,25 @@ export async function sendMusic(files: MusicFile[], { site, key }: Storage, onCh
   if (!(await goOn())) throw new SendError('stopped');
 
   let done = 0;
-  for (const [i, { path, file }] of files.entries()) {
+  for (const [i, { path, file, label }] of files.entries()) {
     const url = `${site}/${path}`;
     const show = (part: number) => onChange({ now: i, part, all: (done + part * file.size) / total });
     show(0);
-    const sha256 = hex(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
+    if (!(file instanceof Blob)) {
+      // It came from a storage. That is this one, but for an artist who moved to another account.
+      const there = await head(url);
+      if (there?.ok && (url === file.at || there.headers.get('content-length') === String(file.size))) {
+        show(1);
+        done += file.size;
+        continue;
+      }
+    }
+    const bytes = await bytesOf(file, ask).catch(error => { throw error instanceof GoneError ? new SendError('gone', label) : new SendError('upload'); });
+    const sha256 = hex(await crypto.subtle.digest('SHA-256', await bytes.arrayBuffer()));
     if ((await head(url))?.headers.get('x-sha256') !== sha256) {
       const started = clock();
       for (let failed = 0; ;) {
-        const status = await send(url, file, { authorization: `Bearer ${key}`, 'x-sha256': sha256 }, show);
+        const status = await send(url, bytes, { authorization: `Bearer ${key}`, 'x-sha256': sha256 }, show);
         if (status === 201) break;
         if (status === 401 || status === 404) {
           if (clock() - started > NEW_KEY_MS) throw new SendError('connect');

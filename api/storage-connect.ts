@@ -9,7 +9,7 @@ import { getClientIp } from './_utils/urlSafety.js';
  *
  * GET  → 200 { clientId: string | null, scopes }. Null, when CLOUDFLARE_CLIENT_ID is not set: the page
  *        then does not offer it.
- * POST { code, verifier, redirect, artist, domain? } → 200 { site, key } | 422 { problem }
+ * POST { code, verifier, redirect, artist, domain? } → 200 { site, key, known } | 422 { problem }
  *
  * The token of the sign-in lives in this one request. DO NOT return it, log it or store it: it reaches
  * all storage and programs of that account. The browser gets only the key for the one bucket.

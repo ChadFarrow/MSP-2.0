@@ -1,6 +1,6 @@
 // "Add your songs" (/add): all the music of the artist in one ZIP, to upload and to open again. The songs are copied as they are.
 import { artistPageXml, CATALOG_FILE, MSP_FOLDER, zipName, type Catalog, type Entry } from './dropCatalog';
-import { MUSIC_FOLDER, mediaPaths } from './dropRelease';
+import { bytesOf, MUSIC_FOLDER, mediaPaths, type StoredFile } from './dropRelease';
 import { buildStartFeeds, releaseTitle, startFileNames } from './startFeeds';
 
 /** A plain ZIP cannot be bigger than 4 GB. */
@@ -9,15 +9,18 @@ export const MAX_ZIP_BYTES = 3_900_000_000;
 export interface MusicFile {
   /** Begins with MUSIC_FOLDER, or with MSP_FOLDER for the list of MSP. */
   path: string;
-  file: Blob;
+  file: Blob | StoredFile;
   /** For the list on the page. */
   label: string;
 }
 
+/** The list alone: after the apps answered, only that changed. */
+export const listFile = (catalog: Catalog): MusicFile => ({ path: `${MSP_FOLDER}/${CATALOG_FILE}`, file: new Blob([JSON.stringify(catalog)]), label: 'The list that MSP opens again' });
+
 /** Every file of the folder, the songs first: a feed must not be online before its songs. */
 export function musicFiles(entries: Entry[], catalog: Catalog): MusicFile[] {
   const { releases } = catalog;
-  const text = (name: string, words: string, label: string, folder = MUSIC_FOLDER) => ({ path: `${folder}/${name}`, file: new Blob([words]), label });
+  const text = (name: string, words: string, label: string) => ({ path: `${MUSIC_FOLDER}/${name}`, file: new Blob([words]), label });
   const artist = entries[0].r.photo;
   const photo = artist ? [{ path: `${MUSIC_FOLDER}/${releases[0].photoUrl.split('/').pop()}`, file: artist.file, label: 'Your photo' }] : [];
   return [
@@ -27,7 +30,7 @@ export function musicFiles(entries: Entry[], catalog: Catalog): MusicFile[] {
       ...releases.map(draft => text(draft.releaseFile, buildStartFeeds(draft).releaseXml, `“${releaseTitle(draft)}” for the apps`)),
       text(startFileNames(releases[0]).artist, artistPageXml(releases, catalog.changedAt), 'Your artist page for the apps')
     ] : []),
-    text(CATALOG_FILE, JSON.stringify(catalog), 'The list that MSP opens again', MSP_FOLDER)
+    listFile(catalog)
   ];
 }
 
@@ -45,7 +48,7 @@ export async function makeZip(entries: Entry[], catalog: Catalog): Promise<{ blo
   for (const { path, file } of files) {
     const entry = new ZipPassThrough(path);
     zip.add(entry);
-    const reader = file.stream().getReader();
+    const reader = (await bytesOf(file)).stream().getReader();
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;

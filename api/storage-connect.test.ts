@@ -61,7 +61,7 @@ describe('/api/storage-connect', () => {
   it('makes the storage, ends the sign-in, and never gives the token away', async () => {
     const res = await call('POST', GOOD);
     expect(res.statusCode).toBe(200);
-    expect(res.body).toMatchObject({ site: 'https://msp-music.nora.workers.dev', key: expect.stringMatching(/^[\w-]{43}$/) });
+    expect(res.body).toMatchObject({ site: 'https://msp-music.nora.workers.dev', key: expect.stringMatching(/^[\w-]{43}$/), known: false });
     expect(JSON.stringify(res.body)).not.toContain(TOKEN);
     expect(made()).toContain('POST /r2/buckets');
     expect(made().at(-1)).toBe('POST /oauth2/revoke');
@@ -85,7 +85,7 @@ describe('/api/storage-connect', () => {
       'GET /workers/scripts/msp-music/settings': () => ok({ bindings: [{ type: 'r2_bucket', name: 'MUSIC', bucket_name: 'msp-music' }] }),
       'GET /workers/subdomain': () => ok({ subdomain: 'mine' })
     });
-    expect((await call('POST', GOOD)).body).toMatchObject({ site: 'https://msp-music.mine.workers.dev' });
+    expect((await call('POST', GOOD)).body).toMatchObject({ site: 'https://msp-music.mine.workers.dev', known: true });
     expect(made()).not.toContain('POST /r2/buckets');
     expect(made()).not.toContain('PUT /workers/subdomain');
   });

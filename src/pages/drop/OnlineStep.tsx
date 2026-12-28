@@ -31,6 +31,7 @@ const MARKS = { ok: '✓', wrong: '✕', unread: '?' } as const;
 const SAYS = { ok: 'Online', wrong: 'Not right', unread: 'Not sure' } as const;
 
 const SEND_PROBLEMS: Record<SendError['why'], string> = {
+  gone: 'is not in your storage any more. Go to your songs, take it out, and add it again from your computer. Then send your music again.',
   address: 'Cloudflare did not make your address yet. Wait some minutes, then send your music again.',
   connect: 'Your sign-in is too old. Sign in to Cloudflare again, then send your music. MSP does not send again what is there already.',
   stopped: 'MSP sent nothing. Your storage stays as it is.',
@@ -107,7 +108,7 @@ export function OnlineStep({ catalog, taken, download, link, kept, auto, onAuto,
     } catch (error) {
       const why = error instanceof SendError ? error.why : 'upload';
       if (why === 'connect') link.drop();
-      setSendProblem(SEND_PROBLEMS[why]);
+      setSendProblem(why === 'gone' ? `“${(error as SendError).song}” ${SEND_PROBLEMS.gone}` : SEND_PROBLEMS[why]);
     }
     setSending(null);
     setBusy(null);
@@ -141,7 +142,7 @@ export function OnlineStep({ catalog, taken, download, link, kept, auto, onAuto,
 
   return (
     <ol className="drop-do">
-      <SendStep address={folderUrl} link={link} kept={kept} sending={sending} sent={taken} disabled={busy !== null} problem={sendProblem || link.problem || (zipFailed ? 'MSP could not make the ZIP file. Close other programs or tabs, then try again.' : '')}
+      <SendStep address={folderUrl} link={link} kept={kept} sending={sending} sent={taken} disabled={busy !== null} problem={sendProblem || link.problem || (zipFailed ? 'MSP could not make the ZIP file. Look at your internet connection, and close other programs or tabs. Then try again.' : '')}
         tooMany={tooMany} send={() => void sendAll()} copy={() => void save()} copyBusy={busy === 'zip'} />
       <li>
         <h2>Let MSP check it</h2>

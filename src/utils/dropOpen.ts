@@ -1,8 +1,9 @@
-// "Add your songs" (/add): opens the artist's music again, from the ZIP or from the unpacked folder.
+// "Add your songs" (/add): opens the artist's music again, from their storage, or from the ZIP or its unpacked folder.
 import { getAudioMimeType } from './audioUtils';
-import { CATALOG_FILE, MSP_FOLDER, readCatalog, type Music } from './dropCatalog';
+import { CATALOG_FILE, isSaved, MSP_FOLDER, readCatalog, sameContent, type Catalog, type Music } from './dropCatalog';
 import { MAX_FILE_BYTES, PICTURE, readCover, SONG } from './dropFiles';
-import { MUSIC_FOLDER, releaseOf } from './dropRelease';
+import { readStored } from './dropOnline';
+import { MUSIC_FOLDER, musicFolderUrl, releaseOf } from './dropRelease';
 import { ARTIST_FILE_NAME as ARTIST_FILE } from './startFeeds';
 
 /** A file with its path inside the ZIP or the folder that the artist gave. */
@@ -106,4 +107,48 @@ export async function openMusic(given: Given[]): Promise<Opened | null> {
   if (photo) URL.revokeObjectURL(photo.url);
   for (const { r } of entries) for (const { url } of [...r.songs, r.cover!]) URL.revokeObjectURL(url);
   return { problem: `This copy is not complete. MSP does not find ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ` and ${missing.length - 3} more` : ''}. Open the whole ZIP file, or the whole folder that came out of it.` };
+}
+
+/** The music of the storage at `site`. The songs stay there; only the pictures are loaded. Throws when one of them does not come. */
+export async function openStored(catalog: Catalog, site: string): Promise<Music> {
+  // The list can name the free address, or a domain of before: it is the same storage.
+  const at = (url: string) => musicFolderUrl(site) + url.slice(catalog.releases[0].folderUrl.length);
+  const picture = async (url: string) => {
+    const response = await fetch(at(url), { signal: AbortSignal.timeout(60_000) });
+    const cover = response.ok ? await readCover(new Blob([await response.arrayBuffer()], { type: mimeType(url) }), false) : null;
+    if (!cover) throw new Error(`no picture: ${response.status}`);
+    return cover;
+  };
+  const { photoUrl } = catalog.releases[0];
+  const photo = photoUrl ? await picture(photoUrl) : null;
+  const entries = await Promise.all(catalog.releases.map(async base => {
+    const songs = base.songs.map(({ mp3Url, fileSize }) => ({ name: mp3Url.split('/').pop()!, size: Number(fileSize), at: at(mp3Url) }));
+    return { base, r: { ...releaseOf(base, songs, await picture(base.coverUrl), photo), site } };
+  }));
+  return { entries, last: catalog, cloud: site };
+}
+
+const wait = (ms: number): Promise<void> => new Promise(ok => { setTimeout(ok, ms); });
+const OTHER = 'Your storage has other music than this page, for example from another computer. Open the music of your storage? What you changed here and did not put online is lost. To keep this page, choose Cancel.';
+
+/**
+ * After the sign-in: what the page shows from now on. `keep`: what it has. `same`: the storage has the last upload of
+ * this page, so its songs need no place here. `ask`: a yes opens the storage over changes that are not online.
+ */
+export async function openFrom(site: string, have: Music, ask: (question: string) => boolean, pause = wait): Promise<{ music: Music } | { same: Catalog } | { problem: string } | 'keep'> {
+  const empty = have.entries.length === 0;
+  for (let tries = 1; ; tries += 1) {
+    try {
+      const there = await readStored(site);
+      if (!there) return 'keep';
+      if (!empty && sameContent(there, have.last)) return { same: there };
+      if (!empty && !isSaved(have) && !ask(OTHER)) return 'keep';
+      return { music: await openStored(there, site) };
+    } catch {
+      // A new address answers only after some time. With music on the page, the upload looks at the storage again.
+      if (!empty) return 'keep';
+      if (tries === 5) return { problem: 'MSP could not open the music in your storage. Wait some minutes, then sign in again. Do not add your music a second time.' };
+      await pause(4000);
+    }
+  }
 }

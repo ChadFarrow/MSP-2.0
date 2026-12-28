@@ -21,6 +21,7 @@ import { UpdateDialog } from './drop/UpdateDialog';
 import { StartAlbum, StartMore, StartView } from './drop/StartView';
 import { blankEntry, lookCatalog, PAGES } from './drop/look';
 import { useMusic } from './drop/useMusic';
+import { usePlayer } from './drop/usePlayer';
 import { useStorage } from './drop/useStorage';
 import './start.css';
 import './drop/drop.css';
@@ -139,6 +140,7 @@ export function DropPage() {
     return view === '' && first && shown ? 'songs' : 'music';
   };
   const view = ask(name);
+  const player = usePlayer(shown?.r.songs ?? [], view === 'songs' && shown ? shown.base.releaseFeedGuid : '');
   /** On the page of the storage: the artist said that Cloudflare is ready, or connected it before. */
   const ready = direct || guid === 'ready';
   const next = wrongSite ? '#place' : '#online';
@@ -404,7 +406,7 @@ export function DropPage() {
               {view === 'music' && <MusicStep entries={entries} now={catalog} direct={direct} oneSong={free} saved={taken} next={next} update={canUpdate ? () => setConfirming(true) : undefined} add={files => void addFiles(files)} takeOut={takeOut} forget={forget} />}
               {view === 'songs' && shown && message}
               {view === 'songs' && shown && (
-                <SongsStep r={shown.r} oneSong={free} known={isTaken(shown.base)} set={change => set(shown.base.releaseFeedGuid, change)} errors={errors} add={files => void addFiles(files, shown.base.releaseFeedGuid)} />
+                <SongsStep r={shown.r} player={player} oneSong={free} known={isTaken(shown.base)} set={change => set(shown.base.releaseFeedGuid, change)} errors={errors} add={files => void addFiles(files, shown.base.releaseFeedGuid)} />
               )}
               {artist && message}
               {artist && <ArtistStep r={artist.r} set={change => set(artist.base.releaseFeedGuid, change)} errors={errors} setPhoto={files => void setPhoto(files)} />}
@@ -425,7 +427,7 @@ export function DropPage() {
             {view === 'songs' && shown && (
               <aside aria-label="Preview">
                 <p className="drop-caption">So “{releaseName(shown.r) || 'your music'}” can look in a music app</p>
-                <AlbumView r={shown.r} />
+                <AlbumView r={shown.r} player={player} />
               </aside>
             )}
             {artist && (

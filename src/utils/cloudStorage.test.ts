@@ -44,8 +44,8 @@ describe('sendMusic', () => {
     await expect(sendMusic(FILES, STORAGE, () => {}, { fetch: never, put, wait, now })).rejects.toMatchObject({ why: 'address' });
   });
 
-  it('gives a new key some seconds, then asks to connect again', async () => {
-    const answers = [401, 401, 201, 201];
+  it('gives a new key and a new program some seconds, then asks to sign in again', async () => {
+    const answers = [401, 401, 201, 404, 404, 404, 404, 404, 201];
     await sendMusic(FILES, STORAGE, () => {}, { fetch: there(), put: async () => answers.shift()!, wait, now });
     expect(answers).toEqual([]);
     await expect(sendMusic(FILES, STORAGE, () => {}, { fetch: there(), put: async () => 401, wait, now })).rejects.toMatchObject({ why: 'connect' });

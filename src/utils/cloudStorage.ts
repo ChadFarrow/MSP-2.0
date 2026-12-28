@@ -78,15 +78,15 @@ export function takeAnswer(): SignInAnswer | { problem: string; domain: string }
 }
 
 const PROBLEMS: Record<string, string> = {
-  expired: 'This sign-in is too old, or it was used already. Connect again.',
-  'no-account': 'Cloudflare gave MSP no account. Connect again, and choose your account on the page of Cloudflare.',
-  accounts: 'You chose more than one account. Connect again, and choose only one on the page of Cloudflare.',
-  'r2-off': 'The storage is not on in this Cloudflare account. Do step 1 of the guide, “Turn on R2”, then connect again.',
-  email: 'Cloudflare wants to know that your email address is yours. Look for its email, and choose the link in it. Then connect again.',
+  expired: 'This sign-in is too old, or it was used already. Sign in again.',
+  'no-account': 'Cloudflare gave MSP no account. Sign in again, and choose your account on the page of Cloudflare.',
+  accounts: 'You chose more than one account. Sign in again, and choose only one on the page of Cloudflare.',
+  'r2-off': 'The storage is not on in this Cloudflare account. Do step 1 of the guide, “Turn on R2”, then sign in again.',
+  email: 'Cloudflare wants to know that your email address is yours. Look for its email, and choose the link in it. Then sign in again.',
   'name-taken': 'This account already has a program with the name “msp-music” that MSP did not make. MSP did not change it. Use another Cloudflare account for your music.',
   'no-domain': 'Cloudflare does not find this domain in your account. Look at the spelling, and choose the account in which you bought it. A domain that you bought a moment ago can need some minutes. A domain from another company works only when Cloudflare manages it.',
   'domain-taken': 'Your domain already uses the names “music” and “msp-music” for something else. MSP did not change them. Free one of them in Cloudflare, or use another domain.',
-  refused: 'Cloudflare did not let MSP make the storage. Connect again. If it fails again, look on the Cloudflare website for a message about your account.'
+  refused: 'Cloudflare did not let MSP make the storage. Sign in again. If it fails again, look on the Cloudflare website for a message about your account.'
 };
 
 /** Makes the storage, or finds it again. That takes some seconds. */
@@ -95,12 +95,12 @@ export async function makeStorage({ code, verifier, domain }: SignInAnswer, arti
     const response = await apiFetch('/api/storage-connect', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, verifier, redirect: redirect(), artist: artist.slice(0, 300), domain })
     });
-    if (response.status === 429) return { problem: 'You connected many times. Wait an hour, then connect again.' };
+    if (response.status === 429) return { problem: 'You signed in many times. Wait an hour, then sign in again.' };
     const { site, key, problem } = await response.json() as Record<string, unknown>;
     if (response.ok && typeof site === 'string' && (isFreeAddress(site) || isOwnAddress(site)) && typeof key === 'string') return { storage: { site, key } };
     return { problem: PROBLEMS[String(problem)] ?? PROBLEMS.refused };
   } catch {
-    return { problem: 'MSP got no answer. Look at your internet connection, then connect again.' };
+    return { problem: 'MSP got no answer. Look at your internet connection, then sign in again.' };
   }
 }
 
@@ -143,7 +143,7 @@ interface SendTools { fetch?: typeof fetch; put?: typeof put; wait?: typeof wait
 
 /** A new name at Cloudflare has no certificate for some minutes. */
 const ADDRESS_MS = 10 * 60_000;
-/** For some seconds after a sign-in, the program can still know only the key before this one. */
+/** For some seconds after a sign-in, the program can still be the one before: it knows only the old key (401), or not yet the folder `msp` (404). */
 const NEW_KEY_MS = 60_000;
 
 /** Puts the files in the storage, one after the other. A file that is there already is not sent again. */
@@ -171,7 +171,7 @@ export async function sendMusic(files: MusicFile[], { site, key }: Storage, onCh
       for (let failed = 0; ;) {
         const status = await send(url, file, { authorization: `Bearer ${key}`, 'x-sha256': sha256 }, show);
         if (status === 201) break;
-        if (status === 401) {
+        if (status === 401 || status === 404) {
           if (clock() - started > NEW_KEY_MS) throw new SendError('connect');
         } else {
           failed += 1;

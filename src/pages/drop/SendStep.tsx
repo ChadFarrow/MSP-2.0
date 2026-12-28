@@ -42,8 +42,8 @@ export function SendStep({ address, link, kept, sending, sent, tooMany, disabled
         <button type="button" className={`btn ${sent ? 'btn-secondary' : 'btn-primary'}`} disabled={disabled} onClick={send}>{sent ? 'Send it again' : 'Send my music'}</button>
       ) : (
         <>
-          <p>{sent ? 'To send a change, connect again.' : 'Connect again first. Cloudflare does not ask for your password if you are still signed in there.'}</p>
-          <button type="button" className={`btn ${sent ? 'btn-secondary' : 'btn-primary'}`} disabled={disabled || !link.client || !kept || link.busy !== null} onClick={() => link.connect(isFreeAddress(address) ? '' : new URL(address).hostname)}>{link.busy ? 'Opening Cloudflare…' : 'Connect Cloudflare'}</button>
+          <p>{sent ? 'To send a change, first sign in to Cloudflare.' : 'First sign in to Cloudflare, because MSP does not keep your sign-in. Cloudflare does not ask for your password if you are still signed in there.'}</p>
+          <button type="button" className={`btn ${sent ? 'btn-secondary' : 'btn-primary'}`} disabled={disabled || !link.client || !kept || link.busy !== null} onClick={() => link.connect(isFreeAddress(address) ? '' : new URL(address).hostname)}>{link.busy ? 'Opening Cloudflare…' : 'Sign in to Cloudflare'}</button>
         </>
       ))}
       {sending && (

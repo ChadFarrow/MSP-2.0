@@ -16,6 +16,17 @@
       ],
       "destination": "https://musicsideproject.com/$1",
       "permanent": true
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "hostmyownmusic.com"
+        }
+      ],
+      "destination": "/add",
+      "permanent": false
     }
   ],
   "rewrites": [

@@ -96,7 +96,8 @@
 /* The first page stands in one window of a computer, with no scroll (Chad, 2026-12-28). A low window gets smaller parts. */
 @media (min-width: 60.01rem) {
   .drop-main:has(.drop-three) { box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; min-height: 100vh; padding-block: 1rem; }
-  .drop-main:has(.drop-three) .drop-first { padding: 0 0 clamp(1rem, 3.5vh, 3rem); }
+  .drop-main:has(.drop-three) .drop-first { grid-template-columns: minmax(0, 1fr) min(31rem, 40vw); padding: 0 0 clamp(1rem, 3.5vh, 3rem); }
+  .drop-first .drop-app { zoom: 1.2; }
   .drop-three { gap: 2.5rem; padding: clamp(1rem, 3vh, 2.25rem) 0 0; }
   .drop-three p { font-size: .95rem; }
 }
@@ -105,7 +106,7 @@
   .drop-brand-big img { width: 60px; height: 60px; border-radius: 12px; }
   .start-page .drop-first h1 { font-size: clamp(2.1rem, 6vh, 3rem); margin-bottom: .9rem; }
   .start-page .drop-first form > p { margin-bottom: 1rem; }
-  .drop-first .drop-app { padding: 1rem 1.25rem; }
+  .drop-first .drop-app { zoom: 1.12; padding: 1rem 1.25rem; }
   .drop-first .drop-app-cover { width: 7rem; }
   .drop-first .drop-app-songs { margin-top: .75rem; }
   .drop-first .drop-app-songs li { min-height: 40px; }
@@ -116,6 +117,8 @@
   .drop-brand-big { margin-bottom: .6rem; }
   .drop-brand-big img { width: 44px; height: 44px; }
   .start-page .drop-first h1 { font-size: 2rem; }
+  .drop-main:has(.drop-three) .drop-first { grid-template-columns: minmax(0, 1fr) 25rem; }
+  .drop-first .drop-app { zoom: 1; }
   .drop-first .drop-app-songs li { min-height: 36px; }
 }
 

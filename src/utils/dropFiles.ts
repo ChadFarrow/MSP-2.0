@@ -14,11 +14,11 @@ export const SONG_TYPES = '.mp3,audio/mpeg';
 export const PICTURE_TYPES = '.jpg,.jpeg,.png,image/jpeg,image/png';
 
 /** Can this browser choose a folder? The property alone does not say it: phones had it for years without an effect. iOS can since 18.4, Chrome for Android since 132 (MDN). */
-export function canPickFolder(agent = navigator.userAgent, touch = window.matchMedia('(hover: none)').matches): boolean {
-  if (!touch) return true;
-  const ios = /(?:iPhone|iPad|iPod).*? OS (\d+)_(\d+)/.exec(agent) ?? /Macintosh.* Version\/(\d+)\.(\d+)/.exec(agent);
+export function canPickFolder(agent = navigator.userAgent, touches = navigator.maxTouchPoints): boolean {
+  // An iPad says that it is a Mac, but no Mac has a touch screen.
+  const ios = /(?:iPhone|iPad|iPod).*? OS (\d+)_(\d+)/.exec(agent) ?? (touches > 1 ? /Macintosh.* Version\/(\d+)\.(\d+)/.exec(agent) : null);
   if (ios) return Number(ios[1]) > 18 || (ios[1] === '18' && Number(ios[2]) >= 4);
-  return Number(/Android.* Chrome\/(\d+)/.exec(agent)?.[1] ?? 0) >= 132;
+  return !agent.includes('Android') || Number(/ Chrome\/(\d+)/.exec(agent)?.[1] ?? 0) >= 132;
 }
 
 /** Every file of a drop, also those inside a dropped folder. The entries must be taken before the first await. */

@@ -163,3 +163,5 @@
 .drop-confirm ol { padding-left: 1.4rem; }
 .drop-confirm-do { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem; margin-top: 1.25rem; }
 .drop-confirm-do .btn { min-height: 44px; }
+.drop-release-words h2 a { color: inherit; text-decoration: none; }
+.drop-release-words h2 a:hover { text-decoration: underline; }

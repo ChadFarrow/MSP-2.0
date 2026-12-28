@@ -282,7 +282,7 @@ export function DropPage() {
     return () => window.removeEventListener('beforeunload', stop);
   }, [unsafe]);
 
-  const title = view === 'songs' && !shown ? 'Add your songs' : view === 'place' && !ready ? 'Do you have a Cloudflare account?' : view === 'place' && direct ? 'Your storage at Cloudflare' : view !== 'done' ? TITLES[view] : catalog!.releases.length === 1 ? `“${releaseName(entries[0].r)}” is online` : 'Your music is online';
+  const title = view === 'songs' && !shown ? 'Add your songs' : view === 'songs' && isTaken(shown!.base) ? releaseTitle(shown!.base) : view === 'place' && !ready ? 'Do you have a Cloudflare account?' : view === 'place' && direct ? 'Your storage at Cloudflare' : view !== 'done' ? TITLES[view] : catalog!.releases.length === 1 ? `“${releaseName(entries[0].r)}” is online` : 'Your music is online';
   const page = `${view} ${view === 'songs' ? shown?.base.releaseFeedGuid : view === 'place' ? ready : ''}`;
   const seen = useRef(page);
   useEffect(() => {
@@ -388,7 +388,7 @@ export function DropPage() {
               {view === 'music' && <MusicStep entries={entries} now={catalog} direct={direct} oneSong={free} saved={taken} next={next} update={canUpdate ? () => setConfirming(true) : undefined} add={files => void addFiles(files)} takeOut={takeOut} forget={forget} />}
               {view === 'songs' && shown && message}
               {view === 'songs' && shown && (
-                <SongsStep r={shown.r} oneSong={free} others={entries.length > 1} set={change => set(shown.base.releaseFeedGuid, change)} errors={errors} add={files => void addFiles(files, shown.base.releaseFeedGuid)} />
+                <SongsStep r={shown.r} oneSong={free} known={isTaken(shown.base)} others={entries.length > 1} set={change => set(shown.base.releaseFeedGuid, change)} errors={errors} add={files => void addFiles(files, shown.base.releaseFeedGuid)} />
               )}
               {view === 'place' && (
                 <PlaceStep link={link} ready={ready} address={direct ? site : ''} kept={entries.length > 0 ? kept : 'yes'} />

@@ -70,15 +70,17 @@ interface SongsStepProps extends DropStepProps {
   errors: Record<string, string>;
   /** The free address takes one song. */
   oneSong: boolean;
+  /** It was put online before, so nobody has to check what MSP read from the files. */
+  known: boolean;
   add: (files: File[]) => void;
 }
 
 /** Page 1: what MSP read from the files, to correct. */
-export function SongsStep({ r, set, errors, oneSong, add, others }: SongsStepProps) {
+export function SongsStep({ r, set, errors, oneSong, known, add, others }: SongsStepProps) {
   const noun = releaseNoun(r);
   return (
     <>
-      <p>MSP filled this in from your files. Correct what is wrong.</p>
+      <p>{known ? 'You can change everything here. Nothing goes online before you say yes.' : 'MSP filled this in from your files. Correct what is wrong.'}</p>
       <RequiredHint />
       <div className="drop-pair">
         <TextField name="artist" label="Artist name" hint={others ? 'The same in all your releases.' : undefined} value={r.artist} error={errors.artist} onChange={artist => set({ artist })} />

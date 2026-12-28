@@ -32,7 +32,7 @@ function state({ base, r }: Entry, now: Catalog | null): { text: string; look: s
   return { text: base.told.release !== 'no' ? 'Changed' : 'The apps do not know it yet', look: 'new' };
 }
 
-/** Everything of the artist: change a release, add one, take one out. */
+/** Everything of the artist: open a release, add one, take one out. */
 export function MusicStep({ entries, now, direct, oneSong, saved, next, update, add, takeOut, forget }: MusicStepProps) {
   return (
     <>
@@ -44,14 +44,14 @@ export function MusicStep({ entries, now, direct, oneSong, saved, next, update, 
           const { text, look } = state(entry, now);
           return (
             <li key={base.releaseFeedGuid}>
-              {r.cover ? <img className="drop-thumb" src={r.cover.url} alt="" /> : <span className="drop-thumb drop-no-cover">No art</span>}
+              <a href={`#songs/${base.releaseFeedGuid}`} tabIndex={-1} aria-hidden="true">{r.cover ? <img className="drop-thumb" src={r.cover.url} alt="" /> : <span className="drop-thumb drop-no-cover">No art</span>}</a>
               <div className="drop-release-words">
-                <h2>{name}</h2>
+                <h2><a href={`#songs/${base.releaseFeedGuid}`}>{name}</a></h2>
                 <p>{isAlbum(r) ? `Album, ${plural(r.songs.length, 'song')}` : 'Song'}, {clock(r.songs.reduce((sum, song) => sum + song.seconds, 0))}</p>
                 <p className={`drop-state drop-state-${look}`}>{text}</p>
               </div>
               <div className="drop-row">
-                <a className="btn btn-secondary" href={`#songs/${base.releaseFeedGuid}`} aria-label={`Change: ${name}`}>Change</a>
+                <a className="btn btn-secondary" href={`#songs/${base.releaseFeedGuid}`} aria-label={`View: ${name}`}>View</a>
                 <button type="button" className="btn btn-secondary" onClick={() => takeOut(base.releaseFeedGuid)} aria-label={`Take out: ${name}`}>Take out</button>
               </div>
             </li>

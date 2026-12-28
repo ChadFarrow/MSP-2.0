@@ -139,7 +139,9 @@ export function DropPage() {
   };
   const view = ask(name);
   /** On the page of the storage: the artist said that Cloudflare is ready, or connected it before. */
-  const ready = !wrongSite || guid === 'ready';
+  const ready = !wrongSite || guid === 'ready' || guid === 'back';
+  /** They come back on a device that does not have their music: only the sign-in, and no question about a domain. */
+  const back = view === 'place' && wrongSite && guid === 'back';
   const next = unready ? (missingFields(unready.r).length > 0 ? `#songs/${unready.base.releaseFeedGuid}` : '#artist') : wrongSite ? '#place' : '#online';
 
   const set = useCallback((id: string, change: Partial<DropRelease>) => setMusic(before => ({ ...before, entries: changeRelease(before.entries, id, change) })), [setMusic]);
@@ -240,7 +242,7 @@ export function DropPage() {
     keepNotes.current = window.location.hash.length > 1;
     goTo('');
   };
-  const link = useStorage(loading ? null : entries[0]?.r.artist ?? '', () => goTo('place/ready'), async ({ site: made }: Storage, known, update) => {
+  const link = useStorage(loading ? null : entries[0]?.r.artist ?? '', why => goTo(why === 'open' ? 'place/back' : 'place/ready'), async ({ site: made }: Storage, known, why) => {
     const have = latest.current;
     const found = known ? await openFrom(made, have, question => window.confirm(question)) : 'keep';
     if (found !== 'keep' && 'music' in found && latest.current === have) {
@@ -259,9 +261,13 @@ export function DropPage() {
     setMusic(before => ({ ...before, cloud: made }));
     // The yes was for the storage that the music has. Another one is a move, which the artist looks at first.
     const moved = musicFolderUrl(made) !== musicFolderUrl(site);
-    if (update && !moved) setAuto(true);
+    if (why === 'update' && !moved) setAuto(true);
+    if (why === 'open' && found === 'keep' && have.entries.length === 0) {
+      setNotes(['There is no music in your storage yet. Add your first songs here.']);
+      keepNotes.current = true;
+    }
     // Nothing to send: the artist came to look at the music, or to change it.
-    goTo(update ? 'online' : same && !moved && isSaved(same) ? 'music' : afterPlace(latest.current.entries));
+    goTo(why === 'update' ? 'online' : same && !moved && isSaved(same) ? 'music' : afterPlace(latest.current.entries));
   }, () => leave('MSP signed you out, because nobody used this page for 30 minutes.'));
   const signOut = async () => {
     heading.current?.focus({ preventScroll: true });
@@ -298,7 +304,7 @@ export function DropPage() {
       setAuto(link.storage !== null);
       goTo('online');
     } else {
-      link.connect(free ? '' : new URL(site).hostname, true);
+      link.connect(free ? '' : new URL(site).hostname, 'update');
     }
   };
   const setTold = (about: Music['last'], told: Record<string, Told>) => {
@@ -345,8 +351,8 @@ export function DropPage() {
     return () => window.removeEventListener('beforeunload', stop);
   }, [unsafe]);
 
-  const title = view === 'songs' && !shown ? 'Add your songs' : view === 'songs' && isTaken(shown!.base) ? releaseTitle(shown!.base) : view === 'place' && !ready ? 'Do you have a Cloudflare account?' : view === 'place' && !wrongSite ? 'Your storage at Cloudflare' : view !== 'done' ? TITLES[view] : catalog!.releases.length === 1 ? `“${releaseName(entries[0].r)}” is online` : 'Your music is online';
-  const page = `${view} ${view === 'songs' ? shown?.base.releaseFeedGuid : view === 'place' ? ready : ''}`;
+  const title = view === 'songs' && !shown ? 'Add your songs' : view === 'songs' && isTaken(shown!.base) ? releaseTitle(shown!.base) : back ? 'Sign in to open your music' : view === 'place' && !ready ? 'Do you have a Cloudflare account?' : view === 'place' && !wrongSite ? 'Your storage at Cloudflare' : view !== 'done' ? TITLES[view] : catalog!.releases.length === 1 ? `“${releaseName(entries[0].r)}” is online` : 'Your music is online';
+  const page = `${view} ${view === 'songs' ? shown?.base.releaseFeedGuid : view === 'place' ? `${ready} ${back}` : ''}`;
   const seen = useRef(page);
   useEffect(() => {
     document.title = `${title} - MSP 2.0`;
@@ -437,7 +443,7 @@ export function DropPage() {
         <main className={view === 'start' ? 'drop-main' : 'start-main'}>
           {!big && brand}
           <div role="status">{left && <p className="start-note">{left}</p>}</div>
-          {first && step >= 0 && (
+          {first && step >= 0 && !back && (
             <ol className="start-steps drop-steps" aria-label="Steps">
               {STEPS.map((one, i) => (
                 <li key={one.view} className={i < step ? 'start-step-done' : i === step ? 'start-step-now' : undefined} aria-current={i === step ? 'step' : undefined}><span>{i + 1}. {one.name}</span></li>
@@ -462,7 +468,7 @@ export function DropPage() {
               {artist && message}
               {artist && <ArtistStep r={artist.r} set={change => set(artist.base.releaseFeedGuid, change)} errors={errors} setPhoto={files => void setPhoto(files)} />}
               {view === 'place' && (
-                <PlaceStep link={link} ready={ready} address={wrongSite ? '' : site} kept={entries.length > 0 ? kept : 'yes'} />
+                <PlaceStep link={link} ready={ready} back={back} address={wrongSite ? '' : site} kept={entries.length > 0 ? kept : 'yes'} />
               )}
               {view === 'online' && catalog && <OnlineStep catalog={catalog} taken={taken} download={download} link={link} kept={kept === 'yes'} auto={auto} onAuto={() => setAuto(false)} send={send} setTold={setTold} />}
               {view === 'done' && catalog && <DoneStep catalog={catalog} download={download} checkAgain={() => setMusic(before => (before.last ? settle(before, { ...before.last, told: 'no', releases: before.last.releases.map(draft => ({ ...draft, told: { release: 'no', artist: 'no' } })) }) : before))} />}
@@ -470,7 +476,7 @@ export function DropPage() {
               {doubted && <p className="start-error" role="alert">{NOT_FOUND[doubted]} Correct it, or press “{first ? 'Next' : 'Done'}” again to go on with it.</p>}
               {view !== 'start' && view !== 'music' && !picking && (
                 <div className="start-nav">
-                  {(view !== 'place' || !first || entries.length === 0) && <a className="btn btn-secondary" href={view === 'done' || !first || entries.length > 1 ? '#music' : view === 'online' ? '#artist' : artist ? '#songs' : view === 'songs' || (view === 'place' && ready && wrongSite) ? '#place' : '#start'}>{view === 'done' ? 'See all my music' : 'Back'}</a>}
+                  {(view !== 'place' || !first || entries.length === 0) && <a className="btn btn-secondary" href={view === 'done' || !first || entries.length > 1 ? '#music' : view === 'online' ? '#artist' : artist ? '#songs' : view === 'songs' || (view === 'place' && ready && wrongSite && !back) ? '#place' : '#start'}>{view === 'done' ? 'See all my music' : 'Back'}</a>}
                   {((view === 'songs' && shown) || artist || (view === 'place' && !wrongSite && !link.busy)) && <button type="submit" className="btn btn-primary" disabled={asking}>{asking ? 'MSP checks your links…' : view !== 'place' && !first ? 'Done' : 'Next'}</button>}
                 </div>
               )}

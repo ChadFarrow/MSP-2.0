@@ -36,7 +36,7 @@ export function StartView({ message }: { message: ReactNode }) {
         ))} play songs from your own storage. Listeners can support you there directly.
       </p>
       <p><a className="btn btn-primary drop-begin" href="#place">Start</a></p>
-      <p>Did you add music here before? <a href="#place/ready">Sign in to open it</a></p>
+      <p>Did you add music here before? <a href="#place/back">Sign in to open it</a></p>
       {message}
     </>
   );

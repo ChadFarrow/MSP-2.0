@@ -85,9 +85,17 @@ describe('/api/storage-connect', () => {
       'GET /workers/scripts/msp-music/settings': () => ok({ bindings: [{ type: 'r2_bucket', name: 'MUSIC', bucket_name: 'msp-music' }] }),
       'GET /workers/subdomain': () => ok({ subdomain: 'mine' })
     });
-    expect((await call('POST', GOOD)).body).toMatchObject({ site: 'https://msp-music.mine.workers.dev', known: true });
+    for (const open of [undefined, true]) expect((await call('POST', { ...GOOD, open })).body).toMatchObject({ site: 'https://msp-music.mine.workers.dev', known: true });
     expect(made()).not.toContain('POST /r2/buckets');
     expect(made()).not.toContain('PUT /workers/subdomain');
+  });
+
+  it('makes nothing for an artist who only comes back, when MSP was never there', async () => {
+    const res = await call('POST', { ...GOOD, open: true });
+    expect(res.statusCode).toBe(422);
+    expect(res.body).toEqual({ problem: 'nothing' });
+    expect(made().filter(at => !at.startsWith('GET ') && !at.includes('/oauth2/'))).toEqual([]);
+    expect(made().at(-1)).toBe('POST /oauth2/revoke');
   });
 
   describe('a storage with the same name and no program of MSP', () => {

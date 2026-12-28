@@ -104,12 +104,14 @@ describe('the sign-in', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
   const begin = async () => new URL(await signInUrl({ clientId: 'c1', scopes: 'a b' })).searchParams;
 
-  it('remembers a yes to an update, and only a yes', async () => {
-    for (const update of [true, false]) {
-      const asked = new URL(await signInUrl({ clientId: 'c1', scopes: 'a' }, 'music.nora.com', update)).searchParams;
-      expect(asked.has('update')).toBe(false);
-      search = `?code=c0de&state=${asked.get('state')}`;
-      expect((takeAnswer() as { update?: true }).update).toBe(update || undefined);
+  it('remembers why the artist signs in, also when they stop there', async () => {
+    for (const why of ['update', 'open', undefined] as const) {
+      for (const says of ['code=c0de', 'error=access_denied']) {
+        const asked = new URL(await signInUrl({ clientId: 'c1', scopes: 'a' }, 'music.nora.com', why)).searchParams;
+        expect(asked.has('why')).toBe(false);
+        search = `?${says}&state=${asked.get('state')}`;
+        expect(takeAnswer()!.why).toBe(why);
+      }
     }
   });
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { artistPageUrl, type Catalog } from '../../utils/dropCatalog';
 import { isFreeAddress } from '../../utils/cloudStorage';
 import { isInApps } from '../../utils/inApps';
@@ -19,14 +19,18 @@ function CopyButton({ text, label, about }: { text: string; label: string; about
 }
 
 /** The link to the album, once the app can open it. */
-function ListenButton({ guid, title, primary }: { guid: string; title: string; primary: boolean }) {
+function ListenButton({ guid, title, primary, tell }: { guid: string; title: string; primary: boolean; tell: (guid: string, found: boolean | null) => void }) {
   const [there, setThere] = useState<boolean | null | 'asking'>('asking');
   const [asked, setAsked] = useState(0);
   useEffect(() => {
     let current = true;
-    void isInApps(guid).then(found => { if (current) setThere(found); });
+    void isInApps(guid).then(found => {
+      if (!current) return;
+      setThere(found);
+      tell(guid, found);
+    });
     return () => { current = false; };
-  }, [guid, asked]);
+  }, [guid, asked, tell]);
   return (
     <span role="status" className="drop-row">
       {there === 'asking' ? <span className="start-hint">MSP looks if the apps have it…</span>
@@ -42,10 +46,16 @@ function ListenButton({ guid, title, primary }: { guid: string; title: string; p
 
 /** The apps know everything: listen, share, and what comes next. */
 export function DoneStep({ catalog, checkAgain }: { catalog: Catalog; checkAgain: () => void }) {
-  const sure = catalog.told === 'yes' && catalog.releases.every(draft => draft.told.release === 'yes');
+  /** By release: does the index have it? Nothing before the answer. */
+  const [found, setFound] = useState<Partial<Record<string, boolean | null>>>({});
+  const tell = useCallback((guid: string, there: boolean | null) => setFound(before => ({ ...before, [guid]: there })), []);
+  const answers = catalog.releases.map(draft => found[draft.releaseFeedGuid]);
+  /** The index read the files, so nothing blocks it. That is more than any doubt from the send. */
+  const there = answers.every(answer => answer === true);
+  const sure = there || answers.includes(undefined) || (catalog.told === 'yes' && catalog.releases.every(draft => draft.told.release === 'yes'));
   return (
     <>
-      <p className="start-lead">{sure ? 'MSP told the music apps. The links below work as soon as the apps have read your files. That can take some time.' : 'MSP told the music apps, but is not sure that they can read your files.'}</p>
+      <p className="start-lead">{there ? 'Music apps can now find your music through the Podcast Index.' : sure ? 'MSP told the music apps. The links below work as soon as the apps have read your files. That can take some time.' : 'MSP told the music apps, but is not sure that they can read your files.'}</p>
       {!sure && (
         <div className="start-unsure">
           <p>Look for your music in a music app tomorrow. If it is not there, Cloudflare may block the apps: look for "bot protection" in the settings of your domain. Then check your files again here.</p>
@@ -60,7 +70,7 @@ export function DoneStep({ catalog, checkAgain }: { catalog: Catalog; checkAgain
             <li key={draft.releaseFeedGuid}>
               <div className="drop-release-words"><h2>{title}</h2><p><code>{url}</code></p></div>
               <div className="drop-row">
-                <ListenButton guid={draft.releaseFeedGuid} title={title} primary={sure} />
+                <ListenButton guid={draft.releaseFeedGuid} title={title} primary={sure} tell={tell} />
                 <CopyButton text={url} label="Copy the link for your fans" about={title} />
               </div>
             </li>

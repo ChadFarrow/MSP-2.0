@@ -442,8 +442,7 @@ export function buildStartFeeds(draft: StartDraft): StartFeeds {
     ]
     : []);
 
-  /** `suggested` is in bitcoin: 1 sat, the lowest amount that a feed can say (Chad, 2026-12-28). */
-  const value = (from: Album['value'], sharers: Sharer[]): Album['value'] => ({ ...from, suggested: '0.00000001', recipients: recipients(sharers) });
+  const value = (from: Album['value'], sharers: Sharer[]): Album['value'] => ({ ...from, recipients: recipients(sharers) });
 
   const shared = {
     author,

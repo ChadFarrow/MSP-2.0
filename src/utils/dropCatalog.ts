@@ -3,7 +3,7 @@
 import { toFileNamePart } from './downloadName';
 import { isFreeAddress } from './cloudStorage';
 import { formatRFC822Date } from './dateUtils';
-import { ARTIST_FIELDS, emptyRelease, MUSIC_FOLDER, musicFolderUrl, siteProblem, takeDraft, type DropRelease } from './dropRelease';
+import { ARTIST_FIELDS, emptyRelease, MUSIC_FOLDER, musicFolderUrl, releaseFolder, siteProblem, takeDraft, type DropRelease } from './dropRelease';
 import { buildStartFeeds, createStartDraft, readStartDraft, startFeedUrls, type StartDraft, type Told } from './startFeeds';
 import { generatePublisherRssFeed } from './xmlGenerator';
 
@@ -47,7 +47,7 @@ export const NO_MUSIC: Music = { entries: [], last: null, sample: false };
  */
 export const MSP_FOLDER = 'msp';
 export const CATALOG_FILE = 'msp-catalog.json';
-const FREE_FEED = /^https:\/\/msp-music\.[a-z0-9-]+\.workers\.dev\/music\/\w[\w.-]*\.xml$/;
+const FREE_FEED = /^https:\/\/msp-music\.[a-z0-9-]+\.workers\.dev\/music\/(?:\w[\w.-]*\/)?\w[\w.-]*\.xml$/;
 
 /** A new release of the same artist: the same artist page, and the answers that are about the artist. */
 export function newEntry({ entries, last, site = '' }: Music, language: string): Entry {
@@ -136,10 +136,10 @@ export function readCatalog(stored: unknown): Catalog | null {
   const { artistFeedGuid, folderUrl } = drafts[0];
   if (folderUrl && (!folderUrl.endsWith(`/${MUSIC_FOLDER}`) || siteProblem(folderUrl, drafts[0]))) return null;
   const inside = (url: string) => url.startsWith(`${folderUrl}/`) && /^\w[\w.-]*\/\w[\w.-]*$/.test(url.slice(folderUrl.length + 1));
-  const good = drafts.every(draft => /^\w[\w.-]*\.xml$/.test(draft.releaseFile) && draft.artistFeedGuid === artistFeedGuid && draft.folderUrl === folderUrl
+  const good = drafts.every(draft => /^(?:\w[\w.-]*\/)?\w[\w.-]*\.xml$/.test(draft.releaseFile) && draft.artistFeedGuid === artistFeedGuid && draft.folderUrl === folderUrl
     && [draft.coverUrl, ...draft.songs.map(song => song.mp3Url)].every(inside));
   const unique = (values: string[]) => new Set(values).size === values.length;
-  if (!good || !unique(drafts.map(draft => draft.releaseFile)) || !unique(drafts.map(draft => draft.releaseFeedGuid))) return null;
+  if (!good || !unique(drafts.map(draft => releaseFolder(draft.releaseFile))) || !unique(drafts.map(draft => draft.releaseFeedGuid))) return null;
   const here = typeof cloud === 'string' && cloud !== '' && musicFolderUrl(cloud) === folderUrl;
   const old = (Array.isArray(was) ? was : []).filter((url): url is string => typeof url === 'string' && FREE_FEED.test(url));
   return { version: 1, sample: sample === true, ...(here ? { cloud } : {}), ...(old.length > 0 ? { was: old } : {}), changedAt, told: told === 'yes' || told === 'unsure' ? told : 'no', releases: drafts };

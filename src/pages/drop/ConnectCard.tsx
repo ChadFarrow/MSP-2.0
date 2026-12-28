@@ -26,11 +26,12 @@ export function ConnectCard({ link: { client, busy, problem, storage, domain, se
   }
   return (
     <section className="start-card drop-again">
-      {address && <h2>Your storage is ready</h2>}
-      {own ? <p>Its address is <code>{address}</code>, on your own domain. All your music can live there.</p> : address ? (
+      {address && <h2>{storage ? 'You are signed in' : 'Sign in to add or change music'}</h2>}
+      {address && !storage && <p>MSP does not keep your sign-in, so you do this each time you come back. The music in your storage stays as it is.</p>}
+      {own ? <p>Your music goes to <code>{address}</code>, on your own domain.</p> : address ? (
         <>
-          <p>Its address is <code>{address}</code>. It is free, for a test with one song. For all your music you need a domain of your own.</p>
-          <p><strong>Did you buy a domain?</strong> Type it here, and connect again. What is in your storage stays there.</p>
+          <p>Your music goes to <code>{address}</code>. This address is free, for a test with one song. For all your music you need a domain of your own.</p>
+          <p><strong>Did you buy a domain?</strong> Type it here, then sign in to Cloudflare{storage && ' again'}. Your song moves there.</p>
         </>
       ) : (
         <>
@@ -49,9 +50,9 @@ export function ConnectCard({ link: { client, busy, problem, storage, domain, se
       {problem && <p className="start-error" role="alert">{problem}</p>}
       {client === null && <p className="start-error" role="alert">MSP cannot open the sign-in of Cloudflare now. Load this page again later.</p>}
       {kept === 'no' && <p className="start-error">This browser cannot keep your songs while you are at Cloudflare. Use another browser, or a window that is not private.</p>}
-      <button type="button" className={`btn ${address ? 'btn-secondary' : 'btn-primary'}`} disabled={!client || kept !== 'yes' || busy !== null} onClick={() => connect(own ? new URL(address).hostname : undefined)}>
-        {busy ? 'Opening Cloudflare…' : address || storage ? 'Connect again' : 'Connect Cloudflare'}
-      </button>
+      {!(own && storage) && <button type="button" className={`btn ${address ? 'btn-secondary' : 'btn-primary'}`} disabled={!client || kept !== 'yes' || busy !== null} onClick={() => connect(own ? new URL(address).hostname : undefined)}>
+        {busy ? 'Opening Cloudflare…' : address ? 'Sign in to Cloudflare' : 'Connect Cloudflare'}
+      </button>}
       <details className="drop-less">
         <summary>What may MSP do in my account?</summary>
         <p>Cloudflare says that MSP may change your storage and your programs. MSP makes only two things, both with the name <code>msp-music</code>: one place for your files, and one small program that shows them to the music apps. If you type a domain, MSP adds one new address to it. A name that is in use stays as it is.</p>

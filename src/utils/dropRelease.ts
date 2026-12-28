@@ -117,6 +117,13 @@ export function siteProblem(site: string, base: StartDraft): string | null {
   return NO_FOLDER.find(([host]) => host.test(hostname))?.[1] ?? null;
 }
 
+/**
+ * The folder of a release, from the name of its feed: "small_hours/small_hours.xml". Everything of a release is in
+ * its folder, so many releases are not a long list of feeds (Chad, 2026-12-28). A release from before that has
+ * its feed beside its folder ("small_hours.xml") and KEEPS it there: the apps know the feed at that address.
+ */
+export const releaseFolder = (releaseFile: string): string => releaseFile.replace(/\/.*$|\.xml$/, '');
+
 /** The release as a draft of startFeeds.ts, with its address in every file. */
 function mergeDraft(r: DropRelease, base: StartDraft, names: ReadonlySet<string>): StartDraft {
   const artist = r.artist.trim();
@@ -139,12 +146,14 @@ function mergeDraft(r: DropRelease, base: StartDraft, names: ReadonlySet<string>
   };
   if (!draft.releaseFile) {
     // Two releases can have the same title.
-    const plain = startFileNames(draft).release;
-    draft.releaseFile = plain;
-    for (let n = 2; names.has(draft.releaseFile); n += 1) draft.releaseFile = plain.replace(/\.xml$/, `-${n}.xml`);
+    const folders = new Set([...names].map(releaseFolder));
+    const plain = releaseFolder(startFileNames(draft).release);
+    let name = plain;
+    for (let n = 2; folders.has(name); n += 1) name = `${plain}-${n}`;
+    draft.releaseFile = `${name}/${name}.xml`;
   }
-  // The songs have a folder of their own, with the name of the feed: the next release never writes over them.
-  const folder = `${draft.folderUrl}/${draft.releaseFile.replace(/\.xml$/, '')}`;
+  // The songs have a folder of their own: the next release never writes over them.
+  const folder = `${draft.folderUrl}/${releaseFolder(draft.releaseFile)}`;
   const files = songFiles(r, base);
   return {
     ...draft,

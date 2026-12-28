@@ -64,12 +64,4 @@ export const FEED_UPDATES: FeedUpdate[] = [
     actionLabel: 'Add a location',
     applies: feed => !(feed.locations?.length),
   },
-  {
-    version: 3,
-    date: '2026-12-28',
-    kind: 'auto',
-    feedTypes: ['album', 'video', 'publisher'],
-    title: '1 sat as the default suggested payment',
-    what: 'MSP suggests 1 sat to the apps that play your music, not about 3,333 sats. Any other amount in your feed stays as it is.',
-  },
 ];

@@ -65,10 +65,15 @@ describe('the program in the storage of the artist', () => {
     expect(stored.size).toBe(0);
   });
 
-  it.each(['', 'other.mp3', 'private/a.mp3', 'music/a.html', 'music/a.svg', 'music/.env', 'music/a/b/c.mp3', 'music/a%2F..%2Fb.mp3'])('serves and takes nothing at "%s"', async path => {
+  it.each(['', 'other.mp3', 'private/a.mp3', 'music/a.html', 'music/a.svg', 'music/.env', 'music/a/b/c.mp3', 'music/a%2F..%2Fb.mp3', 'msp/other.json', 'msp/msp-catalog.mp3', 'msp/msp-catalog.json.mp3', 'msp/a/msp-catalog.json', 'x/msp/msp-catalog.json'])('serves and takes nothing at "%s"', async path => {
     expect((await put(path)).status).toBe(404);
     stored.set(path, { text: 'x', sha256: '', type: 'text/html' });
     expect((await ask(path)).status).toBe(404);
+  });
+
+  it('keeps the list of MSP beside the music, not in it', async () => {
+    expect((await put('msp/msp-catalog.json', '{}')).status).toBe(201);
+    expect((await ask('msp/msp-catalog.json')).headers.get('content-type')).toBe('application/json');
   });
 
   it('plays from the middle of a song', async () => {

@@ -5,7 +5,8 @@
  *
  * Tested in a real account on 2026-12-24: Cloudflare's R2 object API behaves as used here.
  *
- * - It reads and writes only keys below `music/`, whatever else is in the bucket.
+ * - It reads and writes only keys below `music/`, and MSP's own list `msp/msp-catalog.json`, whatever else is in
+ *   the bucket. `music/` has nothing of MSP, so that the artist can take that folder to another place as it is.
  * - HOME is the artist's own domain, once it is connected. The free address (workers.dev) then leads there
  *   for good (301), so that the apps follow the test song. Podcast Index changes its entry on a 301.
  * - UPLOAD_UNTIL ends an upload key, because MSP keeps no sign-in with which it could take the key away.
@@ -13,7 +14,7 @@
  */
 export const MUSIC_WORKER = String.raw`
 const TYPES = { mp3: 'audio/mpeg', m4a: 'audio/mp4', flac: 'audio/flac', ogg: 'audio/ogg', opus: 'audio/ogg', jpg: 'image/jpeg', png: 'image/png', xml: 'application/rss+xml; charset=utf-8', json: 'application/json' };
-const NAME = /^music\/(?:\w[\w.-]{0,150}\/)?\w[\w.-]{0,150}\.([a-z0-9]{3,4})$/;
+const NAME = /^(?:music\/(?:\w[\w.-]{0,150}\/)?\w[\w.-]{0,150}|msp\/msp-catalog(?=\.json$))\.([a-z0-9]{3,4})$/;
 
 const digest = async text => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
 async function mayWrite(request, env) {

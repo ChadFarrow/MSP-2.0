@@ -203,21 +203,23 @@ describe('the ZIP', () => {
   const bytesOf = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
   const zipped = async (music: Music) => (await makeZip(music.entries, music.last!)).blob;
 
-  it('holds one folder, with every file at its address', async () => {
+  it('holds the music in one folder, with every file at its address and nothing of MSP', async () => {
     const music = await catalogOf(await album(), await single());
     const files = unzipSync(await bytesOf(await zipped(music)));
-    expect(Object.keys(files).filter(path => path !== `music/${CATALOG_FILE}`).map(path => `https://nora.example/${path}`).sort()).toEqual(pendingFiles(music.last!).map(({ url }) => url).sort());
+    expect(Object.keys(files).filter(path => !path.startsWith('music/'))).toEqual([`msp/${CATALOG_FILE}`]);
+    expect(Object.keys(files).filter(path => path.startsWith('music/')).map(path => `https://nora.example/${path}`).sort()).toEqual(pendingFiles(music.last!).map(({ url }) => url).sort());
     expect(files['music/small_hours/02-slow-train.mp3']).toEqual(await bytesOf(music.entries[1].r.songs[1].file));
     expect(strFromU8(files['music/artist-page.xml'])).toBe(artistPageXml(music.last!.releases, music.last!.changedAt));
   });
 
-  it.each(['the ZIP', 'the folder', 'a ZIP that a computer packed again'])('opens again from %s, with nothing changed', async from => {
+  it.each(['the ZIP', 'the folder', 'the folder, chosen itself', 'an older copy, with the list in the music folder', 'a ZIP that a computer packed again'])('opens again from %s, with nothing changed', async from => {
     pictures();
     const music = await catalogOf(await album({ title: 'Vol. 2: Où?', about: 'Late.', supportUrl: 'https://ko-fi.com/nora' }), await single({ about: '' }));
     const zip = await zipped(music);
     const plain = unzipSync(await bytesOf(zip));
     const given: Given[] = from === 'the ZIP' ? await unzip(zip)
       : from === 'the folder' ? Object.entries(plain).map(([path, bytes]) => ({ path: `/nora-music/${path}`, file: new File([new Uint8Array(bytes)], path.split('/').pop()!) }))
+        : from !== 'a ZIP that a computer packed again' ? Object.entries(plain).map(([path, bytes]) => ({ path: from.startsWith('an older') ? path.replace(/^msp\//, 'music/') : path, file: new File([new Uint8Array(bytes)], path.split('/').pop()!) }))
         : await unzip(new Blob([new Uint8Array(zipSync({ ...plain, '__MACOSX/music/._cover.png': new Uint8Array(3) }, { level: 6 }))]));
     const opened = await openMusic(given);
     if (!opened || !('music' in opened)) throw new Error(JSON.stringify(opened));
@@ -241,7 +243,8 @@ describe('the ZIP', () => {
     pictures();
     const files = await unzip(await zipped(await catalogOf(await album())));
     expect(await openMusic(files.filter(({ path }) => !path.includes('02-')))).toEqual({ problem: expect.stringContaining('small_hours/02-slow-train.mp3') });
-    expect(await openMusic(files.filter(({ path }) => !path.endsWith('.json')))).toBeNull();
+    expect(await openMusic(files.filter(({ path }) => !path.endsWith('.json')))).toEqual({ problem: expect.stringContaining('only a part of your copy') });
+    expect(await openMusic(files.filter(({ path }) => path.endsWith('.mp3')))).toBeNull();
     await expect(unzip(new Blob(['no ZIP at all']))).rejects.toThrow();
   });
 

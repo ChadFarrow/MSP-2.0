@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { askable, checkSupport, missingSupport } from './supportCheck';
+import { askable, checkSupport, domainProblem, missingSupport } from './supportCheck';
 
 const fetchIs = (answer: (url: string) => unknown) => {
   const mock = vi.fn(async (url: string) => new Response(JSON.stringify(answer(String(url)))));
@@ -25,6 +25,21 @@ describe('the support check of "Add your songs"', () => {
     expect(await checkSupport('address', 'b@a.example')).toBe('unknown');
     expect(await checkSupport('address', 'b@a.example')).toBe('unknown');
     expect(mock).toHaveBeenCalledTimes(3);
+  });
+
+  it('says where a domain is only when that is a problem', async () => {
+    const mock = fetchIs(url => ({ found: url.includes('typo') ? 'no' : url.includes('else') ? 'elsewhere' : 'yes' }));
+    expect(await domainProblem(' https://www.Typo.band/ ')).toBe('no');
+    expect(mock.mock.calls[0][0]).toBe('/api/support-check?domain=typo.band');
+    expect(await domainProblem('else.band')).toBe('elsewhere');
+    expect(await domainProblem('zxq-7.band')).toBeNull();
+    // Again, because a new domain can be there now.
+    await domainProblem('typo.band');
+    expect(mock).toHaveBeenCalledTimes(4);
+    for (const typed of ['', 'typo', 'my typo']) expect(await domainProblem(typed)).toBeNull();
+    expect(mock).toHaveBeenCalledTimes(4);
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    expect(await domainProblem('typo.band')).toBeNull();
   });
 
   it('is "unknown" when MSP cannot ask', async () => {

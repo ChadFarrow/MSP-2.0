@@ -16,6 +16,8 @@ interface MusicStepProps {
   saved: boolean;
   /** The first page that still needs something. */
   next: string;
+  /** Asks to put the changes online. Undefined: there is nothing to put online, or something is in the way. */
+  update?: () => void;
   add: (files: File[]) => void;
   takeOut: (guid: string) => void;
   forget: () => void;
@@ -30,8 +32,8 @@ function state({ base, r }: Entry, now: Catalog | null): { text: string; look: s
   return { text: base.told.release !== 'no' ? 'Changed' : 'The apps do not know it yet', look: 'new' };
 }
 
-/** Everything of the artist: change a release, add one, take one out. */
-export function MusicStep({ entries, now, direct, oneSong, saved, next, add, takeOut, forget }: MusicStepProps) {
+/** Everything of the artist: open a release, add one, take one out. */
+export function MusicStep({ entries, now, direct, oneSong, saved, next, update, add, takeOut, forget }: MusicStepProps) {
   return (
     <>
       <p>{direct ? (saved ? 'All of this is in your storage.' : 'This browser holds your changes. They are not in your storage yet.') : saved ? 'All of this is in your last ZIP file.' : 'This browser holds your changes. They are not in a ZIP file yet.'}</p>
@@ -42,14 +44,14 @@ export function MusicStep({ entries, now, direct, oneSong, saved, next, add, tak
           const { text, look } = state(entry, now);
           return (
             <li key={base.releaseFeedGuid}>
-              {r.cover ? <img className="drop-thumb" src={r.cover.url} alt="" /> : <span className="drop-thumb drop-no-cover">No art</span>}
+              <a href={`#songs/${base.releaseFeedGuid}`} tabIndex={-1} aria-hidden="true">{r.cover ? <img className="drop-thumb" src={r.cover.url} alt="" /> : <span className="drop-thumb drop-no-cover">No art</span>}</a>
               <div className="drop-release-words">
-                <h2>{name}</h2>
+                <h2><a href={`#songs/${base.releaseFeedGuid}`}>{name}</a></h2>
                 <p>{isAlbum(r) ? `Album, ${plural(r.songs.length, 'song')}` : 'Song'}, {clock(r.songs.reduce((sum, song) => sum + song.seconds, 0))}</p>
                 <p className={`drop-state drop-state-${look}`}>{text}</p>
               </div>
               <div className="drop-row">
-                <a className="btn btn-secondary" href={`#songs/${base.releaseFeedGuid}`} aria-label={`Change: ${name}`}>Change</a>
+                <a className="btn btn-secondary" href={`#songs/${base.releaseFeedGuid}`} aria-label={`View: ${name}`}>View</a>
                 <button type="button" className="btn btn-secondary" onClick={() => takeOut(base.releaseFeedGuid)} aria-label={`Take out: ${name}`}>Take out</button>
               </div>
             </li>
@@ -69,7 +71,7 @@ export function MusicStep({ entries, now, direct, oneSong, saved, next, add, tak
         )}
       </section>
       <div className="start-nav">
-        <a className="btn btn-primary" href={next}>{now ? saved ? now.told !== 'no' && now.releases.every(draft => draft.told.release !== 'no') ? 'See your links' : 'See if it is online' : 'Save and put it online' : 'See what is missing'}</a>
+        {update ? <button type="button" className="btn btn-primary" onClick={update}>Put my changes online</button> : <a className="btn btn-primary" href={next}>{now ? saved ? now.told !== 'no' && now.releases.every(draft => draft.told.release !== 'no') ? 'See your links' : 'See if it is online' : 'Save and put it online' : 'See what is missing'}</a>}
       </div>
       <p className="start-hint drop-forget">Not your computer? <button type="button" className="start-link" onClick={forget}>Take my music out of this browser</button></p>
     </>

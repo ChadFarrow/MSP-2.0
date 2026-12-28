@@ -25,6 +25,10 @@ interface OnlineStepProps {
   link: StorageLink;
   /** Does this browser keep the music? */
   kept: boolean;
+  /** The artist said yes to all the steps: they run by themselves. A problem stops them, and the page shows it. */
+  auto: boolean;
+  /** They run now: not a second time without a new yes. */
+  onAuto: () => void;
   /** Puts everything in the artist's storage, and answers with what is there now. */
   send: (onStart: (files: ReturnType<typeof musicFiles>) => void, onChange: (now: Sending) => void) => Promise<Catalog>;
   setTold: (catalog: Catalog, told: Record<string, Told>) => void;
@@ -46,7 +50,7 @@ const NOT_THERE = 'This file is not in your storage, or it is an older one. Wait
 const versionOf = (files: ReturnType<typeof pendingFiles>): string => files.map(({ url, draft }) => `${url} ${draft.changedAt}`).join(' ');
 
 /** Bring the folder online (MSP sends it, or the artist uploads the ZIP), check it, tell the apps. */
-export function OnlineStep({ catalog, taken, look, before, download, link, kept, send, setTold }: OnlineStepProps) {
+export function OnlineStep({ catalog, taken, look, before, download, link, kept, auto, onAuto, send, setTold }: OnlineStepProps) {
   const files = pendingFiles(catalog);
   const { releases } = catalog;
   const { folderUrl } = releases[0];
@@ -94,10 +98,10 @@ export function OnlineStep({ catalog, taken, look, before, download, link, kept,
   };
   const actAsIf = () => setFound({ version, checks: Object.fromEntries(files.map(({ url }) => [url, { state: 'ok' as const }])) });
   /** `about`: what is online now. After sending, the page itself shows it only a moment later. */
-  const check = async (about = catalog) => {
+  const check = async (about = catalog): Promise<boolean> => {
     if (about === catalog && (!taken || look)) {
       actAsIf();
-      return;
+      return true;
     }
     const run = ++latest.current;
     const these = pendingFiles(about);
@@ -105,12 +109,16 @@ export function OnlineStep({ catalog, taken, look, before, download, link, kept,
     setBusy('check');
     setAnswer(null);
     setFound({ version: its, checks: {} });
+    const states: Record<string, FileCheck['state']> = {};
     await checkOnline(these, (url, result) => {
+      states[url] = result.state;
       if (run === latest.current) setFound(now => ({ version: its, checks: { ...now.checks, [url]: result } }));
     }, { probe: probeLink });
     setBusy(null);
+    return run === latest.current && these.every(({ url }) => states[url] === 'ok');
   };
-  const sendAll = async () => {
+  /** What is in the storage now, when every file there is right. */
+  const sendAll = async (): Promise<Catalog | null> => {
     setBusy('send');
     setSendProblem('');
     let there: Catalog | null = null;
@@ -124,7 +132,7 @@ export function OnlineStep({ catalog, taken, look, before, download, link, kept,
     }
     setSending(null);
     setBusy(null);
-    if (there) await check(there);
+    return there && (await check(there)) ? there : null;
   };
   useEffect(() => {
     if (busy !== 'send') return;
@@ -132,18 +140,29 @@ export function OnlineStep({ catalog, taken, look, before, download, link, kept,
     window.addEventListener('beforeunload', stop);
     return () => window.removeEventListener('beforeunload', stop);
   }, [busy]);
-  const tell = async () => {
-    if (!canTell) {
+  /** `about`: what was sent and checked a moment ago, when the steps run by themselves. */
+  const tell = async (about = catalog) => {
+    if (about === catalog && !canTell) {
       window.location.hash = 'done';
       return;
     }
+    const these = about === catalog ? files : pendingFiles(about);
     setBusy('tell');
     setAnswer(null);
-    const { told, problem } = await announce(files, unread, said?.force ?? null);
-    if (problem) setAnswer({ version, force: problem.canForce ? problem.url : null, message: problem.message });
+    const { told, problem } = await announce(these, about === catalog ? unread : [], about === catalog ? said?.force ?? null : null);
+    if (problem) setAnswer({ version: versionOf(these), force: problem.canForce ? problem.url : null, message: problem.message });
     setBusy(null);
-    setTold(catalog, told);
+    setTold(about, told);
   };
+  const begun = useRef(false);
+  useEffect(() => {
+    if (!auto || begun.current) return;
+    begun.current = true;
+    onAuto();
+    void sendAll().then(there => (there ? tell(there) : undefined));
+    // Once, for one yes: a new yes opens this page again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto]);
 
   return (
     <ol className="drop-do">

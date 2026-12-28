@@ -12,8 +12,8 @@ export interface StorageLink {
   /** The domain as typed. Empty: MSP takes the one that is connected already, or the free address. */
   domain: string;
   setDomain: (domain: string) => void;
-  /** `address`: the host of the storage that the music has now. Without it, what is typed. */
-  connect: (address?: string) => void;
+  /** `address`: the host of the storage that the music has now. Without it, what is typed. `update`: go on with the update after the sign-in. */
+  connect: (address?: string, update?: boolean) => void;
   /** The key is too old. */
   drop: () => void;
 }
@@ -23,7 +23,7 @@ let answer: ReturnType<typeof takeAnswer> | undefined;
 const firstAnswer = () => (answer === undefined ? (answer = takeAnswer()) : answer);
 
 /** The connection to the artist's own Cloudflare storage. `artist`: null while the music is still being opened. */
-export function useStorage(artist: string | null, onBack: () => void, onStorage: (storage: Storage) => void): StorageLink {
+export function useStorage(artist: string | null, onBack: () => void, onStorage: (storage: Storage, update: boolean) => void): StorageLink {
   const [client, setClient] = useState<Client | null>();
   const [back] = useState(firstAnswer);
   const [busy, setBusy] = useState<StorageLink['busy']>(back && 'code' in back ? 'making' : null);
@@ -48,13 +48,13 @@ export function useStorage(artist: string | null, onBack: () => void, onStorage:
       }
       setStorage(result.storage);
       setTyped('');
-      onStorage(result.storage);
+      onStorage(result.storage, given.update === true);
     });
     // Once, when the music is open: the other values are those of that moment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
 
-  const connect = useCallback((address?: string) => {
+  const connect = useCallback((address?: string, update = false) => {
     if (!client) return;
     const wanted = address ?? (domain.trim() ? plainDomain(domain) : '');
     if (wanted === null) {
@@ -63,7 +63,7 @@ export function useStorage(artist: string | null, onBack: () => void, onStorage:
     }
     setBusy('leaving');
     setProblem('');
-    signInUrl(client, wanted).then(url => window.location.assign(url), () => {
+    signInUrl(client, wanted, update).then(url => window.location.assign(url), () => {
       setBusy(null);
       setProblem('This browser did not open the sign-in page. Allow this website to store data, then try again.');
     });

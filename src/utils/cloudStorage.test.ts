@@ -71,6 +71,15 @@ describe('the sign-in', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
   const begin = async () => new URL(await signInUrl({ clientId: 'c1', scopes: 'a b' })).searchParams;
 
+  it('remembers a yes to an update, and only a yes', async () => {
+    for (const update of [true, false]) {
+      const asked = new URL(await signInUrl({ clientId: 'c1', scopes: 'a' }, 'music.nora.com', update)).searchParams;
+      expect(asked.has('update')).toBe(false);
+      search = `?code=c0de&state=${asked.get('state')}`;
+      expect((takeAnswer() as { update?: true }).update).toBe(update || undefined);
+    }
+  });
+
   it('comes back with the proof that this browser asked, one time only', async () => {
     const asked = await begin();
     expect(Object.fromEntries(asked)).toMatchObject({ client_id: 'c1', redirect_uri: 'https://musicsideproject.com/add', scope: 'a b', code_challenge_method: 'S256' });

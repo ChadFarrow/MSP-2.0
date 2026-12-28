@@ -44,18 +44,18 @@ const random = (): string => base64url(crypto.getRandomValues(new Uint8Array(32)
 const redirect = (): string => `${window.location.origin}/add`;
 
 /** The address of Cloudflare's sign-in page. The page goes there next. */
-export async function signInUrl({ clientId, scopes }: Client, domain = ''): Promise<string> {
+export async function signInUrl({ clientId, scopes }: Client, domain = '', update = false): Promise<string> {
   const state = random();
   const verifier = random();
-  sessionStorage.setItem(PENDING, JSON.stringify({ state, verifier, domain }));
+  sessionStorage.setItem(PENDING, JSON.stringify({ state, verifier, domain, ...(update ? { update } : {}) }));
   const challenge = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
   return `${SIGN_IN}?${new URLSearchParams({
     response_type: 'code', client_id: clientId, redirect_uri: redirect(), scope: scopes, state, code_challenge: challenge, code_challenge_method: 'S256'
   })}`;
 }
 
-/** `domain`: what the artist typed before the sign-in, or ''. */
-export interface SignInAnswer { code: string; verifier: string; domain: string }
+/** `domain`: what the artist typed before the sign-in, or ''. `update`: they said yes to putting their changes online, and only the sign-in was missing. */
+export interface SignInAnswer { code: string; verifier: string; domain: string; update?: true }
 
 /**
  * What Cloudflare sent back in the address, or null when this is no return from there. Takes it out of
@@ -67,14 +67,14 @@ export function takeAnswer(): SignInAnswer | { problem: string; domain: string }
   const code = params.get('code');
   if (!params.has('state') || (!code && !params.has('error'))) return null;
   window.history.replaceState(null, '', `${window.location.pathname}${window.location.hash}`);
-  let pending: { state?: unknown; verifier?: unknown; domain?: unknown } | null = null;
+  let pending: { state?: unknown; verifier?: unknown; domain?: unknown; update?: unknown } | null = null;
   try {
     pending = JSON.parse(sessionStorage.getItem(PENDING) ?? 'null');
     sessionStorage.removeItem(PENDING);
   } catch { /* as if nothing was asked */ }
   const domain = typeof pending?.domain === 'string' ? pending.domain : '';
   if (!pending || pending.state !== params.get('state') || typeof pending.verifier !== 'string') return { problem: PROBLEMS.expired, domain };
-  return code ? { code, verifier: pending.verifier, domain } : { domain, problem: params.get('error') === 'access_denied' ? 'You stopped on the page of Cloudflare. Nothing changed there.' : PROBLEMS.refused };
+  return code ? { code, verifier: pending.verifier, domain, ...(pending.update === true ? { update: true as const } : {}) } : { domain, problem: params.get('error') === 'access_denied' ? 'You stopped on the page of Cloudflare. Nothing changed there.' : PROBLEMS.refused };
 }
 
 const PROBLEMS: Record<string, string> = {

@@ -190,7 +190,7 @@ export function OnlineStep({ catalog, taken, before, download, link, kept, send,
       </li>
       <li>
         <h2>Tell the music apps</h2>
-        <p>Your music is then on its way to StableKraft, Fountain, Podtunes, V4V Music and other apps.</p>
+        <p>Your music is then on its way to Fountain, Podtunes, StableKraft, V4V Music and other apps.</p>
         <button type="button" className={`btn ${canTell ? 'btn-primary' : 'btn-secondary'}`} disabled={!canTell || busy !== null} onClick={() => void tell()}>
           {busy === 'tell' ? 'Telling the music apps…' : canTell && (unread.length || said?.force) ? 'Tell the music apps anyway' : 'Tell the music apps'}
         </button>

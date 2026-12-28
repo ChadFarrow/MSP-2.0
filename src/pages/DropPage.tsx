@@ -436,8 +436,11 @@ export function DropPage() {
 
   return (
     <div className="start-page" {...(kept === 'other' ? {} : drop)}>
-      <p className="drop-preview"><strong>Preview.</strong> MSP sends your songs only to your own Cloudflare storage, when you connect it. It tells the music apps only for the test on hostmyownmusic.com. Every page opens, also with empty fields:{' '}
-        <span className="drop-pages">{PAGES.map(one => <a key={one.hash} href={`#${one.hash}`} aria-current={(view === 'place' ? one.hash === (guid === 'ready' || guid === 'back' ? `place/${guid}` : 'place') : one.hash.split('/')[0] === view) ? 'page' : undefined}>{one.name}</a>)}<a href="/start/r2">Cloudflare guide</a></span></p>
+      {/* Not on the site's own domain: there it only confuses (Chad, 2026-12-28). */}
+      {window.location.hostname !== 'hostmyownmusic.com' && (
+        <p className="drop-preview"><strong>Preview.</strong> MSP sends your songs only to your own Cloudflare storage, when you connect it. It tells the music apps only for the test on hostmyownmusic.com. Every page opens, also with empty fields:{' '}
+          <span className="drop-pages">{PAGES.map(one => <a key={one.hash} href={`#${one.hash}`} aria-current={(view === 'place' ? one.hash === (guid === 'ready' || guid === 'back' ? `place/${guid}` : 'place') : one.hash.split('/')[0] === view) ? 'page' : undefined}>{one.name}</a>)}<a href="/start/r2">Cloudflare guide</a></span></p>
+      )}
       {loading ? <main className="start-main">{brand}<p className="drop-busy" role="status">Opening your music…</p></main> : kept === 'other' ? (
         <main className="start-main">
           {brand}

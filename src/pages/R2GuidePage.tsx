@@ -47,7 +47,8 @@ export function R2GuidePage() {
           <ul>
             <li>About 15 minutes.</li>
             <li>A card or PayPal. The storage is free, but Cloudflare asks for a way to pay.</li>
-            <li>For more than one song: a domain of your own, often for $10 to $15 a year. You buy it here, in step 2.</li>
+            <li>No domain, if you only want to test. With Cloudflare you can put one song online for free, and see how everything works.</li>
+            <li>For more than one song: a domain of your own, often for $10 to $15 a year. You buy it at Cloudflare, in step 2 or later.</li>
           </ul>
         </section>
 
@@ -113,10 +114,8 @@ export function R2GuidePage() {
           <p>Then your test song has a free address. When you want to add all your music, give your storage a domain:</p>
           <ol>
             <li><a href="#domain">Buy a domain</a>, as above. Use the same Cloudflare account.</li>
-            <li>Open <a href="/add#place">your storage</a> in MSP, in the same browser as before.</li>
-            <li>Type your domain, and choose <strong>Sign in to Cloudflare</strong>.</li>
-            <li>Choose <strong>Send my music</strong>. Your song is there already, so this is quick.</li>
-            <li>Choose <strong>Tell the music apps</strong>. MSP tells them that your song moved.</li>
+            <li>Open <a href="/add#place/ready">the sign-in</a> in MSP, on any computer. Type your domain, and sign in to Cloudflare. MSP opens your song.</li>
+            <li>Put your music online again. Your song is in your storage already, so this is quick. MSP then tells the music apps that your song moved.</li>
           </ol>
           <p>From then on, your free address leads to your domain, so the apps find your song there. Now you can add all your songs.</p>
         </section>

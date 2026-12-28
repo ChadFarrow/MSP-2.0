@@ -100,6 +100,8 @@ export function DropPage() {
   const [confirming, setConfirming] = useState(false);
   /** The artist said yes to it: the page "Put it online" does all its steps by itself, one time. */
   const [auto, setAuto] = useState(false);
+  /** What MSP says after a sign-out, until the next page. */
+  const [left, setLeft] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
   const keepNotes = useRef(false);
   const latest = useRef(music);
@@ -232,14 +234,20 @@ export function DropPage() {
     // The yes was for the storage that the music has. Another one is a move, which the artist looks at first.
     if (update && musicFolderUrl(made) === musicFolderUrl(site)) setAuto(true);
     goTo(update ? 'online' : afterPlace(latest.current.entries));
-  });
+  }, () => setLeft('MSP signed you out, because nobody used this page for 30 minutes. Your music stays as it is. Sign in again when you want to put something online.'));
+  const signOut = async () => {
+    heading.current?.focus({ preventScroll: true });
+    const ended = await link.signOut();
+    setLeft(`You are signed out. ${ended ? 'MSP can no longer put anything in your storage.' : 'MSP could not reach your storage, so the key of this page ends by itself, within 12 hours.'} Your music stays as it is. Not your computer? Sign out on the Cloudflare website too.`);
+  };
   const send = async (onStart: (files: MusicFile[]) => void, onChange: (now: Sending) => void) => {
     // An artist with two accounts can sign in to the other one: its storage has another address.
     if (!link.storage || musicFolderUrl(link.storage.site) !== musicFolderUrl(site)) throw new SendError('connect');
     const taking = takeCatalog(latest.current);
     const files = musicFiles(latest.current.entries, taking);
     onStart(files);
-    await sendMusic(files, link.storage, onChange);
+    const { storage } = link;
+    await link.during(() => sendMusic(files, storage, onChange));
     setMusic(before => settle(before, taking));
     return taking;
   };
@@ -266,6 +274,7 @@ export function DropPage() {
       : taken ? 'Take your music out of this browser? You can open it again from your ZIP file.'
         : `Take your music out of this browser? You changed something that is ${direct ? 'not in your storage' : 'in no ZIP file'} yet. That is lost.`;
     if (!sample && !window.confirm(question)) return;
+    void link.signOut();
     setMusic(NO_MUSIC);
     setNotes([]);
     goTo('');
@@ -275,6 +284,7 @@ export function DropPage() {
     const onHash = () => { 
       setHash(window.location.hash.slice(1));
       setPicking(null);
+      setLeft('');
       // What MSP said about the files goes with them to their page.
       if (!keepNotes.current) setNotes([]);
       keepNotes.current = false;
@@ -360,7 +370,12 @@ export function DropPage() {
     <header className={big ? 'drop-brand drop-brand-big' : 'drop-brand'}>
       <img src={mspLogo} alt="" width={big ? 88 : 44} height={big ? 88 : 44} />
       <span>Music Side Project</span>
-      {entries.length > 0 && view !== 'music' && !first && <a href="#music">Your music</a>}
+      {(link.storage || (entries.length > 0 && !first)) && (
+        <span className="drop-brand-links">
+          {entries.length > 0 && view !== 'music' && !first && <a href="#music">Your music</a>}
+          {link.storage && !link.sending && <button type="button" className="start-link" onClick={() => void signOut()}>Sign out</button>}
+        </span>
+      )}
     </header>
   );
 
@@ -376,6 +391,7 @@ export function DropPage() {
       ) : (
         <main className={view === 'start' ? 'drop-main' : 'start-main'}>
           {!big && brand}
+          <div role="status">{left && <p className="start-note">{left}</p>}</div>
           {first && step >= 0 && (
             <ol className="start-steps drop-steps" aria-label="Steps">
               {STEPS.map((one, i) => (

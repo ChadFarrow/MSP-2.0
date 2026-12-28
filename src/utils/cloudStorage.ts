@@ -104,6 +104,10 @@ export async function makeStorage({ code, verifier, domain }: SignInAnswer, arti
   }
 }
 
+/** The key ends now, not only on this page: the program in the storage takes it no more. False: it did not hear that, and the key ends by itself (KEY_LIFE_MS in api/_utils/cloudflare.ts). */
+export const endKey = ({ site, key }: Storage): Promise<boolean> =>
+  fetch(`${site}/msp/sign-out`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: key, keepalive: true, signal: AbortSignal.timeout(10_000) }).then(({ ok }) => ok, () => false);
+
 /** `connect`: the key is too old. The other two can go away by themselves. */
 export class SendError extends Error {
   readonly why: 'address' | 'connect' | 'upload';

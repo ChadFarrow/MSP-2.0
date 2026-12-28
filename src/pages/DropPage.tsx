@@ -21,6 +21,7 @@ import { UpdateDialog } from './drop/UpdateDialog';
 import { StartAlbum, StartMore, StartView } from './drop/StartView';
 import { blankEntry, lookCatalog, PAGES } from './drop/look';
 import { useMusic } from './drop/useMusic';
+import { keepAwake } from '../utils/keepAwake';
 import { useStorage } from './drop/useStorage';
 import './start.css';
 import './drop/drop.css';
@@ -294,7 +295,7 @@ export function DropPage() {
       return files;
     };
     const planned = () => plan().catch(error => { throw error instanceof KeepError ? new SendError(error.why, error.message) : new SendError('upload'); });
-    await link.during(() => sendMusic(planned, storage, onChange));
+    await link.during(() => keepAwake(() => sendMusic(planned, storage, onChange)));
     const sent = taking!;
     setMusic(before => letGo(settle(before, sent), sent));
     return sent;

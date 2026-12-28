@@ -62,11 +62,11 @@ describe('readFiles', () => {
   });
 
   it('puts the songs in the order of their numbers, and says what it left out', async () => {
-    const files = [mp3('10 Ten.mp3', 2), mp3('2 Two.mp3', 3), mp3('01_first_light.mp3'), new File(['x'], 'notes.txt'), new File(['x'], '.DS_Store'), new File(['x'], '._01.mp3')];
+    const files = [mp3('10 Ten.mp3', 2), mp3('2 Two.mp3', 3), mp3('01_first_light.mp3'), new File(['x'], 'IMG_0412.HEIC', { type: 'image/heic' }), new File(['x'], '.DS_Store'), new File(['x'], '._01.mp3')];
     const { songs, notes } = await readFiles(files, []);
     expect(songs.map(song => song.title)).toEqual(['First light', 'Two', 'Ten']);
     expect(songs.every(song => song.guessed && song.seconds > 1)).toBe(true);
-    expect(notes).toEqual([expect.stringMatching(/^Left out: notes\.txt\./)]);
+    expect(notes).toEqual([expect.stringMatching(/^Left out: IMG_0412\.HEIC\. Use MP3 for songs, and JPG or PNG for art\./)]);
   });
 
   it('takes a song only once', async () => {

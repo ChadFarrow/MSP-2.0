@@ -43,6 +43,7 @@ const NO_RELEASE = createStartDraft('en');
 const problems = (r: DropRelease, base: Music['entries'][number]['base']): string[] => [...missingFields(r), ...Object.keys(supportProblems(r, base))];
 
 const NOT_FOUND = {
+  website: 'There is no page at the address of your website.',
   supportUrl: 'There is no page at your support link.',
   lightningAddress: 'MSP does not find your Lightning address.'
 };
@@ -294,7 +295,7 @@ export function DropPage() {
   }, [title, page, loading]);
 
   const missing = shown ? problems(shown.r, shown.base) : [];
-  const support = shown && view === 'songs' ? `${page} ${shown.r.supportUrl} ${shown.r.lightning}` : '';
+  const support = shown && view === 'songs' ? `${page} ${shown.r.website} ${shown.r.supportUrl} ${shown.r.lightning}` : '';
   const doubted = doubt && doubt.about === support ? doubt.field : null;
   const submit = async (event: FormEvent) => {
     event.preventDefault();

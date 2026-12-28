@@ -35,10 +35,11 @@ describe('the support check of "Add your songs"', () => {
 
   it('names the field that is wrong, and is silent for empty fields', async () => {
     const mock = fetchIs(url => ({ found: url.includes('gone') ? 'no' : 'yes' }));
-    expect(await missingSupport({ supportUrl: '', lightning: '' })).toBeNull();
+    expect(await missingSupport({ website: '', supportUrl: '', lightning: '' })).toBeNull();
     expect(mock).not.toHaveBeenCalled();
-    expect(await missingSupport({ supportUrl: 'https://a.example/gone', lightning: 'ok@a.example' })).toBe('supportUrl');
-    expect(await missingSupport({ supportUrl: 'https://a.example/ok', lightning: 'gone@a.example' })).toBe('lightningAddress');
-    expect(await missingSupport({ supportUrl: 'https://a.example/ok', lightning: 'ok@a.example' })).toBeNull();
+    expect(await missingSupport({ website: '', supportUrl: 'https://a.example/gone', lightning: 'ok@a.example' })).toBe('supportUrl');
+    expect(await missingSupport({ website: '', supportUrl: 'https://a.example/ok', lightning: 'gone@a.example' })).toBe('lightningAddress');
+    expect(await missingSupport({ website: '', supportUrl: 'https://a.example/ok', lightning: 'ok@a.example' })).toBeNull();
+    expect(await missingSupport({ website: 'a.example/gone', supportUrl: 'https://a.example/gone', lightning: '' })).toBe('website');
   });
 });

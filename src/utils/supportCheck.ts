@@ -1,8 +1,7 @@
 import { apiFetch } from './api';
 import { isLightningAddress } from './addressUtils';
-import type { DropRelease } from './dropRelease';
+import { webAddress, type DropRelease } from './dropRelease';
 import { isWebAddress, ownAddress } from './startFeeds';
-import { normalizeFeedUrl } from './urlValidation';
 
 /** What /api/support-check says. `unknown`: the site is down, or it does not say. */
 export type Found = 'yes' | 'no' | 'unknown';
@@ -11,7 +10,7 @@ export type SupportKind = 'url' | 'address';
 /** What to ask for, as the feed gets it. Empty when it is no address yet: then there is nothing to ask. */
 export function askable(kind: SupportKind, typed: string): string {
   if (kind === 'url') {
-    const url = normalizeFeedUrl(typed);
+    const url = webAddress(typed);
     return isWebAddress(url) ? url : '';
   }
   const address = ownAddress({ lightningAddress: typed });
@@ -42,8 +41,8 @@ export function checkSupport(kind: SupportKind, value: string): Promise<Found> {
 }
 
 /** The field that names something that does not exist, or null. */
-export async function missingSupport(r: Pick<DropRelease, 'supportUrl' | 'lightning'>): Promise<'supportUrl' | 'lightningAddress' | null> {
-  const [url, address] = [askable('url', r.supportUrl), askable('address', r.lightning)];
-  const [page, wallet] = await Promise.all([url ? checkSupport('url', url) : null, address ? checkSupport('address', address) : null]);
-  return page === 'no' ? 'supportUrl' : wallet === 'no' ? 'lightningAddress' : null;
+export async function missingSupport(r: Pick<DropRelease, 'website' | 'supportUrl' | 'lightning'>): Promise<'website' | 'supportUrl' | 'lightningAddress' | null> {
+  const ask = (kind: SupportKind, typed: string) => { const value = askable(kind, typed); return value ? checkSupport(kind, value) : null; };
+  const [site, page, wallet] = await Promise.all([ask('url', r.website), ask('url', r.supportUrl), ask('address', r.lightning)]);
+  return site === 'no' ? 'website' : page === 'no' ? 'supportUrl' : wallet === 'no' ? 'lightningAddress' : null;
 }

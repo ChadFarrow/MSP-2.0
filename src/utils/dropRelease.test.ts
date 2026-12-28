@@ -2,7 +2,7 @@ import { strFromU8, unzipSync, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fromFileName, MAX_FILE_BYTES, readFiles, withFound } from './dropFiles';
 import { artistPageXml, CATALOG_FILE, changeRelease, newEntry, NO_MUSIC, readCatalog, sameContent, settle, takeCatalog, withTold, type Music } from './dropCatalog';
-import { emptyRelease, isTaken, missingFields, musicFolderUrl, siteProblem, takeDraft, type DropRelease } from './dropRelease';
+import { emptyRelease, isTaken, missingFields, musicFolderUrl, releaseOf, siteProblem, supportProblems, takeDraft, webAddress, type DropRelease } from './dropRelease';
 import { announce, checkOnline, pendingFiles } from './dropOnline';
 import { openMusic, unzip, type Given } from './dropOpen';
 import { makeZip } from './dropZip';
@@ -107,6 +107,24 @@ describe('takeDraft', () => {
     expect(releaseXml).toContain('url="https://nora.example/music/small_hours/01-first-light.mp3"');
     expect(artistXml).toContain('feedUrl="https://nora.example/music/small_hours/small_hours.xml"');
     expect(draft.songs[0].fileSize).toBe(String(417 * 80));
+  });
+
+  it('links the feeds to the website of the band, and keeps it', async () => {
+    const r = await album({ website: ' nora.example/band ', supportUrl: 'ko-fi.com/nora' });
+    const draft = takeDraft(r, base());
+    const { album: feed, publisher } = buildStartFeeds(draft);
+    expect([feed.link, publisher.link, feed.funding[0].url]).toEqual(['https://nora.example/band', 'https://nora.example/band', 'https://ko-fi.com/nora']);
+    expect(releaseOf(draft, r.songs.map(song => song.file), r.cover!).website).toBe('https://nora.example/band');
+    // Never the domain of the storage: it has files, and no page.
+    expect(buildStartFeeds(takeDraft(await album(), base())).album.link).toMatch(/^https:\/\/podcastindex\.org\/podcast\/[0-9a-f-]{36}$/);
+  });
+
+  it('takes a web address without https://, and says what is no address', async () => {
+    expect(['yourband.com', ' https://a.example/x ', 'http://a.example', 'nora', 'nora@a.example', ''].map(webAddress))
+      .toEqual(['https://yourband.com', 'https://a.example/x', 'http://a.example', 'nora', 'nora@a.example', '']);
+    const fields = async (change: Partial<DropRelease>) => Object.keys(supportProblems(await album(change), base()));
+    expect(await fields({ website: 'yourband.com', supportUrl: 'ko-fi.com/nora' })).toEqual([]);
+    expect(await fields({ website: 'my band', supportUrl: 'nora', lightning: 'nora' })).toEqual(['website', 'supportUrl', 'lightningAddress']);
   });
 
   it('makes a single of one song, whatever album its file names', async () => {

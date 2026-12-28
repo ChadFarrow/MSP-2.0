@@ -39,6 +39,8 @@ export interface DropRelease {
   cover: DropCover | null;
   songs: DropSong[];
   language: string;
+  /** The band's own page, as typed. Not `site`: a storage has no page. */
+  website: string;
   supportUrl: string;
   lightning: string;
   /** The artist's website, as typed. The folder MUSIC_FOLDER goes there. */
@@ -46,13 +48,13 @@ export interface DropRelease {
 }
 
 /** What is about the artist, and so the same in every release. */
-export const ARTIST_FIELDS = ['artist', 'supportUrl', 'lightning', 'site'] as const satisfies readonly (keyof DropRelease)[];
+export const ARTIST_FIELDS = ['artist', 'website', 'supportUrl', 'lightning', 'site'] as const satisfies readonly (keyof DropRelease)[];
 
 /** The one folder that the artist uploads, with every release in it. */
 export const MUSIC_FOLDER = 'music';
 
 export const emptyRelease = (base: StartDraft): DropRelease =>
-  ({ artist: '', title: '', about: '', cover: null, songs: [], language: base.language, supportUrl: '', lightning: '', site: '' });
+  ({ artist: '', title: '', about: '', cover: null, songs: [], language: base.language, website: '', supportUrl: '', lightning: '', site: '' });
 
 export const isAlbum = (r: DropRelease): boolean => r.songs.length > 1;
 export const releaseName = (r: DropRelease): string => (isAlbum(r) ? r.title : r.songs[0]?.title ?? '').trim();
@@ -90,6 +92,12 @@ function songFiles(r: DropRelease, base: StartDraft): string[] {
 }
 
 const automaticText = (name: string, artist: string): string => `${name} by ${artist}`;
+
+/** A web address as the feed gets it. "yourband.com" is enough. */
+export function webAddress(typed: string): string {
+  const url = normalizeFeedUrl(typed);
+  return /^[\w-]+(\.[\w-]+)+(?:[/?#]|$)/.test(url) ? `https://${url}` : url;
+}
 
 /** The address of the folder that the artist uploads, or '' for no address. "example.com" is enough. */
 export function musicFolderUrl(site: string): string {
@@ -135,7 +143,8 @@ function mergeDraft(r: DropRelease, base: StartDraft, names: ReadonlySet<string>
     albumTitle: r.title.trim(),
     releaseText: r.about.trim() || automaticText(releaseName(r), artist),
     language: r.language,
-    supportUrl: normalizeFeedUrl(r.supportUrl),
+    website: webAddress(r.website),
+    supportUrl: webAddress(r.supportUrl),
     lightningAddress: r.lightning,
     place: 'folder',
     folderUrl: musicFolderUrl(r.site),
@@ -162,9 +171,11 @@ function mergeDraft(r: DropRelease, base: StartDraft, names: ReadonlySet<string>
   };
 }
 
-/** What is wrong with the support link or the Lightning address, by field. */
+/** What is wrong with the website, the support link or the Lightning address, by field. */
 export function supportProblems(r: DropRelease, base: StartDraft): Record<string, string> {
-  return Object.fromEntries(stepProblems({ ...base, supportUrl: r.supportUrl, lightningAddress: r.lightning }, 'support').map(({ field, message }) => [field, message]));
+  const draft = { ...base, website: webAddress(r.website), supportUrl: webAddress(r.supportUrl), lightningAddress: r.lightning };
+  const problems = [...stepProblems(draft, 'you').filter(({ field }) => field === 'website'), ...stepProblems(draft, 'support')];
+  return Object.fromEntries(problems.map(({ field, message }) => [field, message]));
 }
 
 /** The draft as the download fixes it: file names that stay, and a new date only when the files changed. `names`: the feed files of the other releases. */
@@ -198,6 +209,7 @@ export function releaseOf(draft: StartDraft, songs: File[], cover: DropCover): D
       file: songs[i], url: URL.createObjectURL(songs[i])
     })),
     language: draft.language,
+    website: draft.website,
     supportUrl: draft.supportUrl,
     lightning: draft.lightningAddress,
     site: draft.folderUrl

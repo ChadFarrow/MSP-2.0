@@ -42,7 +42,8 @@ export async function loadMusic(): Promise<Music> {
         r.cover && withFile<typeof r.cover, Blob>(r.cover, coverKey(r.cover)),
         ...r.songs.map(song => withFile<typeof song, File>(song, song.id))
       ]);
-      return { base, r: { ...r, cover, songs: songs as DropSong[] } };
+      // Music from before 2026-12-28 has no `website`.
+      return { base, r: { ...r, website: r.website ?? '', cover, songs: songs as DropSong[] } };
     }));
     return { ...stored, entries };
   } finally {

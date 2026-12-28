@@ -104,6 +104,9 @@ export function SongsStep({ r, set, errors, oneSong, known, add, others }: Songs
       </div>
       <TextField name="about" label={`A few words about the ${noun}`} optional multiline value={r.about}
         placeholder={`${releaseName(r) || 'Your title'} by ${r.artist.trim() || 'your name'}`} onChange={about => set({ about })} />
+      <TextField name="website" label="The band’s website" optional kind="url" placeholder="yourband.com" value={r.website} error={errors.website} onChange={website => set({ website })}
+        hint={`Not the domain that you connected to Cloudflare: it only holds your files.${others ? ' This is for all your releases.' : ''} No website? Leave it empty, and MSP links to your ${noun} at podcastindex.org.`} />
+      {!errors.website && <SupportNote kind="url" value={r.website} />}
       <details className="start-details">
         <summary>Let listeners support you (optional)</summary>
         {others && <p>These two are for all your releases.</p>}

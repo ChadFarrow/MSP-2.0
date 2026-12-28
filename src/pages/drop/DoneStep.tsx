@@ -4,8 +4,8 @@ import { isFreeAddress } from '../../utils/cloudStorage';
 import { isInApps } from '../../utils/inApps';
 import { releaseTitle, startFeedUrls } from '../../utils/startFeeds';
 
-/** The one app that says in public that a link with the GUID of an album works (boostmebitch.com/llms.txt). */
-const listenUrl = (guid: string): string => `https://boostmebitch.com/?album=${guid}`;
+/** The one app that says in public that a link with the GUID of an album works (boostmebuddy.com/llms.txt). */
+const listenUrl = (guid: string): string => `https://www.boostmebuddy.com/?album=${guid}`;
 
 function CopyButton({ text, label, about }: { text: string; label: string; about: string }) {
   const [copied, setCopied] = useState<boolean | null>(null);
@@ -77,7 +77,7 @@ export function DoneStep({ catalog, checkAgain }: { catalog: Catalog; checkAgain
           );
         })}
       </ul>
-      <p className="start-hint">The links open in Boost Me Bitch, a decentralized music app in the browser.</p>
+      <p className="start-hint">The links open in Boost Me Buddy, a decentralized music app in the browser.</p>
       {isFreeAddress(artistPageUrl(catalog)) && <p>Your free address takes one song. For all your music, <a href="#place">connect a domain</a>. Your song then moves there, and you add the rest.</p>}
       <details className="start-details">
         <summary>The addresses that the apps use</summary>

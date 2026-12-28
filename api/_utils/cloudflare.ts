@@ -194,6 +194,8 @@ export interface Storage {
   site: string;
   /** Lets this browser upload for some hours. */
   key: string;
+  /** The program was there before, so the storage can have music. */
+  known: boolean;
 }
 
 /** Safe to repeat: a second time it finds the same storage and only makes a new key. */
@@ -217,5 +219,5 @@ async function setUp(cf: Call, artist: string, domain: string): Promise<Storage>
   await cf('POST', `${account}/workers/scripts/${STORAGE_NAME}/subdomain`, { enabled: true, previews_enabled: false });
   const own = await ownAddress(cf, account, domain);
   if (again || own) await putWorker(cf, account, key, own);
-  return { site: `https://${own ?? `${STORAGE_NAME}.${name}.workers.dev`}`, key };
+  return { site: `https://${own ?? `${STORAGE_NAME}.${name}.workers.dev`}`, key, known: again };
 }

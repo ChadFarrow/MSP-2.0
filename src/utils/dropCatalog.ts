@@ -3,7 +3,7 @@
 import { toFileNamePart } from './downloadName';
 import { isFreeAddress } from './cloudStorage';
 import { formatRFC822Date } from './dateUtils';
-import { ARTIST_FIELDS, emptyRelease, MUSIC_FOLDER, musicFolderUrl, releaseFolder, siteProblem, takeDraft, type DropRelease } from './dropRelease';
+import { ARTIST_FIELDS, emptyRelease, missingFields, MUSIC_FOLDER, musicFolderUrl, releaseFolder, siteProblem, takeDraft, type DropRelease } from './dropRelease';
 import { buildStartFeeds, createStartDraft, readStartDraft, releaseTitle, startFeedUrls, type StartDraft, type Told } from './startFeeds';
 import { generatePublisherRssFeed } from './xmlGenerator';
 
@@ -101,6 +101,22 @@ export const artistChanged = (now: Catalog, last: Catalog | null): boolean => !!
 export function settle(music: Music, catalog: Catalog): Music {
   const drafts = new Map(catalog.releases.map(draft => [draft.releaseFeedGuid, draft]));
   return { ...music, last: catalog, entries: music.entries.map(entry => ({ ...entry, base: drafts.get(entry.base.releaseFeedGuid) ?? entry.base })) };
+}
+
+/** Is all of it in the storage, as it is on the page? A song that still has its file here can come from a ZIP that was never sent. */
+export const isSaved = (music: Music): boolean => music.entries.length > 0
+  && music.entries.every(({ r }) => missingFields(r).length === 0 && r.songs.every(({ file }) => !(file instanceof Blob)))
+  && sameContent(takeCatalog(music), music.last);
+
+/** The songs that the storage has need no place in this browser (Chad, 2026-12-28). They play from there. */
+export function letGo(music: Music, { releases }: Catalog): Music {
+  const there = new Map(releases.flatMap(({ songs }) => songs).map(({ guid, mp3Url, fileSize }) => [guid, { name: mp3Url.split('/').pop()!, size: Number(fileSize), at: mp3Url }]));
+  return {
+    ...music,
+    entries: music.entries.map(({ base, r }) => ({
+      base, r: { ...r, songs: r.songs.map(song => { const file = there.get(song.id); return file?.size === song.file.size ? { ...song, file, url: file.at } : song; }) }
+    }))
+  };
 }
 
 export const artistPageUrl = (catalog: Catalog): string => startFeedUrls(catalog.releases[0]).artist;

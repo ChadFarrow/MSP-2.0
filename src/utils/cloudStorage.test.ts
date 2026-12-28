@@ -58,6 +58,33 @@ describe('sendMusic', () => {
     await expect(sendMusic(FILES, STORAGE, () => {}, yes, { fetch: there(), put: async () => 401, wait, now })).rejects.toMatchObject({ why: 'connect' });
   });
 
+  it('leaves a song where it is, and copies it only to another storage', async () => {
+    const OLD = 'https://music.old.com';
+    const stored = (at: string) => ({ path: 'music/a/01.mp3', label: 'First Light', file: { name: '01.mp3', size: 8, at } });
+    const put = vi.fn(async () => 201);
+    const asked: string[] = [];
+    const world = (files: Record<string, string>) => vi.fn(async (url: string, init?: RequestInit) => {
+      asked.push(`${init?.method ?? 'GET'} ${url}`);
+      const body = files[url];
+      return body === undefined ? new Response(null, { status: 404 }) : new Response(init?.method === 'HEAD' ? null : body, { headers: { 'content-length': String(body.length) } });
+    }) as unknown as typeof fetch;
+    const here = `${SITE}/music/a/01.mp3`;
+    const old = `${OLD}/music/a/01.mp3`;
+
+    await sendMusic([stored(here)], STORAGE, () => {}, yes, { fetch: world({ [here]: 'one song' }), put, wait, now });
+    // The same storage at a new address.
+    await sendMusic([stored(old)], STORAGE, () => {}, yes, { fetch: world({ [here]: 'one song' }), put, wait, now });
+    expect(put).not.toHaveBeenCalled();
+    expect(asked.some(one => one.startsWith('GET'))).toBe(false);
+    // Another account, where a different file can have the same name.
+    const others: Record<string, string>[] = [{}, { [here]: 'other' }];
+    for (const more of others) await sendMusic([stored(old)], STORAGE, () => {}, yes, { fetch: world({ [old]: 'one song', ...more }), put, wait, now });
+    expect(put.mock.calls).toEqual([1, 2].map(() => [here, expect.any(Blob), { authorization: 'Bearer k', 'x-sha256': sha('one song') }, expect.any(Function)]));
+    await expect(sendMusic([stored(here)], STORAGE, () => {}, yes, { fetch: world({}), put, wait, now })).rejects.toMatchObject({ why: 'gone', song: 'First Light' });
+    await expect(sendMusic([stored(old)], STORAGE, () => {}, yes, { fetch: world({ [old]: 'half' }), put, wait, now })).rejects.toMatchObject({ why: 'upload' });
+    expect(put).toHaveBeenCalledTimes(2);
+  });
+
   it('tries a broken upload again, four times at most', async () => {
     const answers = [0, 422, 500, 201, 201];
     await sendMusic(FILES, STORAGE, () => {}, yes, { fetch: there(), put: async () => answers.shift()!, wait, now });
@@ -122,10 +149,10 @@ describe('the sign-in', () => {
     const answer = { code: 'c', verifier: 'v', domain: 'nora.com' };
     const serve = (body: object, status = 200) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status })));
     serve({ site: SITE, key: 'k' });
-    expect(await makeStorage(answer, 'Nora')).toEqual({ storage: { site: SITE, key: 'k' } });
+    expect(await makeStorage(answer, 'Nora')).toEqual({ known: false, storage: { site: SITE, key: 'k' } });
     expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]!.body))).toMatchObject({ domain: 'nora.com' });
-    serve({ site: 'https://music.nora.com', key: 'k' });
-    expect(await makeStorage(answer, 'Nora')).toEqual({ storage: { site: 'https://music.nora.com', key: 'k' } });
+    serve({ site: 'https://music.nora.com', key: 'k', known: true });
+    expect(await makeStorage(answer, 'Nora')).toEqual({ known: true, storage: { site: 'https://music.nora.com', key: 'k' } });
     for (const site of ['https://evil.example', 'http://music.nora.com', 'https://music.nora.com/x', 'https://music.nora.com@evil.example', 'https://music.com']) {
       serve({ site, key: 'k' });
       expect(await makeStorage(answer, 'Nora')).toHaveProperty('problem');

@@ -4,8 +4,8 @@ import { endKey, loadClient, makeStorage, plainDomain, signInUrl, takeAnswer, ty
 export interface StorageLink {
   /** Null: this MSP has no sign-in at Cloudflare, or does not answer. Undefined: MSP still asks. */
   client: Client | null | undefined;
-  /** `leaving`: the browser goes to Cloudflare. `making`: MSP makes the storage. */
-  busy: 'leaving' | 'making' | null;
+  /** `leaving`: the browser goes to Cloudflare. `making`: MSP makes the storage, or finds it again. `opening`: MSP opens the music in it. */
+  busy: 'leaving' | 'making' | 'opening' | null;
   problem: string;
   /** Lives as long as the page. After a new start of the page the artist connects again. */
   storage: Storage | null;
@@ -32,7 +32,7 @@ let answer: ReturnType<typeof takeAnswer> | undefined;
 const firstAnswer = () => (answer === undefined ? (answer = takeAnswer()) : answer);
 
 /** The connection to the artist's own Cloudflare storage. `artist`: null while the music is still being opened. `onIdle`: MSP signed the artist out. */
-export function useStorage(artist: string | null, onBack: () => void, onStorage: (storage: Storage, update: boolean) => void, onIdle: () => void): StorageLink {
+export function useStorage(artist: string | null, onBack: () => void, onStorage: (storage: Storage, known: boolean, update: boolean) => Promise<void>, onIdle: () => void): StorageLink {
   const [client, setClient] = useState<Client | null>();
   const [back] = useState(firstAnswer);
   const [busy, setBusy] = useState<StorageLink['busy']>(back && 'code' in back ? 'making' : null);
@@ -50,14 +50,15 @@ export function useStorage(artist: string | null, onBack: () => void, onStorage:
     onBack();
     if (!('code' in given)) return;
     void makeStorage(given, artist).then(result => {
-      setBusy(null);
       if ('problem' in result) {
+        setBusy(null);
         setProblem(result.problem);
         return;
       }
       setStorage(result.storage);
       setTyped('');
-      onStorage(result.storage, given.update === true);
+      setBusy('opening');
+      void onStorage(result.storage, result.known, given.update === true).finally(() => setBusy(null));
     });
     // Once, when the music is open: the other values are those of that moment.
     // eslint-disable-next-line react-hooks/exhaustive-deps

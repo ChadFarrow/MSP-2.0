@@ -15,11 +15,12 @@ interface ConnectCardProps {
 export function ConnectCard({ link: { client, busy, problem, storage, domain, setDomain, connect }, address, kept }: ConnectCardProps) {
   /** On the artist's own domain. */
   const own = address !== '' && !isFreeAddress(address);
-  if (busy === 'making') {
+  if (busy === 'making' || busy === 'opening') {
+    const says = busy === 'making' ? 'MSP connects to your storage…' : 'MSP opens your music…';
     return (
       <section className="start-card drop-again" role="status">
-        <h2>MSP makes your storage…</h2>
-        <progress className="drop-bar" aria-label="MSP makes your storage" />
+        <h2>{says}</h2>
+        <progress className="drop-bar" aria-label={says} />
         <p>This takes some seconds. Leave this page open.</p>
       </section>
     );
@@ -45,7 +46,7 @@ export function ConnectCard({ link: { client, busy, problem, storage, domain, se
       )}
       {!own && (
         <TextField name="domain" label="Your domain at Cloudflare" kind="url" optional value={domain} placeholder="yourband.com" onChange={setDomain}
-          hint={<>MSP puts your music at <code>music.yourband.com</code>, and changes nothing else on your domain.</>} />
+          hint={<>MSP puts your music at <code>music.yourband.com</code>, and changes nothing else on your domain. Did you add music before? Leave this empty: MSP finds your domain, and opens your music.</>} />
       )}
       {problem && <p className="start-error" role="alert">{problem}</p>}
       {client === null && <p className="start-error" role="alert">MSP cannot open the sign-in of Cloudflare now. Load this page again later.</p>}

@@ -7,6 +7,26 @@ import { toFileNamePart } from './downloadName';
 import { buildStartFeeds, editDraft, startFileNames, stepProblems, takenFiles, type StartDraft } from './startFeeds';
 import { normalizeFeedUrl } from './urlValidation';
 
+/** A song that is in the artist's storage, and not in this browser. It plays from there. */
+export interface StoredFile {
+  name: string;
+  size: number;
+  at: string;
+}
+
+/** The storage answers, but has not this file. */
+export class GoneError extends Error {}
+
+/** The file itself, loaded from the storage when it is only there. */
+export async function bytesOf(file: Blob | StoredFile, ask: typeof fetch = fetch): Promise<Blob> {
+  if (file instanceof Blob) return file;
+  const response = await ask(file.at);
+  if (response.status === 404) throw new GoneError(file.name);
+  const blob = await response.blob();
+  if (!response.ok || blob.size !== file.size) throw new Error('not the whole file');
+  return blob;
+}
+
 export interface DropSong {
   /** Also the GUID of the song in the feed. */
   id: string;
@@ -15,8 +35,8 @@ export interface DropSong {
   guessed: boolean;
   explicit: boolean;
   seconds: number;
-  file: File;
-  /** An object URL, to play the song on the page. */
+  file: File | StoredFile;
+  /** To play the song on the page: an object URL, or its address in the storage. */
   url: string;
 }
 
@@ -200,16 +220,18 @@ export function takeDraft(r: DropRelease, base: StartDraft, now = new Date(), na
 export const isTaken = (draft: StartDraft): boolean => draft.releaseFile !== '';
 
 /** Each file of the ZIP that is not a feed: its path in the ZIP comes from its address, so that they agree. */
-export function mediaPaths(r: DropRelease, draft: StartDraft): { path: string; file: Blob }[] {
+export function mediaPaths(r: DropRelease, draft: StartDraft): { path: string; file: Blob | StoredFile }[] {
   const pathOf = (url: string) => `${MUSIC_FOLDER}${url.slice(draft.folderUrl.length)}`;
   return [
-    ...r.songs.map((song, i) => ({ path: pathOf(draft.songs[i].mp3Url), file: song.file as Blob })),
+    ...r.songs.map((song, i) => ({ path: pathOf(draft.songs[i].mp3Url), file: song.file })),
     ...(r.cover ? [{ path: pathOf(draft.coverUrl), file: r.cover.file }] : [])
   ];
 }
 
+const withUrl = (file: DropSong['file']): Pick<DropSong, 'file' | 'url'> => ({ file, url: file instanceof Blob ? URL.createObjectURL(file) : file.at });
+
 /** A downloaded release with its files again, to change it. The order of `songs` is the order of the draft. */
-export function releaseOf(draft: StartDraft, songs: File[], cover: DropCover, photo: DropCover | null): DropRelease {
+export function releaseOf(draft: StartDraft, songs: DropSong['file'][], cover: DropCover, photo: DropCover | null): DropRelease {
   const name = draft.kind === 'album' ? draft.albumTitle : draft.songs[0].title;
   return {
     artist: draft.artistName,
@@ -220,7 +242,7 @@ export function releaseOf(draft: StartDraft, songs: File[], cover: DropCover, ph
     cover: { ...cover, id: pictureId(draft.coverUrl) ?? cover.id },
     songs: draft.songs.map((song, i) => ({
       id: song.guid, title: song.title, guessed: false, explicit: song.explicit, seconds: hhmmssToSeconds(song.duration) ?? 0,
-      file: songs[i], url: URL.createObjectURL(songs[i])
+      ...withUrl(songs[i])
     })),
     language: draft.language,
     website: draft.website,

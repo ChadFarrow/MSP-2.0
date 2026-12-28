@@ -18,7 +18,8 @@ interface MusicStepProps {
   update?: () => void;
   add: (files: File[]) => void;
   takeOut: (guid: string) => void;
-  forget: () => void;
+  /** Undefined while the artist is signed in: “Sign out” does it then. */
+  forget?: () => void;
 }
 
 function state({ base, r }: Entry, now: Catalog | null): { text: string; look: string } {
@@ -83,7 +84,7 @@ export function MusicStep({ entries, now, oneSong, saved, next, update, add, tak
       <div className="start-nav">
         {update ? <button type="button" className="btn btn-primary" onClick={update}>Put my changes online</button> : <a className="btn btn-primary" href={next}>{now ? saved ? now.told !== 'no' && now.releases.every(draft => draft.told.release !== 'no') ? 'See your links' : 'See if it is online' : 'Save and put it online' : 'See what is missing'}</a>}
       </div>
-      <p className="start-hint drop-forget">Not your computer? <button type="button" className="start-link" onClick={forget}>Take my music out of this browser</button></p>
+      {forget && <p className="start-hint drop-forget">Not your computer? <button type="button" className="start-link" onClick={forget}>Take my music out of this browser</button></p>}
     </>
   );
 }

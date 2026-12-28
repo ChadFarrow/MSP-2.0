@@ -1,11 +1,11 @@
 import { strFromU8, unzipSync, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fromFileName, MAX_FILE_BYTES, readFiles, withFound } from './dropFiles';
-import { artistChanged, artistPageXml, CATALOG_FILE, changeRelease, newEntry, NO_MUSIC, notHere, readCatalog, sameContent, settle, takeCatalog, withTold, type Music } from './dropCatalog';
+import { artistChanged, artistPageXml, CATALOG_FILE, changeRelease, isSaved, letGo, newEntry, NO_MUSIC, notHere, readCatalog, sameContent, settle, takeCatalog, withTold, type Music } from './dropCatalog';
 import { artistProblems, emptyRelease, isTaken, missingFields, musicFolderUrl, releaseOf, siteProblem, takeDraft, webAddress, type DropRelease } from './dropRelease';
 import { announce, checkOnline, pendingFiles, readStored } from './dropOnline';
-import { openMusic, unzip, type Given } from './dropOpen';
-import { makeZip } from './dropZip';
+import { openFrom, openMusic, openStored, unzip, type Given } from './dropOpen';
+import { makeZip, musicFiles } from './dropZip';
 import { getSaveBlockers, getShouldFixIssues } from './feedChecks';
 import { parsePublisherRssFeed } from './xmlParser';
 import { buildStartFeeds, createStartDraft, START_STEPS, stepProblems } from './startFeeds';
@@ -262,7 +262,7 @@ describe('the ZIP', () => {
     const files = unzipSync(await bytesOf(await zipped(music)));
     expect(Object.keys(files).filter(path => !path.startsWith('music/'))).toEqual([`msp/${CATALOG_FILE}`]);
     expect(Object.keys(files).filter(path => path.startsWith('music/')).map(path => `https://nora.example/${path}`).sort()).toEqual(pendingFiles(music.last!).map(({ url }) => url).sort());
-    expect(files['music/small_hours/02-slow-train.mp3']).toEqual(await bytesOf(music.entries[1].r.songs[1].file));
+    expect(files['music/small_hours/02-slow-train.mp3']).toEqual(await bytesOf(music.entries[1].r.songs[1].file as File));
     expect(strFromU8(files['music/artist-page.xml'])).toBe(artistPageXml(music.last!.releases, music.last!.changedAt));
   });
 
@@ -280,8 +280,8 @@ describe('the ZIP', () => {
     expect(opened.music.last).toEqual(music.last);
     expect(takeCatalog(opened.music, LATER)).toEqual(music.last);
     expect(opened.music.entries.map(({ r }) => r.about)).toEqual(music.entries.map(({ r }) => r.about));
-    expect(await bytesOf(opened.music.entries[1].r.songs[0].file)).toEqual(await bytesOf(music.entries[1].r.songs[0].file));
-    expect(opened.music.entries[0].r.songs[0].file.type).toBe('audio/mpeg');
+    expect(await bytesOf(opened.music.entries[1].r.songs[0].file as File)).toEqual(await bytesOf(music.entries[1].r.songs[0].file as File));
+    expect((opened.music.entries[0].r.songs[0].file as File).type).toBe('audio/mpeg');
   });
 
   it('has the photo and the text of the artist one time, for all releases', async () => {
@@ -409,6 +409,99 @@ describe('the ZIP', () => {
       { folderUrl: 'javascript:alert(1)//music' }, { songs: [{ ...draft.songs[0], mp3Url: 'https://nora.example/music/a/../../x.mp3' }] }, { songs: [] }
     ]) expect(broken(change), JSON.stringify(change)).toBeNull();
     expect(readCatalog({ ...last, releases: [draft, draft] })).toBeNull();
+  });
+});
+
+describe('the music in the storage', () => {
+  const SITE = 'https://nora.example';
+  /** A storage that serves the files of this music at `site`. */
+  const serve = (music: Music | null, site = SITE) => {
+    const files = new Map(music ? musicFiles(music.entries, music.last!).map(({ path, file }) => [`${site}/${path}`, file as Blob]) : []);
+    const ask = vi.fn(async (url: string) => (files.has(url) ? new Response(files.get(url)) : new Response(null, { status: 404 })));
+    vi.stubGlobal('fetch', ask);
+    return { ask, files };
+  };
+  const never = () => { throw new Error('no question expected'); };
+  const now = async () => {};
+  beforeEach(() => vi.stubGlobal('Image', class { naturalWidth = 1400; naturalHeight = 1400; decode = () => Promise.resolve(); }));
+
+  it('opens with nothing changed, and loads no song', async () => {
+    const photo = { ...cover(), id: 'fade0000' };
+    const music = await catalogOf(await album({ about: 'Late.', photo }), await single({ photo }));
+    const { ask } = serve(music);
+    const opened = await openFrom(SITE, NO_MUSIC, never, now) as { music: Music };
+    expect(opened.music.cloud).toBe(SITE);
+    expect(sameContent(takeCatalog(opened.music, LATER), music.last)).toBe(true);
+    expect(pendingFiles(takeCatalog(opened.music, LATER))).toEqual(pendingFiles(music.last!));
+    expect(ask.mock.calls.some(([url]) => url.endsWith('.mp3'))).toBe(false);
+    const [song] = opened.music.entries[1].r.songs;
+    expect(song).toMatchObject({ title: 'First Light', url: `${SITE}/music/small_hours/01-first-light.mp3`, file: { size: (music.entries[1].r.songs[0].file as File).size } });
+    expect(isSaved(opened.music)).toBe(true);
+    // The ZIP gets the songs from the storage.
+    const copy = await openMusic(await unzip((await makeZip(opened.music.entries, opened.music.last!)).blob)) as { music: Music };
+    expect(takeCatalog(copy.music, LATER)).toEqual(music.last);
+  });
+
+  it('keeps what is on the page when the storage is empty or has the same music', async () => {
+    const music = await catalogOf(await album());
+    serve(null);
+    expect(await openFrom(SITE, music, never, now)).toBe('keep');
+    expect(await openFrom(SITE, NO_MUSIC, never, now)).toBe('keep');
+    serve(music);
+    const changed = { ...music, entries: changeRelease(music.entries, music.entries[0].base.releaseFeedGuid, { title: 'New' }) };
+    expect(await openFrom(SITE, changed, never, now)).toEqual({ same: music.last });
+  });
+
+  it('asks before it opens other music over changes that are not online', async () => {
+    const here = await catalogOf(await album());
+    const there = await catalogOf(await album(), await single());
+    serve(there);
+    const no = vi.fn(() => false);
+    expect(await openFrom(SITE, here, no, now)).toBe('keep');
+    expect(no).toHaveBeenCalledTimes(1);
+    expect(await openFrom(SITE, here, () => true, now)).toMatchObject({ music: { last: there.last } });
+    // All of it is in the storage already, so a newer list from another computer costs nothing.
+    expect(await openFrom(SITE, letGo(here, here.last!), never, now)).toMatchObject({ music: { last: there.last } });
+  });
+
+  it('waits for an address that does not answer, and never calls it empty', async () => {
+    const music = await catalogOf(await album());
+    const { ask } = serve(music);
+    const pause = vi.fn(now);
+    ask.mockRejectedValueOnce(new TypeError('no certificate'));
+    expect(await openFrom(SITE, NO_MUSIC, never, pause)).toHaveProperty('music');
+    expect(pause).toHaveBeenCalledTimes(1);
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('no'); }));
+    expect(await openFrom(SITE, NO_MUSIC, never, pause)).toEqual({ problem: expect.stringContaining('could not open') });
+    expect(await openFrom(SITE, music, never, pause)).toBe('keep');
+    const half = serve(music);
+    half.files.delete(music.last!.releases[0].coverUrl);
+    expect(await openFrom(SITE, NO_MUSIC, never, pause)).toHaveProperty('problem');
+  });
+
+  it('opens at the address of the sign-in, when the list still names the free one', async () => {
+    const free = 'https://msp-music.nora.workers.dev';
+    const music = await catalogOf(await single({ site: free }));
+    serve(music, SITE);
+    const opened = await openStored(music.last!, SITE);
+    expect(opened.entries[0].r).toMatchObject({ site: SITE, songs: [{ url: expect.stringMatching(/^https:\/\/nora\.example\/music\//) }] });
+    expect(isSaved(opened)).toBe(false);
+    expect(takeCatalog(opened, LATER).releases[0].songs[0].guid).toBe(music.last!.releases[0].songs[0].guid);
+  });
+
+  it('lets go only of the songs that the storage has', async () => {
+    const music = await catalogOf(await album());
+    // From a ZIP that was perhaps never sent.
+    expect(isSaved(music)).toBe(false);
+    const more = await readFiles([mp3('03 New.mp3', 5)], music.entries[0].r.songs);
+    const added: Music = { ...music, entries: [{ ...music.entries[0], r: withFound(music.entries[0].r, more) }] };
+    const after = letGo(added, music.last!);
+    expect(after.entries[0].r.songs.map(({ file }) => file instanceof Blob)).toEqual([false, false, true]);
+    expect(isSaved(after)).toBe(false);
+    expect(isSaved(letGo(music, music.last!))).toBe(true);
+    // The same song a second time, from the computer.
+    const twice = await readFiles([mp3('first light, final.mp3')], after.entries[0].r.songs);
+    expect([twice.songs, twice.notes]).toEqual([[], ['One song was in the list already.']]);
   });
 });
 

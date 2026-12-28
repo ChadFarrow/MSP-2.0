@@ -9,10 +9,12 @@ interface ConnectCardProps {
   address: string;
   /** The browser holds the music while the artist is at Cloudflare. */
   kept: Kept;
+  /** They only come back: MSP finds the address by itself. */
+  back: boolean;
 }
 
 /** Sign in at Cloudflare. MSP then makes the storage in the artist's account. */
-export function ConnectCard({ link: { client, busy, problem, storage, domain, setDomain, connect }, address, kept }: ConnectCardProps) {
+export function ConnectCard({ link: { client, busy, problem, storage, domain, setDomain, connect }, address, kept, back }: ConnectCardProps) {
   /** On the artist's own domain. */
   const own = address !== '' && !isFreeAddress(address);
   if (busy === 'making' || busy === 'opening') {
@@ -34,6 +36,8 @@ export function ConnectCard({ link: { client, busy, problem, storage, domain, se
           <p>Your music goes to <code>{address}</code>. This address is free, for a test with one song. For all your music you need a domain of your own.</p>
           <p><strong>Did you buy a domain?</strong> Type it here, then sign in to Cloudflare{storage && ' again'}. Your song moves there.</p>
         </>
+      ) : back ? (
+        <p>MSP finds your storage by itself. If Cloudflare asks, choose “Authorize”.</p>
       ) : (
         <>
           <ol className="drop-plain">
@@ -44,16 +48,17 @@ export function ConnectCard({ link: { client, busy, problem, storage, domain, se
           <p className="start-hint">Is R2 not turned on yet, or do you want to buy a domain first? <a href="/start/r2">The guide shows how</a>.</p>
         </>
       )}
-      {!own && (
+      {!own && !back && (
         <TextField name="domain" label="Your domain at Cloudflare" kind="url" optional value={domain} placeholder="yourband.com" onChange={setDomain}
-          hint={<>MSP puts your music at <code>music.yourband.com</code>, and changes nothing else on your domain. Did you connect it before? Leave this empty: MSP finds it, and opens your music.</>} />
+          hint={<>MSP puts your music at <code>music.yourband.com</code>, and changes nothing else on your domain.</>} />
       )}
       {problem && <p className="start-error" role="alert">{problem}</p>}
       {client === null && <p className="start-error" role="alert">MSP cannot open the sign-in of Cloudflare now. Load this page again later.</p>}
       {kept === 'no' && <p className="start-error">This browser cannot keep your songs while you are at Cloudflare. Use another browser, or a window that is not private.</p>}
-      {!(own && storage) && <button type="button" className={`btn ${address ? 'btn-secondary' : 'btn-primary'}`} disabled={!client || kept !== 'yes' || busy !== null} onClick={() => connect(own ? new URL(address).hostname : undefined)}>
-        {busy ? 'Opening Cloudflare…' : address ? 'Sign in to Cloudflare' : 'Connect Cloudflare'}
+      {!(own && storage) && <button type="button" className={`btn ${address ? 'btn-secondary' : 'btn-primary'}`} disabled={!client || kept !== 'yes' || busy !== null} onClick={() => (back ? connect('', 'open') : connect(own ? new URL(address).hostname : undefined))}>
+        {busy ? 'Opening Cloudflare…' : address || back ? 'Sign in to Cloudflare' : 'Connect Cloudflare'}
       </button>}
+      {!address && (back ? <p>First time here? <a href="#place">Set it up</a></p> : <p>Did you add music here before? <a href="#place/back">Sign in to open it</a></p>)}
       <details className="drop-less">
         <summary>What may MSP do in my account?</summary>
         <p>Cloudflare says that MSP may change your storage and your programs. MSP makes only two things, both with the name <code>msp-music</code>: one place for your files, and one small program that shows them to the music apps. Cloudflare calls them a bucket and a Worker. If you type a domain, MSP adds one new address to it. An account with no free address yet gets one, with your artist name in it. A name that is in use stays as it is.</p>

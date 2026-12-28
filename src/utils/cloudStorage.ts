@@ -15,7 +15,7 @@ const PENDING = 'msp2-connect';
 export interface Client { clientId: string; scopes: string }
 export interface Storage { site: string; key: string }
 /** `known`: MSP was there before, so there can be music. */
-export type Connected = { storage: Storage; known: boolean } | { problem: string };
+export type Connected = { storage: Storage; known: boolean } | { problem: string; nothing?: true };
 
 /** The storage that MSP made, at Cloudflare's free address. Cloudflare means that address for tests only. */
 export const isFreeAddress = (site: string): boolean => /^https:\/\/msp-music\.[a-z0-9-]+\.workers\.dev(\/|$)/.test(site);
@@ -45,41 +45,46 @@ const base64url = (bytes: Uint8Array): string => btoa(String.fromCharCode(...byt
 const random = (): string => base64url(crypto.getRandomValues(new Uint8Array(32)));
 const redirect = (): string => `${window.location.origin}/add`;
 
+/** `update`: the artist said yes to putting their changes online, and only the sign-in was missing. `open`: they come back for music that they added before. */
+export type Why = 'update' | 'open';
+
 /** The address of Cloudflare's sign-in page. The page goes there next. */
-export async function signInUrl({ clientId, scopes }: Client, domain = '', update = false): Promise<string> {
+export async function signInUrl({ clientId, scopes }: Client, domain = '', why?: Why): Promise<string> {
   const state = random();
   const verifier = random();
-  sessionStorage.setItem(PENDING, JSON.stringify({ state, verifier, domain, ...(update ? { update } : {}) }));
+  sessionStorage.setItem(PENDING, JSON.stringify({ state, verifier, domain, ...(why ? { why } : {}) }));
   const challenge = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
   return `${SIGN_IN}?${new URLSearchParams({
     response_type: 'code', client_id: clientId, redirect_uri: redirect(), scope: scopes, state, code_challenge: challenge, code_challenge_method: 'S256'
   })}`;
 }
 
-/** `domain`: what the artist typed before the sign-in, or ''. `update`: they said yes to putting their changes online, and only the sign-in was missing. */
-export interface SignInAnswer { code: string; verifier: string; domain: string; update?: true }
+/** `domain`: what the artist typed before the sign-in, or ''. */
+export interface SignInAnswer { code: string; verifier: string; domain: string; why?: Why }
 
 /**
  * What Cloudflare sent back in the address, or null when this is no return from there. Takes it out of
  * the address and out of the browser: it works once. `problem`: the artist stopped, or this browser did
  * not ask for it.
  */
-export function takeAnswer(): SignInAnswer | { problem: string; domain: string } | null {
+export function takeAnswer(): SignInAnswer | { problem: string; domain: string; why?: Why } | null {
   const params = new URLSearchParams(window.location.search);
   const code = params.get('code');
   if (!params.has('state') || (!code && !params.has('error'))) return null;
   window.history.replaceState(null, '', `${window.location.pathname}${window.location.hash}`);
-  let pending: { state?: unknown; verifier?: unknown; domain?: unknown; update?: unknown } | null = null;
+  let pending: { state?: unknown; verifier?: unknown; domain?: unknown; why?: unknown } | null = null;
   try {
     pending = JSON.parse(sessionStorage.getItem(PENDING) ?? 'null');
     sessionStorage.removeItem(PENDING);
   } catch { /* as if nothing was asked */ }
   const domain = typeof pending?.domain === 'string' ? pending.domain : '';
-  if (!pending || pending.state !== params.get('state') || typeof pending.verifier !== 'string') return { problem: PROBLEMS.expired, domain };
-  return code ? { code, verifier: pending.verifier, domain, ...(pending.update === true ? { update: true as const } : {}) } : { domain, problem: params.get('error') === 'access_denied' ? 'You stopped on the page of Cloudflare. Nothing changed there.' : PROBLEMS.refused };
+  const why = pending?.why === 'update' || pending?.why === 'open' ? { why: pending.why as Why } : {};
+  if (!pending || pending.state !== params.get('state') || typeof pending.verifier !== 'string') return { problem: PROBLEMS.expired, domain, ...why };
+  return code ? { code, verifier: pending.verifier, domain, ...why } : { domain, ...why, problem: params.get('error') === 'access_denied' ? 'You stopped on the page of Cloudflare. Nothing changed there.' : PROBLEMS.refused };
 }
 
 const PROBLEMS: Record<string, string> = {
+  nothing: 'MSP found no music in this Cloudflare account, and made nothing there. Did you use another account before? Then sign in to that one. If you are new here, start below.',
   expired: 'This sign-in is too old, or it was used already. Sign in again.',
   'no-account': 'Cloudflare gave MSP no account. Sign in again, and choose your account on the page of Cloudflare.',
   accounts: 'You chose more than one account. Sign in again, and choose only one on the page of Cloudflare.',
@@ -92,15 +97,15 @@ const PROBLEMS: Record<string, string> = {
 };
 
 /** Makes the storage, or finds it again. That takes some seconds. */
-export async function makeStorage({ code, verifier, domain }: SignInAnswer, artist: string): Promise<Connected> {
+export async function makeStorage({ code, verifier, domain, why }: SignInAnswer, artist: string): Promise<Connected> {
   try {
     const response = await apiFetch('/api/storage-connect', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, verifier, redirect: redirect(), artist: artist.slice(0, 300), domain })
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, verifier, redirect: redirect(), artist: artist.slice(0, 300), domain, ...(why === 'open' ? { open: true } : {}) })
     });
     if (response.status === 429) return { problem: 'You signed in many times. Wait an hour, then sign in again.' };
     const { site, key, known, problem } = await response.json() as Record<string, unknown>;
     if (response.ok && typeof site === 'string' && (isFreeAddress(site) || isOwnAddress(site)) && typeof key === 'string') return { storage: { site, key }, known: known === true };
-    return { problem: PROBLEMS[String(problem)] ?? PROBLEMS.refused };
+    return { problem: PROBLEMS[String(problem)] ?? PROBLEMS.refused, ...(problem === 'nothing' ? { nothing: true as const } : {}) };
   } catch {
     return { problem: 'MSP got no answer. Look at your internet connection, then sign in again.' };
   }

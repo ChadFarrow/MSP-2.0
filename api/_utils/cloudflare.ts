@@ -21,7 +21,7 @@ const TIMEOUT_MS = 15_000;
 const SETUP_MS = 30_000;
 
 /** What went wrong, as a word that the page has a text for. */
-export type StorageProblem = 'expired' | 'no-account' | 'accounts' | 'r2-off' | 'email' | 'name-taken' | 'no-domain' | 'domain-taken' | 'refused';
+export type StorageProblem = 'expired' | 'no-account' | 'accounts' | 'r2-off' | 'email' | 'name-taken' | 'no-domain' | 'domain-taken' | 'nothing' | 'refused';
 export class StorageError extends Error {
   readonly problem: StorageProblem;
   constructor(problem: StorageProblem) {
@@ -198,18 +198,19 @@ export interface Storage {
   known: boolean;
 }
 
-/** Safe to repeat: a second time it finds the same storage and only makes a new key. */
-export async function makeStorage(token: string, artist: string, domain = ''): Promise<Storage> {
+/** Safe to repeat: a second time it finds the same storage and only makes a new key. `open`: only find it. An account without it stays as it is. */
+export async function makeStorage(token: string, artist: string, domain = '', open = false): Promise<Storage> {
   try {
-    return await setUp(caller(token, AbortSignal.timeout(SETUP_MS)), artist, domain);
+    return await setUp(caller(token, AbortSignal.timeout(SETUP_MS)), artist, domain, open);
   } catch (error) {
     throw error instanceof CfError && error.codes.includes(10034) ? new StorageError('email') : error;
   }
 }
 
-async function setUp(cf: Call, artist: string, domain: string): Promise<Storage> {
+async function setUp(cf: Call, artist: string, domain: string, open: boolean): Promise<Storage> {
   const account = `/accounts/${await onlyAccount(cf)}`;
   const again = await hasWorker(cf, account);
+  if (open && !again) throw new StorageError('nothing');
   await makeBucket(cf, account, again);
   const key = randomBytes(32).toString('base64url');
   // Only a program that is there can get a domain. One of the last time is replaced after that, in one

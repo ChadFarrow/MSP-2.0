@@ -9,7 +9,7 @@ import { getClientIp } from './_utils/urlSafety.js';
  *
  * GET  → 200 { clientId: string | null, scopes }. Null, when CLOUDFLARE_CLIENT_ID is not set: the page
  *        then does not offer it.
- * POST { code, verifier, redirect, artist, domain? } → 200 { site, key, known } | 422 { problem }
+ * POST { code, verifier, redirect, artist, domain?, open? } → 200 { site, key, known } | 422 { problem }
  *
  * The token of the sign-in lives in this one request. DO NOT return it, log it or store it: it reaches
  * all storage and programs of that account. The browser gets only the key for the one bucket.
@@ -38,7 +38,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(404).json({ error: 'Not set up' });
   }
 
-  const { code, verifier, redirect, artist, domain = '' } = (typeof req.body === 'object' && req.body !== null ? req.body : {}) as Record<string, unknown>;
+  const { code, verifier, redirect, artist, domain = '', open } = (typeof req.body === 'object' && req.body !== null ? req.body : {}) as Record<string, unknown>;
   // Cloudflare itself compares `redirect` with the addresses of the client.
   if (!isText(code, 2000) || !isText(verifier, 128) || !/^[\w.~-]{43,128}$/.test(verifier) || !isText(redirect, 300) || typeof artist !== 'string' || artist.length > 300
     || typeof domain !== 'string' || (domain !== '' && !DOMAIN.test(domain))) {
@@ -56,7 +56,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   let answer: object = { problem: 'refused' };
   try {
     token = await getToken(clientId, { code, verifier, redirect });
-    answer = await makeStorage(token, artist, domain);
+    answer = await makeStorage(token, artist, domain, open === true);
     status = 200;
   } catch (error) {
     if (error instanceof StorageError) answer = { problem: error.problem };

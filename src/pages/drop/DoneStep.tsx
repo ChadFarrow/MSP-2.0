@@ -51,7 +51,7 @@ function SaveCopy({ download }: { download: () => Promise<void> }) {
   return (
     <section className="start-card drop-again">
       <h2>Come back at any time</h2>
-      <p>Your music is in your storage. When you sign in to Cloudflare here, on any computer, MSP opens it again. Then you can change it or add to it.</p>
+      <p>Your music is in your storage. When you sign in to Cloudflare here, on any computer or phone, MSP opens it again. Then you can change it or add to it.</p>
       <p>Do you want a backup too? You get one ZIP file with all your music.</p>
       <div className="drop-row">
         <button type="button" className="btn btn-secondary" disabled={state === 'busy'} onClick={() => { setState('busy'); void download().then(() => setState(null), () => setState('failed')); }}>{state === 'busy' ? 'Making your ZIP file…' : 'Download the ZIP file'}</button>

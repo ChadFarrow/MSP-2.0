@@ -9,7 +9,7 @@ export function PickSong({ songs, pick, cancel }: { songs: DropSong[]; pick: (id
   return (
     <section className="start-card drop-again drop-pick" aria-labelledby="drop-pick">
       <h2 id="drop-pick" ref={heading} tabIndex={-1}>Which song do you want to test with?</h2>
-      <p>You gave {songs.length} songs, and the free address takes one. The others stay on your computer as they are.</p>
+      <p>You gave {songs.length} songs, and the free address takes one. The others stay as they are.</p>
       <ul className="drop-list">
         {songs.map(song => (
           <li key={song.id}>

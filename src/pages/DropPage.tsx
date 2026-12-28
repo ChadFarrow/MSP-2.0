@@ -255,8 +255,9 @@ export function DropPage() {
       goTo('music');
       return;
     }
-    const same = found !== 'keep' && 'same' in found ? letGo(latest.current, found.same) : null;
-    if (found !== 'keep' && 'same' in found) setMusic(before => letGo(before, found.same));
+    const know = (now: Music) => (found !== 'keep' && 'same' in found ? settle(letGo(now, found.same), found.same) : now);
+    const same = found !== 'keep' && 'same' in found ? know(latest.current) : null;
+    setMusic(know);
     if (found !== 'keep' && 'problem' in found) {
       setNotes([found.problem]);
       keepNotes.current = true;

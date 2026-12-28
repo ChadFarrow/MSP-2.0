@@ -1,7 +1,7 @@
 import { strFromU8, unzipSync, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fromFileName, MAX_FILE_BYTES, readFiles, withFound } from './dropFiles';
-import { artistChanged, artistPageXml, CATALOG_FILE, changeRelease, isSaved, letGo, newEntry, NO_MUSIC, notHere, readCatalog, sameContent, settle, takeCatalog, withTold, type Music } from './dropCatalog';
+import { canPickFolder, fromFileName, MAX_FILE_BYTES, readFiles, withFound } from './dropFiles';
+import { artistChanged, artistPageXml, CATALOG_FILE, changeRelease, isSaved, letGo, newEntry, NO_MUSIC, notHere, readCatalog, sameContent, settle, takeCatalog, withTold, type Catalog, type Music } from './dropCatalog';
 import { artistProblems, emptyRelease, isTaken, missingFields, musicFolderUrl, releaseOf, siteProblem, takeDraft, webAddress, type DropRelease } from './dropRelease';
 import { announce, checkOnline, pendingFiles, readStored } from './dropOnline';
 import { openFrom, openMusic, openStored, unzip, type Given } from './dropOpen';
@@ -81,6 +81,16 @@ describe('readFiles', () => {
     expect(fromFileName('03 - kitchen_radio.mp3', 3)).toEqual({ no: 3, title: 'Kitchen radio' });
   });
 });
+
+it.each<[string, boolean, string, boolean]>([
+  ['a computer', false, 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15', true],
+  ['an iPhone with iOS 26', true, 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1', true],
+  ['an iPhone with iOS 18.3', true, 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Mobile/15E148 Safari/604.1', false],
+  ['an old iPad', true, 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15', false],
+  ['Android', true, 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36', true],
+  ['an older Android', true, 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36', false],
+  ['Firefox for Android', true, 'Mozilla/5.0 (Android 14; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0', false]
+])('offers a folder only where it works: %s', (_name, touch, agent, can) => expect(canPickFolder(agent, touch)).toBe(can));
 
 describe('the address of the website', () => {
   it.each([
@@ -450,6 +460,52 @@ describe('the music in the storage', () => {
     serve(music);
     const changed = { ...music, entries: changeRelease(music.entries, music.entries[0].base.releaseFeedGuid, { title: 'New' }) };
     expect(await openFrom(SITE, changed, never, now)).toEqual({ same: music.last });
+  });
+
+  describe('what the apps know, on another device', () => {
+    const FEEDS = [`${SITE}/music/small-hours/small-hours.xml`, `${SITE}/music/artist-page.xml`];
+    /** The index has these addresses. Undefined: it does not answer. */
+    const index = (ask: ReturnType<typeof serve>['ask'], has?: string[]) => {
+      const storage = ask.getMockImplementation()!;
+      ask.mockImplementation(async (url: string) => {
+        if (!url.includes('/api/pisearch')) return storage(url);
+        const q = decodeURIComponent(url.split('q=')[1]);
+        return has ? Response.json({ feeds: [has.includes(q) ? { id: 1, url: q } : {}] }) : new Response('', { status: 500 });
+      });
+      return () => ask.mock.calls.filter(([url]) => url.includes('/api/pisearch')).length;
+    };
+    const toldOf = (list: Catalog) => [list.releases[0].told.release, list.told];
+
+    it.each<[string, string[] | undefined, string[]]>([
+      ['knows both', FEEDS, ['yes', 'yes']], ['knows only the release', FEEDS.slice(0, 1), ['yes', 'no']], ['knows nothing', [], ['no', 'no']], ['does not answer', undefined, ['no', 'no']]
+    ])('an old list says “no”, and the index %s', async (_name, has, told) => {
+      const music = await catalogOf(await album());
+      const { ask } = serve(music);
+      index(ask, has);
+      const { music: opened } = await openFrom(SITE, NO_MUSIC, never, now) as { music: Music };
+      expect(toldOf(opened.last!)).toEqual(told);
+      // Nothing is sent a second time, and the next list has it right.
+      expect(pendingFiles(takeCatalog(opened, LATER)).filter(({ kind }) => kind === 'release' || kind === 'artist')).toHaveLength(told.filter(one => one === 'no').length);
+      expect(isSaved(opened)).toBe(true);
+    });
+
+    it('takes a list that was written after the send as it is', async () => {
+      const music = await catalogOf(await album());
+      const { ask } = serve(settle(music, { ...music.last!, wrote: { 'artist-page.xml': '' } }));
+      const asked = index(ask, FEEDS);
+      const { music: opened } = await openFrom(SITE, NO_MUSIC, never, now) as { music: Music };
+      expect(toldOf(opened.last!)).toEqual(['no', 'no']);
+      expect(asked()).toBe(0);
+    });
+
+    it('never forgets what this browser told the apps', async () => {
+      const music = await catalogOf(await album());
+      const { ask } = serve(music);
+      index(ask);
+      const mine = settle(music, withTold(music.last!, Object.fromEntries(FEEDS.map(url => [url, 'yes' as const]))));
+      const { same } = await openFrom(SITE, mine, never, now) as { same: Catalog };
+      expect(toldOf(same)).toEqual(['yes', 'yes']);
+    });
   });
 
   it('asks before it opens other music over changes that are not online', async () => {

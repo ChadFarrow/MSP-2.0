@@ -1,8 +1,8 @@
 // "Add your songs" (/add): opens the artist's music again, from their storage, or from the ZIP or its unpacked folder.
 import { getAudioMimeType } from './audioUtils';
-import { CATALOG_FILE, isSaved, MSP_FOLDER, readCatalog, sameContent, type Catalog, type Music } from './dropCatalog';
+import { CATALOG_FILE, isSaved, MSP_FOLDER, readCatalog, sameContent, settle, type Catalog, type Music } from './dropCatalog';
 import { MAX_FILE_BYTES, PICTURE, readCover, SONG } from './dropFiles';
-import { readStored } from './dropOnline';
+import { readStored, withKnown } from './dropOnline';
 import { MUSIC_FOLDER, musicFolderUrl, releaseOf } from './dropRelease';
 import { ARTIST_FILE_NAME as ARTIST_FILE } from './startFeeds';
 
@@ -141,9 +141,10 @@ export async function openFrom(site: string, have: Music, ask: (question: string
     try {
       const there = await readStored(site);
       if (!there) return 'keep';
-      if (!empty && sameContent(there, have.last)) return { same: there };
+      if (!empty && sameContent(there, have.last)) return { same: await withKnown(there, have.last) };
       if (!empty && !isSaved(have) && !ask(OTHER)) return 'keep';
-      return { music: await openStored(there, site) };
+      const [music, known] = await Promise.all([openStored(there, site), withKnown(there)]);
+      return { music: settle(music, known) };
     } catch {
       // A new address answers only after some time. With music on the page, the upload looks at the storage again.
       if (!empty) return 'keep';

@@ -39,6 +39,9 @@ const SEND_PROBLEMS: Record<SendError['why'], string> = {
   upload: 'The upload stopped. Look at your internet connection, then send your music again. MSP does not send again what is there already.'
 };
 
+/** MSP put the files there itself, so the artist has no file to upload and no folder to look at. */
+const NOT_THERE = 'This file is not in your storage, or it is an older one. Wait a minute, then check again. If this stays, send your music again.';
+
 /** The checks and the answer are about one version of the files. */
 const versionOf = (files: ReturnType<typeof pendingFiles>): string => files.map(({ url, draft }) => `${url} ${draft.changedAt}`).join(' ');
 
@@ -184,7 +187,7 @@ export function OnlineStep({ catalog, taken, look, before, download, link, kept,
         {!taken && <p className="start-hint">{direct ? 'MSP does this by itself after it sent your music.' : 'First download and upload your music.'}</p>}
         <div role="status">
           {done === files.length && busy !== 'check' && (
-            <p className={wrong ? 'start-error' : unread.length ? 'start-note' : 'start-ok'}>{nothing && started ? `Your new files are not at ${folderUrl} yet. Upload them, then check again.` : nothing ? `MSP finds none of your files. Is the folder at ${folderUrl}? Open the address of one file to see: ${files[0].url}` : wrong ? `${wrong} of ${files.length} files are not right yet.` : unread.length ? 'MSP could not read every file.' : 'Everything is online.'}</p>
+            <p className={wrong ? 'start-error' : unread.length ? 'start-note' : 'start-ok'}>{nothing && direct ? `MSP does not find your files at ${folderUrl} yet. Wait a minute, then check again.` : nothing && started ? `Your new files are not at ${folderUrl} yet. Upload them, then check again.` : nothing ? `MSP finds none of your files. Is the folder at ${folderUrl}? Open the address of one file to see: ${files[0].url}` : wrong ? `${wrong} of ${files.length} files are not right yet.` : unread.length ? 'MSP could not read every file.' : 'Everything is online.'}</p>
           )}
         </div>
         {done > 0 && !nothing && groups.map(group => (
@@ -199,7 +202,7 @@ export function OnlineStep({ catalog, taken, look, before, download, link, kept,
                     <div>
                       <a href={url} target="_blank" rel="noopener noreferrer">{label}</a>
                       {result && <span className="start-sr">: {SAYS[result.state]}</span>}
-                      {result && result.state !== 'ok' && <p>{result.message}</p>}
+                      {result && result.state !== 'ok' && <p>{direct && result.state === 'wrong' ? NOT_THERE : result.message}</p>}
                     </div>
                   </li>
                 );

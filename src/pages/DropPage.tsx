@@ -28,7 +28,7 @@ const mspLogo = '/msp-logo-192.png';
 type View = 'start' | 'music' | 'songs' | 'place' | 'online' | 'done';
 const STEPS: { view: View; name: string }[] = [{ view: 'place', name: 'Your storage' }, { view: 'songs', name: 'Your songs' }, { view: 'online', name: 'Put it online' }];
 const TITLES: Record<Exclude<View, 'done'>, string> = {
-  start: 'Put your music in decentralized music apps', music: 'Your music', songs: 'Is this right?', place: 'Connect your Cloudflare', online: 'Put it online'
+  start: 'Put your music in decentralized music apps', music: 'Your music', songs: 'Is this right?', place: 'Connect your Cloudflare account', online: 'Put it online'
 };
 
 /** For the check of an address before the first song: it does not depend on the release. */
@@ -236,7 +236,7 @@ export function DropPage() {
 
   const takeOut = (id: string) => {
     const entry = entries.find(({ base }) => base.releaseFeedGuid === id);
-    if (!entry || !window.confirm(`Take “${releaseName(entry.r) || 'this release'}” out of your music? ${isTaken(entry.base) ? `It also goes off your artist page. Its files stay ${direct ? 'in your storage' : 'on your website'} until you delete them there, and in your old ZIP files.${entry.base.told.release !== 'no' ? ' Until then, the music apps can still play it.' : ''}` : 'It is in no ZIP file yet.'}`)) return;
+    if (!entry || !window.confirm(`Take “${releaseName(entry.r) || 'this release'}” out of your music? ${isTaken(entry.base) ? `It also goes off your artist page. Its files stay ${direct ? 'in your storage' : 'on your website'} until you delete them there, and in your old ZIP files.${entry.base.told.release !== 'no' ? ' Until then, the music apps can still play it.' : ''}` : `It is not in ${direct ? 'your storage' : 'a ZIP file'} yet.`}`)) return;
     // The place stays, also after the last song.
     setMusic(before => ({ ...before, site: entry.r.site, entries: before.entries.filter(({ base }) => base.releaseFeedGuid !== id) }));
     if (entries.length === 1) goTo('songs');
@@ -379,7 +379,7 @@ export function DropPage() {
               {view !== 'start' && view !== 'music' && !picking && (
                 <div className="start-nav">
                   {(view !== 'place' || !first || entries.length === 0) && <a className="btn btn-secondary" href={view === 'done' || !first || entries.length > 1 ? '#music' : view === 'online' ? '#songs' : view === 'songs' || (view === 'place' && ready && !direct) ? '#place' : '#start'}>{view === 'done' ? 'See all my music' : 'Back'}</a>}
-                  {((view === 'songs' && shown) || (view === 'place' && direct && !link.busy) || view === 'online') && <button type="submit" className="btn btn-primary" disabled={asking}>{asking ? 'MSP looks at your links…' : 'Next'}</button>}
+                  {((view === 'songs' && shown) || (view === 'place' && direct && !link.busy) || view === 'online') && <button type="submit" className="btn btn-primary" disabled={asking}>{asking ? 'MSP checks your links…' : 'Next'}</button>}
                 </div>
               )}
             </form>

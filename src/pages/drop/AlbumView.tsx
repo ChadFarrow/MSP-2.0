@@ -56,7 +56,7 @@ export function AlbumView({ r }: { r: DropRelease }) {
               <button type="button" className="drop-play" onClick={() => toggle(song.id)} aria-label={`${isNow && playing ? 'Pause' : 'Play'}: ${song.title || `song ${i + 1}`}`}>
                 {isNow && playing ? '❚❚' : '▶'}
               </button>
-              <span className="drop-song-title">{song.title || 'No title'}{song.explicit && <span className="drop-explicit" title="Explicit words">E</span>}</span>
+              <span className="drop-song-title">{song.title || 'No title'}{song.explicit && <span className="drop-explicit" title="Explicit lyrics">E</span>}</span>
               <span className="drop-time">{clock(song.seconds)}</span>
             </li>
           );

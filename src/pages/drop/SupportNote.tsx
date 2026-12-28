@@ -17,7 +17,7 @@ export function SupportNote({ kind, value: typed }: { kind: SupportKind; value: 
   const found = said?.value === value ? said.found : null;
   return (
     <div role="status" className="drop-support">
-      {value && settled === value && !found && <p className="start-hint">MSP looks if this exists…</p>}
+      {value && settled === value && !found && <p className="start-hint">MSP checks this…</p>}
       {value && found && (kind === 'address' ? <WalletNote found={found} host={value.split('@')[1]} /> : <PageNote found={found} url={value} />)}
     </div>
   );

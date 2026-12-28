@@ -27,7 +27,7 @@ function state({ base, r }: Entry, now: Catalog | null): { text: string; look: s
   if (!isTaken(base)) return { text: 'New', look: 'new' };
   const told = now?.releases.find(draft => draft.releaseFeedGuid === base.releaseFeedGuid)?.told.release ?? base.told.release;
   if (told !== 'no') return { text: 'The apps know it', look: 'ok' };
-  return { text: base.told.release !== 'no' ? 'Changed' : 'Not checked online yet', look: 'new' };
+  return { text: base.told.release !== 'no' ? 'Changed' : 'The apps do not know it yet', look: 'new' };
 }
 
 /** Everything of the artist: change a release, add one, take one out. */

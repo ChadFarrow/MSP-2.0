@@ -42,14 +42,14 @@ export function readFileCheck(xml: string, which: StartFile, draft: StartDraft):
 
 /** The error codes of api/proxy-feed.ts that say for certain that the file is not there. */
 const CERTAIN: Record<string, string> = {
-  'not-found': 'There is no file at this address. Look at the file name and the folder, or upload the file again.',
+  'not-found': 'There is no file at this address. Look at the file name and the folder, or put the file there again.',
   'not-a-feed': NOT_A_FEED,
   'unsafe-address': 'This address is not on the public internet.',
   'invalid-url': 'This address does not work. Copy it again.'
 };
 const UNSURE: Record<string, string> = {
-  blocked: 'Your website did not let MSP read the file. The music apps can meet the same block. Look for "bot protection" in the settings of your website.',
-  timeout: 'Your website did not answer in time. Check again in a minute.',
+  blocked: 'MSP is not allowed to read the file. The music apps can meet the same block. Look for “bot protection” in the settings of your domain or your website.',
+  timeout: 'The address did not answer in time. Check again in a minute.',
   'rate-limited': 'You checked many times in a short time. Wait some minutes, then check again.'
 };
 

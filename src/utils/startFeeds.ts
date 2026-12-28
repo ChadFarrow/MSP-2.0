@@ -444,8 +444,9 @@ export function buildStartFeeds(draft: StartDraft): StartFeeds {
 
   const shared = {
     author,
-    // RSS wants a page to link to. The support page is one that the artist has.
-    link: normalizeFeedUrl(draft.website) || supportUrl,
+    // RSS wants a page to link to. The domain of the storage has none, so it is the release in the Podcast Index (Chad,
+    // 2026-12-28). That page also opens by GUID; its number exists only after the feed is in the index.
+    link: normalizeFeedUrl(draft.website) || `https://podcastindex.org/podcast/${draft.releaseFeedGuid}`,
     language: draft.language,
     explicit: songs.some(song => song.explicit),
     pubDate: draft.publishedAt,
@@ -507,7 +508,6 @@ export function buildStartFeeds(draft: StartDraft): StartFeeds {
 
 /** The editor's "Should fix" rules that a complete draft can still meet, in the words of these pages. */
 const NOTES: Partial<Record<IssueCode, string>> = {
-  'channel-link-missing': 'You gave no website and no support link. The files work, but some feed checkers ask for a link.',
   'track-size-guess': 'MSP could not read the size of an MP3, so its size in the file is a guess. Apps can show the wrong download size.',
   'url-http': 'One of your addresses starts with http://. Some apps refuse it. Use https:// if your website has it.'
 };

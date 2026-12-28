@@ -84,7 +84,7 @@ export function takeAnswer(): SignInAnswer | { problem: string; domain: string; 
 }
 
 const PROBLEMS: Record<string, string> = {
-  nothing: 'MSP found no music in this Cloudflare account, and made nothing there. Did you use another account before? Then sign in to that one. If you are new here, start below.',
+  nothing: 'MSP found no music in this Cloudflare account, and made nothing there. Did you use another account before? Then sign in to that one. If you are new here, follow the steps above.',
   expired: 'This sign-in is too old, or it was used already. Sign in again.',
   'no-account': 'Cloudflare gave MSP no account. Sign in again, and choose your account on the page of Cloudflare.',
   accounts: 'You chose more than one account. Sign in again, and choose only one on the page of Cloudflare.',

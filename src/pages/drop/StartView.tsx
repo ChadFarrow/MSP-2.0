@@ -33,7 +33,7 @@ export function StartView({ message }: { message: ReactNode }) {
             {i > 0 && (i === APPS.length - 1 ? ' and ' : ', ')}
             <a href={url} target="_blank" rel="noopener noreferrer">{name}</a>
           </Fragment>
-        ))} find your music through the <a href="https://podcastindex.org" target="_blank" rel="noopener noreferrer">Podcast Index</a>, and play it from your own storage. Listeners can support you there directly.
+        ))} find your music through the <a href="https://podcastindex.org" target="_blank" rel="noopener noreferrer">Podcast Index</a>, and play it from your own storage. Listeners can support you directly in these apps.
       </p>
       <p><a className="btn btn-primary drop-begin" href="#place">Start</a></p>
       <p>Did you add music here before? <a href="#place/back">Sign in to open it</a></p>

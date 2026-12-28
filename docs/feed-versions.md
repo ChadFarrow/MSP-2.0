@@ -8,7 +8,7 @@
 - [Tags MSP supports](#tags-msp-supports): every tag that MSP can write in a feed, and what it is for.
 - [What each version added](#what-each-version-added): what is new, the newest version first.
 
-**The version number.** Each feed that MSP saves names its version in the `<generator>` tag, for example `MSP 2.0 - Music Side Project Studio (feed format 3)`. The newest version is 3. A feed from before 18 December 2026 has no number and counts as version 0. When you open an older feed in MSP and save it, it gets the newest version.
+**The version number.** Each feed that MSP saves names its version in the `<generator>` tag, for example `MSP 2.0 - Music Side Project Studio (feed format 2)`. The newest version is 2. The number goes up only when MSP can write a new tag. A feed from before 18 December 2026 has no number and counts as version 0. When you open an older feed in MSP and save it, it gets the newest version.
 
 Features that are still being tested are not in these lists.
 
@@ -75,26 +75,20 @@ A publisher feed keeps its credits (`<podcast:person>`) in the same way. One old
 
 ## What each version added
 
-### Version 3 (28 December 2026)
-
-- The payment that `<podcast:value>` suggests to a listener is now 1 sat, the lowest amount. It was about 3,333 sats.
-- A feed that still suggests the old amount gets 1 sat the next time MSP saves it. Any other amount stays as it is.
-
-MSP does this by itself the next time you save the feed.
-
 ### Version 2 (20 December 2026)
 
 - New tag `<podcast:location>`: where you are based or where you made the music, and a place the music is about. It can hold the point on the map and the country.
 
 You fill this in yourself, in the editor.
 
-Smaller changes after that, with no new number:
+Changes after that, with no new number:
 
-- A new song gets the date of the day you add it, in `<pubDate>`. The track number in `<podcast:episode>` sets the order of an album, not the date.
-- A song keeps its number in `<podcast:episode>` when you remove another song.
-- A song keeps the payment details of its own payees in `<podcast:value>`, when only those differ from the album.
-- A payee that comes from a Nostr Music album keeps their Lightning address in `<podcast:value>`.
-- A feed from another tool with extra tags stays readable in strict apps: `<rss>` names the source of each kind of tag.
+- 28 December 2026: The payment that `<podcast:value>` suggests to a listener is 1 sat, the lowest amount, not about 3,333 sats. A feed that still suggests the old amount gets 1 sat the next time MSP saves it.
+- 20 December 2026: A feed from another tool with extra tags stays readable in strict apps: `<rss>` names the source of each kind of tag.
+- 20 December 2026: A payee that comes from a Nostr Music album keeps their Lightning address in `<podcast:value>`.
+- 20 December 2026: A song keeps the payment details of its own payees in `<podcast:value>`, when only those differ from the album.
+- 20 December 2026: A song keeps its number in `<podcast:episode>` when you remove another song.
+- 20 December 2026: A new song gets the date of the day you add it, in `<pubDate>`. The track number in `<podcast:episode>` sets the order of an album, not the date.
 
 ### Version 1 (18 December 2026)
 

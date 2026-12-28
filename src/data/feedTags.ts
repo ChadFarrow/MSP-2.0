@@ -4,7 +4,7 @@
 //
 // - Only what MSP offers with Beta Features off. A tag that only a beta feature
 //   writes stands in BETA_TAGS, by name, until the feature leaves beta: it then
-//   moves to FEED_TAGS and gets its own version in feedUpdates.ts. A tag of which
+//   moves to FEED_TAGS and gets a new version in feedUpdates.ts. A tag of which
 //   only a part is beta (rel on <podcast:remoteItem>) is listed without that part.
 // - The words are for artists: "you" is the artist. A tag stands in angle brackets, as in the feed; the
 //   pages turn it into code.

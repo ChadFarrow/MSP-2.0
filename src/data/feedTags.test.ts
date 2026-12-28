@@ -16,7 +16,7 @@ import { FEED_FORMAT_VERSION, MSP_GENERATOR } from '../utils/feedFormat';
 import { generatePublisherRssFeed, generateRssFeed } from '../utils/xmlGenerator';
 import { createFeedXmlParser, parsePublisherRssFeed, parseRssFeed } from '../utils/xmlParser';
 import { BETA_TAGS, FEED_TAGS, KEPT_TAGS, type FeedTag } from './feedTags';
-import { FEED_UPDATES } from './feedUpdates';
+import { FEED_UPDATES, type FeedUpdate } from './feedUpdates';
 
 // ---------------------------------------------------------------------------
 // The page and the llms.txt part.
@@ -29,7 +29,8 @@ const names = (tags: FeedTag[]) => tags.map(t => name(t.tag)).join(', ');
 const day = (date: string) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
-const LATER = 'Smaller changes after that, with no new number:';
+const LATER = 'Changes after that, with no new number:';
+const later = (u: FeedUpdate, line: (date: string, what: string) => string) => [...u.later ?? []].reverse().map(l => line(l.date, code(l.what))).join('\n');
 const FIRST = FEED_UPDATES[0];
 const NEWEST_FIRST = [...FEED_UPDATES].reverse();
 const onEvery = (t: FeedTag) => t.feeds.length === 3;
@@ -61,7 +62,7 @@ const page = () => `# What is in an MSP feed
 - [Tags MSP supports](#tags-msp-supports): every tag that MSP can write in a feed, and what it is for.
 - [What each version added](#what-each-version-added): what is new, the newest version first.
 
-**The version number.** Each feed that MSP saves names its version in the \`<generator>\` tag, for example \`${MSP_GENERATOR}\`. The newest version is ${FEED_FORMAT_VERSION}. A feed from before ${day(FIRST.date)} has no number and counts as version 0. When you open an older feed in MSP and save it, it gets the newest version.
+**The version number.** Each feed that MSP saves names its version in the \`<generator>\` tag, for example \`${MSP_GENERATOR}\`. The newest version is ${FEED_FORMAT_VERSION}. The number goes up only when MSP can write a new tag. A feed from before ${day(FIRST.date)} has no number and counts as version 0. When you open an older feed in MSP and save it, it gets the newest version.
 
 Features that are still being tested are not in these lists.
 
@@ -93,7 +94,7 @@ ${u.kind === 'auto' ? 'MSP does this by itself the next time you save the feed.'
 ${u.later ? `
 ${LATER}
 
-${u.later.map(line => `- ${code(line)}`).join('\n')}
+${later(u, (date, what) => `- ${day(date)}: ${what}`)}
 ` : ''}${u === FIRST ? `
 The tags in the feeds at that time:
 
@@ -105,10 +106,11 @@ const LLMS_END = '## Public read paths\n';
 const llmsPart = () => `${LLMS_START}
 Each feed that MSP saves names its version in \`<generator>\`, for example
 \`${MSP_GENERATOR}\`. A feed from before
-${FIRST.date} has no number and counts as version 0. "Since" is the feed
-version that first had the tag; ${FIRST.version} also stands for everything from before the
-numbers. "You" is the artist. Features that are still being tested are not
-listed. The same lists with more detail:
+${FIRST.date} has no number and counts as version 0. The number goes up
+only when MSP can write a new tag. "Since" is the feed version that first had
+the tag; ${FIRST.version} also stands for everything from before the numbers. "You" is the
+artist. Features that are still being tested are not listed. The same lists
+with more detail:
 https://github.com/ChadFarrow/MSP-2.0/blob/master/docs/feed-versions.md
 
 ${FEED_TAGS.map(t => `- ${name(t.tag)} (since ${t.since}): ${code(t.what)}`).join('\n')}
@@ -123,7 +125,7 @@ ${NEWEST_FIRST.map(u => [
   `- Version ${u.version} (${u.date})`,
   ...u.inFeed.map(line => `  - ${code(line)}`),
   ...(u === FIRST ? [`  - The feeds had every tag above that is marked "since ${FIRST.version}".`] : []),
-  ...(u.later ? [`  - ${LATER}`, ...u.later.map(line => `    - ${code(line)}`)] : []),
+  ...(u.later ? [`  - ${LATER}`, later(u, (date, what) => `    - ${date}: ${what}`)] : []),
 ].join('\n')).join('\n')}
 
 `;
@@ -149,6 +151,21 @@ describe('the version list', () => {
 
   it('has no version for a beta feature', () => {
     expect(FEED_UPDATES.filter(u => u.beta)).toEqual([]);
+  });
+
+  // Chad, 2026-12-28: "the new version should only increase when we're adding tags".
+  it('has a new number only for a new tag', () => {
+    for (const u of FEED_UPDATES.filter(v => v !== FIRST)) {
+      expect(FEED_TAGS.some(t => t.since === u.version), `version ${u.version} adds no tag: make it a line in \`later\` of the version before`).toBe(true);
+    }
+  });
+
+  it('gives each later change a date, oldest first', () => {
+    for (const u of FEED_UPDATES) {
+      const dates = [u.date, ...(u.later ?? []).map(l => l.date)];
+      for (const date of dates) expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(dates).toEqual([...dates].sort());
+    }
   });
 
   it('names each new tag under the version that added it', () => {

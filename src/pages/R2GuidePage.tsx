@@ -76,12 +76,12 @@ export function R2GuidePage() {
             <div className="start-card">
               <h3>One song, for free</h3>
               <p>If you only want to try it first, you can skip the domain for now. MSP gives you a free address for one song, and the music apps get that song. You can <a href="#later">buy a domain later</a>.</p>
-              <p><a href="#connect">Go to step 3</a></p>
+              <p><a className="start-address" href="#connect">Go to step 3</a></p>
             </div>
             <div className="start-card">
               <h3>All your music, with a domain</h3>
               <p>With a domain of your own, you can add as many songs as fit, and their address is yours.</p>
-              <p><a href="#domain">Buy a domain</a></p>
+              <p><a className="start-address" href="#domain">Buy a domain</a></p>
             </div>
           </div>
           <h2 id="domain">Buy a domain</h2>

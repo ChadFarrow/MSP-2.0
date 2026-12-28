@@ -51,7 +51,7 @@ export function StartMore({ add }: { add: (files: File[]) => void }) {
   return (
     <>
       <ol className="drop-three">
-        <li><h2>Set up Cloudflare</h2><p>It holds your music, in a free account of your own. MSP shows you each step.</p></li>
+        <li><h2>Set up Cloudflare</h2><p><strong>You need a Cloudflare account.</strong> It is free, and it holds your music.</p></li>
         <li><h2>Add your songs</h2><p>MSP fills in the titles, the order and the art from your files.</p></li>
         <li><h2>Put it online</h2><p>MSP sends your music to your storage. The music apps then find it through the Podcast Index.</p></li>
       </ol>

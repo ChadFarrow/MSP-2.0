@@ -5,7 +5,7 @@
 .drop-brand a { margin-left: auto; padding: .25rem 0; font-weight: 400; }
 .drop-brand-big { gap: 1.1rem; font-size: 1.25rem; }
 .drop-brand-big img { border-radius: 18px; }
-.drop-steps { grid-template-columns: repeat(3, 1fr); }
+.drop-steps { grid-template-columns: repeat(4, 1fr); }
 .start-page .drop-main h1 { margin-bottom: .5rem; }
 .drop-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(20rem, 27rem); gap: 2.5rem; align-items: start; }
 .drop-two > aside { position: sticky; top: 1.25rem; }

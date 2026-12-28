@@ -26,6 +26,6 @@ export function lookCatalog(entries: Entry[], site: string | null, cloud?: strin
       songs: (r.songs.length > 0 ? r.songs : blankEntry().r.songs).map(song => ({ ...song, title: song.title.trim() || 'Your song' }))
     }
   }));
-  const catalog = takeCatalog({ entries: filled, last: null, sample: false, cloud: site ? cloud : place });
+  const catalog = takeCatalog({ entries: filled, last: null, cloud: site ? cloud : place });
   return { ...catalog, releases: catalog.releases.map(draft => ({ ...draft, coverUrl: draft.coverUrl || `${draft.folderUrl}/${draft.releaseFile.replace(/\.xml$/, '')}/art.jpg` })) };
 }

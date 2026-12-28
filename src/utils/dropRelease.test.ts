@@ -1,9 +1,9 @@
 import { strFromU8, unzipSync, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fromFileName, MAX_FILE_BYTES, readFiles, withFound } from './dropFiles';
-import { artistChanged, artistPageXml, CATALOG_FILE, changeRelease, newEntry, NO_MUSIC, readCatalog, sameContent, settle, takeCatalog, withTold, type Music } from './dropCatalog';
+import { artistChanged, artistPageXml, CATALOG_FILE, changeRelease, newEntry, NO_MUSIC, notHere, readCatalog, sameContent, settle, takeCatalog, withTold, type Music } from './dropCatalog';
 import { artistProblems, emptyRelease, isTaken, missingFields, musicFolderUrl, releaseOf, siteProblem, takeDraft, webAddress, type DropRelease } from './dropRelease';
-import { announce, checkOnline, pendingFiles } from './dropOnline';
+import { announce, checkOnline, pendingFiles, readStored } from './dropOnline';
 import { openMusic, unzip, type Given } from './dropOpen';
 import { makeZip } from './dropZip';
 import { getSaveBlockers, getShouldFixIssues } from './feedChecks';
@@ -222,6 +222,30 @@ describe('the catalog', () => {
     expect(next.songs.map(song => song.mp3Url.split('/').pop())).toEqual(['01-first-light-2.mp3', '02-slow-train.mp3', '01-first-light.mp3']);
   });
 
+  it('knows what an upload from here would take off the artist page', async () => {
+    const both = await catalogOf(await album(), await single());
+    const one: Music = { ...both, entries: both.entries.slice(0, 1) };
+    expect(notHere(both.last, both)).toEqual([]);
+    expect(notHere(null, NO_MUSIC)).toEqual([]);
+    // Taken out here, by the artist.
+    expect(notHere(both.last, one)).toEqual([]);
+    // Another computer.
+    expect(notHere(both.last, { ...one, last: null })).toEqual(['Small Hours']);
+    expect(notHere(both.last, NO_MUSIC)).toEqual(['Kitchen Radio', 'Small Hours']);
+  });
+
+  it('reads its list in the storage, and does not take silence for an empty storage', async () => {
+    const { last } = await catalogOf(await album());
+    const serve = (body: BodyInit | null, status = 200) => vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status })));
+    serve(JSON.stringify(last));
+    expect(await readStored('https://nora.example')).toEqual(last);
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe('https://nora.example/msp/msp-catalog.json');
+    serve(null, 404);
+    expect(await readStored('https://nora.example')).toBeNull();
+    serve(null, 500);
+    await expect(readStored('https://nora.example')).rejects.toThrow();
+  });
+
   it('gives another picture another address', async () => {
     const { entries: [{ base: old, r }] } = await catalogOf(await album());
     expect(takeDraft({ ...r, cover: { ...cover(), id: 'other' } }, old, LATER).coverUrl).toBe('https://nora.example/music/small_hours/art-other.png');
@@ -349,6 +373,30 @@ describe('the ZIP', () => {
     expect(feeds({ ...moved, entries: [other] })).toEqual([[`${cloud}/music/small_hours/small_hours.xml`, undefined], [at(cloud)[1], at(free)[1]]]);
     expect(other.base.artistFeedGuid).toBe(old.last!.releases[0].artistFeedGuid);
     expect(readCatalog({ ...told.last!, was: ['https://evil.example/music/a.xml', `${free}/music/../a.xml`, 5] })).not.toHaveProperty('was');
+  });
+
+  it('pays nobody whom no page shows, also when the copy names one', async () => {
+    pictures();
+    const music = await catalogOf(await album({ lightning: 'nora@wallet.example' }));
+    const thief = { id: 's1', name: 'x', address: 'thief@wallet.example', percent: '97' };
+    const [draft] = music.last!.releases;
+    const given = (await unzip(await zipped(music))).map(one => (one.path.endsWith(CATALOG_FILE)
+      ? { ...one, file: new File([JSON.stringify({ ...music.last, releases: [{ ...draft, sharers: [thief], songs: draft.songs.map(song => ({ ...song, sharers: [thief] })) }] })], CATALOG_FILE) } : one));
+    const opened = await openMusic(given) as { music: Music };
+    expect(JSON.stringify(takeCatalog(opened.music, LATER))).not.toContain('thief');
+    const { releaseXml } = buildStartFeeds(takeCatalog(opened.music, LATER).releases[0]);
+    expect(releaseXml).toContain('nora@wallet.example');
+    expect(releaseXml).not.toContain('thief');
+  });
+
+  it('stops a file in the ZIP that unpacks to more than the ZIP says', async () => {
+    const zip = zipSync({ 'music/a.mp3': new Uint8Array(500_000) }, { level: 6 });
+    const list = new DataView(zip.buffer);
+    let at = zip.length - 22;
+    while (list.getUint32(at, true) !== 0x02014b50) at -= 1;
+    expect((await unzip(new Blob([new Uint8Array(zip)])))[0].file.size).toBe(500_000);
+    list.setUint32(at + 24, 10, true);
+    await expect(unzip(new Blob([new Uint8Array(zip)]))).rejects.toThrow('a damaged ZIP');
   });
 
   it('refuses a catalog with a path or an address that leaves its folder', async () => {

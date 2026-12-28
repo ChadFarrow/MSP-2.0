@@ -15,6 +15,18 @@ const mimeType = (name: string): string => (PICTURE.test(name) ? (/png$/i.test(n
 
 export const isZip = ({ path }: Given): boolean => /\.zip$/i.test(path);
 
+/** Stops at the size that the ZIP names: a small file can unpack to more than the memory holds. */
+const atMost = (bytes: number) => {
+  let seen = 0;
+  return new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, out) {
+      seen += chunk.byteLength;
+      if (seen > bytes) throw new Error('a damaged ZIP');
+      out.enqueue(chunk);
+    }
+  });
+};
+
 /**
  * The files in a ZIP. MSP writes them uncompressed, so each is a slice of the ZIP and takes no memory.
  * A ZIP that a computer packed again is compressed, which the browser undoes.
@@ -48,7 +60,7 @@ export async function unzip(zip: Blob): Promise<Given[]> {
       const head = new DataView(await zip.slice(offset, offset + 30).arrayBuffer());
       const from = offset + 30 + head.getUint16(26, true) + head.getUint16(28, true);
       data = zip.slice(from, from + packed);
-      if (method === 8) data = await new Response(data.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
+      if (method === 8) data = await new Response(data.stream().pipeThrough(new DecompressionStream('deflate-raw')).pipeThrough(atMost(full))).blob();
       else if (method !== 0) throw new Error('a ZIP with a password or a rare format');
       if (data.size !== full) throw new Error('a damaged ZIP');
     }
@@ -90,7 +102,7 @@ export async function openMusic(given: Given[]): Promise<Opened | null> {
     if (picture && !cover) missing.push(picture.name);
     if (cover && songs.every(file => file !== null)) entries.push({ base, r: releaseOf(base, songs, cover, photo) });
   }
-  if (missing.length === 0) return { music: { entries, last: catalog, sample: catalog.sample, ...(catalog.cloud ? { cloud: catalog.cloud } : {}) } };
+  if (missing.length === 0) return { music: { entries, last: catalog, ...(catalog.cloud ? { cloud: catalog.cloud } : {}) } };
   if (photo) URL.revokeObjectURL(photo.url);
   for (const { r } of entries) for (const { url } of [...r.songs, r.cover!]) URL.revokeObjectURL(url);
   return { problem: `This copy is not complete. MSP does not find ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ` and ${missing.length - 3} more` : ''}. Open the whole ZIP file, or the whole folder that came out of it.` };

@@ -14,7 +14,7 @@ const object = (key: string, range?: { offset: number; length: number }) => {
   const one = stored.get(key);
   return one ? {
     size: one.text.length, httpEtag: '"e"', range, checksums: { toJSON: () => ({ sha256: one.sha256 }) },
-    writeHttpMetadata: (headers: Headers) => headers.set('content-type', one.type), body: range ? one.text.slice(range.offset, range.offset + range.length) : one.text
+    text: async () => one.text, writeHttpMetadata: (headers: Headers) => headers.set('content-type', one.type), body: range ? one.text.slice(range.offset, range.offset + range.length) : one.text
   } : null;
 };
 
@@ -23,13 +23,13 @@ beforeEach(() => {
   env = {
     UPLOAD_KEY: KEY, UPLOAD_UNTIL: String(Date.now() + HOUR),
     MUSIC: {
-      put: async (key: string, body: ReadableStream, { sha256, httpMetadata }: { sha256: string; httpMetadata: { contentType: string } }) => {
+      put: async (key: string, body: ReadableStream | string, { sha256, httpMetadata }: { sha256?: string; httpMetadata?: { contentType: string } } = {}) => {
         const text = await new Response(body).text();
-        if (sha(text) !== sha256) throw new Error('checksum (10037)');
-        stored.set(key, { text, sha256, type: httpMetadata.contentType });
+        if (sha256 && sha(text) !== sha256) throw new Error('checksum (10037)');
+        stored.set(key, { text, sha256: sha(text), type: httpMetadata?.contentType ?? '' });
       },
       head: async (key: string) => object(key),
-      get: async (key: string, { range }: { range?: Headers }) => {
+      get: async (key: string, { range }: { range?: Headers } = {}) => {
         const wanted = /bytes=(\d+)-(\d+)/.exec(range?.get('range') ?? '');
         if (wanted && stored.has(key) && Number(wanted[1]) >= stored.get(key)!.text.length) throw new Error('get: The requested range is not satisfiable (10039)');
         return object(key, wanted ? { offset: Number(wanted[1]), length: Number(wanted[2]) - Number(wanted[1]) + 1 } : undefined);
@@ -59,6 +59,31 @@ describe('the program in the storage of the artist', () => {
     expect(stored.size).toBe(0);
   });
 
+  describe('after a sign-out', () => {
+    const signOut = (key = KEY) => ask('msp/sign-out', { method: 'POST', body: key, headers: { 'content-length': String(key.length) } });
+
+    it('takes nothing more with that key, and the music stays', async () => {
+      await put(SONG);
+      expect((await signOut()).status).toBe(200);
+      expect((await put(SONG, 'other')).status).toBe(401);
+      expect((await signOut()).status).toBe(401);
+      expect(await (await ask(SONG)).text()).toBe('song');
+      expect([...stored.values()].some(({ text }) => text.includes(KEY))).toBe(false);
+      expect((await ask('msp/signed-out')).status).toBe(404);
+    });
+
+    it('takes files again with the key of the next sign-in', async () => {
+      await signOut();
+      env.UPLOAD_KEY = 'n'.repeat(43);
+      expect((await put(SONG, 'song', 'n'.repeat(43))).status).toBe(201);
+    });
+
+    it.each(['', 'wrong', `${KEY}x`, 'x'.repeat(5000)])('is not for somebody without the key', async key => {
+      expect((await signOut(key)).status).toBe(401);
+      expect((await put(SONG)).status).toBe(201);
+    });
+  });
+
   it('keeps no half file', async () => {
     expect((await put(SONG, 'son', KEY, sha('song'))).status).toBe(422);
     expect((await put(SONG, 'song', KEY, '')).status).toBe(400);
@@ -69,6 +94,13 @@ describe('the program in the storage of the artist', () => {
     expect((await put(path)).status).toBe(404);
     stored.set(path, { text: 'x', sha256: '', type: 'text/html' });
     expect((await ask(path)).status).toBe(404);
+  });
+
+  it('lets a feed run nothing in a browser, and leaves songs alone', async () => {
+    await put('music/a/a.xml', '<rss/>');
+    await put(SONG);
+    expect((await ask('music/a/a.xml')).headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
+    expect((await ask(SONG)).headers.has('content-security-policy')).toBe(false);
   });
 
   it('keeps the list of MSP beside the music, not in it', async () => {

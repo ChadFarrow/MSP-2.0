@@ -30,6 +30,7 @@ export function AddView({ over, oneSong, site, message, add }: AddViewProps) {
           {oneSong && folder}
         </div>
         <p className="drop-stay"><strong>Nothing goes online now.</strong> Your songs stay in this browser while you make your release. For a folder, your browser can ask if you want to “upload” the files. You can say yes: MSP only reads them here.</p>
+        <p className="start-hint">Did you add music here before, and is it gone from this browser? Choose your ZIP file: MSP opens everything again.</p>
         <p className="start-hint">Use MP3 files, best at 320 kbps: every music and podcast app plays them. 100 MB each at most.</p>
       </div>
       {message}

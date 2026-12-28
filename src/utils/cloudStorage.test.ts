@@ -13,12 +13,19 @@ describe('sendMusic', () => {
   const wait = async (ms: number) => { time += ms; };
   const now = () => time;
   const there = (sums: Record<string, string> = {}) => vi.fn(async (url: string) => new Response(null, { headers: { 'x-sha256': sums[url] ?? '' } })) as unknown as typeof fetch;
+  const yes = async () => true;
   beforeEach(() => { time = 0; });
+
+  it('sends nothing when the artist says no', async () => {
+    const put = vi.fn(async () => 201);
+    await expect(sendMusic(FILES, STORAGE, () => {}, async () => false, { fetch: there(), put, wait, now })).rejects.toMatchObject({ why: 'stopped' });
+    expect(put).not.toHaveBeenCalled();
+  });
 
   it('sends each file with its key and its sum, and says how far it is', async () => {
     const seen: Sending[] = [];
     const put = vi.fn(async (_url: string, _file: Blob, _headers: Record<string, string>, part: (n: number) => void) => { part(0.5); return 201; });
-    await sendMusic(FILES, STORAGE, one => seen.push(one), { fetch: there(), put, wait, now });
+    await sendMusic(FILES, STORAGE, one => seen.push(one), yes, { fetch: there(), put, wait, now });
     expect(put.mock.calls.map(([url, , headers]) => [url, headers])).toEqual([
       [`${SITE}/music/a/01.mp3`, { authorization: 'Bearer k', 'x-sha256': sha('one song') }],
       [`${SITE}/music/a.xml`, { authorization: 'Bearer k', 'x-sha256': sha('feed') }]
@@ -31,31 +38,31 @@ describe('sendMusic', () => {
 
   it('does not send again what is there already', async () => {
     const put = vi.fn(async () => 201);
-    await sendMusic(FILES, STORAGE, () => {}, { fetch: there({ [`${SITE}/music/a/01.mp3`]: sha('one song'), [`${SITE}/music/a.xml`]: sha('old feed') }), put, wait, now });
+    await sendMusic(FILES, STORAGE, () => {}, yes, { fetch: there({ [`${SITE}/music/a/01.mp3`]: sha('one song'), [`${SITE}/music/a.xml`]: sha('old feed') }), put, wait, now });
     expect(put).toHaveBeenCalledTimes(1);
   });
 
   it('waits for a new address, but not for ever', async () => {
     const put = vi.fn(async () => 201);
     const late = vi.fn(async () => { if (time < 500_000) throw new TypeError('no certificate'); return new Response(null, { status: 404 }); }) as unknown as typeof fetch;
-    await sendMusic(FILES, STORAGE, () => {}, { fetch: late, put, wait, now });
+    await sendMusic(FILES, STORAGE, () => {}, yes, { fetch: late, put, wait, now });
     expect(put).toHaveBeenCalledTimes(2);
     const never = vi.fn(async () => { throw new TypeError('no'); }) as unknown as typeof fetch;
-    await expect(sendMusic(FILES, STORAGE, () => {}, { fetch: never, put, wait, now })).rejects.toMatchObject({ why: 'address' });
+    await expect(sendMusic(FILES, STORAGE, () => {}, yes, { fetch: never, put, wait, now })).rejects.toMatchObject({ why: 'address' });
   });
 
   it('gives a new key and a new program some seconds, then asks to sign in again', async () => {
     const answers = [401, 401, 201, 404, 404, 404, 404, 404, 201];
-    await sendMusic(FILES, STORAGE, () => {}, { fetch: there(), put: async () => answers.shift()!, wait, now });
+    await sendMusic(FILES, STORAGE, () => {}, yes, { fetch: there(), put: async () => answers.shift()!, wait, now });
     expect(answers).toEqual([]);
-    await expect(sendMusic(FILES, STORAGE, () => {}, { fetch: there(), put: async () => 401, wait, now })).rejects.toMatchObject({ why: 'connect' });
+    await expect(sendMusic(FILES, STORAGE, () => {}, yes, { fetch: there(), put: async () => 401, wait, now })).rejects.toMatchObject({ why: 'connect' });
   });
 
   it('tries a broken upload again, four times at most', async () => {
     const answers = [0, 422, 500, 201, 201];
-    await sendMusic(FILES, STORAGE, () => {}, { fetch: there(), put: async () => answers.shift()!, wait, now });
+    await sendMusic(FILES, STORAGE, () => {}, yes, { fetch: there(), put: async () => answers.shift()!, wait, now });
     const put = vi.fn(async () => 0);
-    await expect(sendMusic(FILES, STORAGE, () => {}, { fetch: there(), put, wait, now })).rejects.toMatchObject({ why: 'upload' });
+    await expect(sendMusic(FILES, STORAGE, () => {}, yes, { fetch: there(), put, wait, now })).rejects.toMatchObject({ why: 'upload' });
     expect(put).toHaveBeenCalledTimes(4);
   });
 });

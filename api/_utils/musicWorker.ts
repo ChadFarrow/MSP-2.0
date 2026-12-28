@@ -9,7 +9,9 @@
  *   the bucket. `music/` has nothing of MSP, so that the artist can take that folder to another place as it is.
  * - HOME is the artist's own domain, once it is connected. The free address (workers.dev) then leads there
  *   for good (301), so that the apps follow the test song. Podcast Index changes its entry on a 301.
- * - UPLOAD_UNTIL ends an upload key, because MSP keeps no sign-in with which it could take the key away.
+ * - UPLOAD_UNTIL ends an upload key, because MSP keeps no sign-in with which it could take the key away. The page can
+ *   end it sooner: it posts the key to `msp/sign-out`, and the hash of that key then stands in `msp/signed-out`. One is
+ *   enough, because each sign-in makes a new key and the one before is gone.
  * - It is text, not a module of MSP: Cloudflare runs it. Keep it free of backticks and `${`.
  */
 export const MUSIC_WORKER = String.raw`
@@ -17,11 +19,19 @@ const TYPES = { mp3: 'audio/mpeg', m4a: 'audio/mp4', flac: 'audio/flac', ogg: 'a
 const NAME = /^(?:music\/(?:\w[\w.-]{0,150}\/)?\w[\w.-]{0,150}|msp\/msp-catalog(?=\.json$))\.([a-z0-9]{3,4})$/;
 
 const digest = async text => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+const ENDED = 'msp/signed-out';
+// The hash of the key, or null when this key may not write.
+async function goodKey(given, env) {
+  if (!env.UPLOAD_KEY || !(Number(env.UPLOAD_UNTIL) > Date.now())) return null;
+  const [a, b] = await Promise.all([digest(given), digest(env.UPLOAD_KEY)]);
+  if (a.reduce((diff, byte, i) => diff | (byte ^ b[i]), 0) !== 0) return null;
+  const hash = [...b].map(byte => byte.toString(16).padStart(2, '0')).join('');
+  const ended = await env.MUSIC.get(ENDED);
+  return ended && (await ended.text()) === hash ? null : hash;
+}
 async function mayWrite(request, env) {
   const given = request.headers.get('authorization') || '';
-  if (!env.UPLOAD_KEY || !(Number(env.UPLOAD_UNTIL) > Date.now()) || !given.startsWith('Bearer ')) return false;
-  const [a, b] = await Promise.all([digest(given.slice(7)), digest(env.UPLOAD_KEY)]);
-  return a.reduce((diff, byte, i) => diff | (byte ^ b[i]), 0) === 0;
+  return given.startsWith('Bearer ') && (await goodKey(given.slice(7), env)) !== null;
 }
 
 export default {
@@ -36,6 +46,14 @@ export default {
       headers.set('access-control-allow-headers', 'authorization, content-type, range, x-sha256');
       headers.set('access-control-max-age', '600');
       return new Response(null, { status: 204, headers });
+    }
+    if (request.method === 'POST' && key === 'msp/sign-out') {
+      // The key is the body, so that a page that closes can still send it: a header would need a question first.
+      const length = Number(request.headers.get('content-length'));
+      const hash = length > 0 && length < 100 ? await goodKey(await request.text(), env) : null;
+      if (!hash) return say(401, 'Not allowed');
+      await env.MUSIC.put(ENDED, hash);
+      return say(200, 'Signed out');
     }
     const type = TYPES[(NAME.exec(key) || [])[1]];
     if (!type) return say(404, 'Not found');
@@ -67,6 +85,8 @@ export default {
     headers.set('accept-ranges', 'bytes');
     const fill = object => {
       object.writeHttpMetadata(headers);
+      // A feed is text for an app. Opened in a browser, it runs nothing on the artist's domain.
+      if (type.includes('xml')) headers.set('content-security-policy', "default-src 'none'; sandbox");
       headers.set('etag', object.httpEtag);
       const { sha256 } = object.checksums.toJSON();
       if (sha256) headers.set('x-sha256', sha256);

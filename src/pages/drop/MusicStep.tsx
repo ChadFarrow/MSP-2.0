@@ -6,13 +6,11 @@ import { clock, plural } from './words';
 
 interface MusicStepProps {
   entries: Entry[];
-  /** What a download now would make, or null while something is missing. */
+  /** What an upload now would put online, or null while something is missing. */
   now: Catalog | null;
-  /** MSP sends the files to the artist's own storage. */
-  direct: boolean;
   /** The free address takes one song. */
   oneSong: boolean;
-  /** Is all of it in the last ZIP, or in the storage? */
+  /** Is all of it in the storage? */
   saved: boolean;
   /** The first page that still needs something. */
   next: string;
@@ -33,12 +31,12 @@ function state({ base, r }: Entry, now: Catalog | null): { text: string; look: s
 }
 
 /** Everything of the artist: open a release, add one, take one out. */
-export function MusicStep({ entries, now, direct, oneSong, saved, next, update, add, takeOut, forget }: MusicStepProps) {
+export function MusicStep({ entries, now, oneSong, saved, next, update, add, takeOut, forget }: MusicStepProps) {
   const artist = entries[0].r;
   const face = artist.photo ?? artist.cover;
   return (
     <>
-      <p>{direct ? (saved ? 'All of this is in your storage.' : 'This browser holds your changes. They are not in your storage yet.') : saved ? 'All of this is in your last ZIP file.' : 'This browser holds your changes. They are not in a ZIP file yet.'}</p>
+      <p>{saved ? 'All of this is in your storage.' : 'This browser holds your changes. They are not in your storage yet.'}</p>
       <ul className="drop-releases drop-releases-artist">
         <li>
           <a href="#artist" tabIndex={-1} aria-hidden="true">{face ? <img className="drop-thumb" src={face.url} alt="" /> : <span className="drop-thumb drop-no-cover">No photo</span>}</a>

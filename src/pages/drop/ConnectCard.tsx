@@ -55,8 +55,9 @@ export function ConnectCard({ link: { client, busy, problem, storage, domain, se
       </button>}
       <details className="drop-less">
         <summary>What may MSP do in my account?</summary>
-        <p>Cloudflare says that MSP may change your storage and your programs. MSP makes only two things, both with the name <code>msp-music</code>: one place for your files, and one small program that shows them to the music apps. Cloudflare calls them a bucket and a Worker. If you type a domain, MSP adds one new address to it. A name that is in use stays as it is.</p>
-        <p>MSP ends the sign-in when both are made. It keeps no password and no key of your account. Only this page can upload, for 12 hours at most.</p>
+        <p>Cloudflare says that MSP may change your storage and your programs. MSP makes only two things, both with the name <code>msp-music</code>: one place for your files, and one small program that shows them to the music apps. Cloudflare calls them a bucket and a Worker. If you type a domain, MSP adds one new address to it. An account with no free address yet gets one, with your artist name in it. A name that is in use stays as it is.</p>
+        <p>MSP ends the sign-in when both are made. It keeps no password and no key of your account. Only this page can upload, until you sign out, close the page, or leave it alone for 30 minutes.</p>
+        <p>You can also <a href="https://dash.cloudflare.com/?to=/profile/access-management/authorization" target="_blank" rel="noopener noreferrer">take the permission away at Cloudflare</a>. Your music stays online.</p>
       </details>
     </section>
   );

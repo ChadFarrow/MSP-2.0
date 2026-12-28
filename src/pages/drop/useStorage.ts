@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { loadClient, makeStorage, plainDomain, signInUrl, takeAnswer, type Client, type Storage } from '../../utils/cloudStorage';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { endKey, loadClient, makeStorage, plainDomain, signInUrl, takeAnswer, type Client, type Storage } from '../../utils/cloudStorage';
 
 export interface StorageLink {
   /** Null: this MSP has no sign-in at Cloudflare, or does not answer. Undefined: MSP still asks. */
@@ -16,14 +16,23 @@ export interface StorageLink {
   connect: (address?: string, update?: boolean) => void;
   /** The key is too old. */
   drop: () => void;
+  /** Files are on their way: no sign-out now. */
+  sending: boolean;
+  /** Runs the upload, and keeps the artist signed in until it is done. */
+  during: <T>(upload: () => Promise<T>) => Promise<T>;
+  /** Ends the key here and in the storage. False: the storage did not hear it. */
+  signOut: () => Promise<boolean>;
 }
+
+/** A sign-in is only two clicks, so the page does not stay open for the next person (Chad, 2026-12-28). */
+const IDLE_MS = 30 * 60_000;
 
 // Once for each load of the page, because the answer works once. React runs an effect twice while developing.
 let answer: ReturnType<typeof takeAnswer> | undefined;
 const firstAnswer = () => (answer === undefined ? (answer = takeAnswer()) : answer);
 
-/** The connection to the artist's own Cloudflare storage. `artist`: null while the music is still being opened. */
-export function useStorage(artist: string | null, onBack: () => void, onStorage: (storage: Storage, update: boolean) => void): StorageLink {
+/** The connection to the artist's own Cloudflare storage. `artist`: null while the music is still being opened. `onIdle`: MSP signed the artist out. */
+export function useStorage(artist: string | null, onBack: () => void, onStorage: (storage: Storage, update: boolean) => void, onIdle: () => void): StorageLink {
   const [client, setClient] = useState<Client | null>();
   const [back] = useState(firstAnswer);
   const [busy, setBusy] = useState<StorageLink['busy']>(back && 'code' in back ? 'making' : null);
@@ -70,6 +79,47 @@ export function useStorage(artist: string | null, onBack: () => void, onStorage:
   }, [client, domain]);
   const setDomain = useCallback((typed: string) => { setTyped(typed); setProblem(''); }, []);
   const drop = useCallback(() => setStorage(null), []);
+  const [sending, setSending] = useState(false);
+  const during = useCallback(async <T,>(upload: () => Promise<T>): Promise<T> => {
+    setSending(true);
+    try {
+      return await upload();
+    } finally {
+      setSending(false);
+    }
+  }, []);
+  const signOut = useCallback(async () => {
+    setStorage(null);
+    return storage ? endKey(storage) : true;
+  }, [storage]);
+
+  const idle = useRef(onIdle);
+  useEffect(() => { idle.current = onIdle; });
+  useEffect(() => {
+    if (!storage || sending) return;
+    let used = Date.now();
+    // Also at the first move after the computer slept: that is no use of the page before the look at the time.
+    const look = (event?: Event) => {
+      if (Date.now() - used > IDLE_MS) {
+        void signOut();
+        idle.current();
+      } else if (event) used = Date.now();
+    };
+    const timer = window.setInterval(() => look(), 30_000);
+    const signs = ['pointermove', 'pointerdown', 'keydown', 'wheel'] as const;
+    for (const sign of signs) window.addEventListener(sign, look, { passive: true });
+    return () => {
+      window.clearInterval(timer);
+      for (const sign of signs) window.removeEventListener(sign, look);
+    };
+  }, [storage, sending, signOut]);
+  // The page closes or loads again: its key is of no use to anyone then.
+  useEffect(() => {
+    if (!storage) return;
+    const onHide = () => { void signOut(); };
+    window.addEventListener('pagehide', onHide);
+    return () => window.removeEventListener('pagehide', onHide);
+  }, [storage, signOut]);
 
   // Back from Cloudflare with the Back button of the browser: the page can be the same one as before.
   useEffect(() => {
@@ -78,5 +128,5 @@ export function useStorage(artist: string | null, onBack: () => void, onStorage:
     return () => window.removeEventListener('pageshow', onShow);
   }, []);
 
-  return { client, busy, problem, storage, domain, setDomain, connect, drop };
+  return { client, busy, problem, storage, domain, setDomain, connect, drop, sending, during, signOut };
 }

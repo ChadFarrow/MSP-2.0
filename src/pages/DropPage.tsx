@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
-import { artistChanged, changeRelease, newEntry, NO_MUSIC, sameContent, settle, takeCatalog, withTold, type Music } from '../utils/dropCatalog';
+import { artistChanged, changeRelease, newEntry, NO_MUSIC, notHere, sameContent, settle, takeCatalog, withTold, type Music } from '../utils/dropCatalog';
 import { droppedFiles, readFiles, readPhoto, withFound, withOne, type FoundFiles } from '../utils/dropFiles';
+import { readStored } from '../utils/dropOnline';
 import { isZip, openMusic, unzip, type Given } from '../utils/dropOpen';
 import { artistProblems, isTaken, missingFields, musicFolderUrl, releaseName, siteProblem, type DropRelease } from '../utils/dropRelease';
 import { isDirect, isFreeAddress, isOverFreeLimit, SendError, sendMusic, type Sending, type Storage } from '../utils/cloudStorage';
@@ -69,12 +70,12 @@ function saveBlob(blob: Blob, name: string): void {
 
 /**
  * "Add your songs" (/add): all the music of an artist, made from the files on their computer. The browser
- * holds it while they work, and gives back one ZIP: to upload, and to open here again. No file goes to
- * MSP's server. Hidden for now: nothing links here.
+ * holds it while they work, sends it to their own storage, and gives a ZIP: a copy that opens here again. No file
+ * goes to MSP's server. Hidden for now: nothing links here.
  */
 export function DropPage() {
   const { music, setMusic, loading, kept } = useMusic();
-  const { last, sample, cloud } = music;
+  const { last, cloud } = music;
   const [blank, setBlank] = useState(blankEntry);
   /** The version of the pretend download: any page opens, also with nothing filled in. */
   const [pretended, setPretended] = useState(false);
@@ -98,6 +99,8 @@ export function DropPage() {
   const [confirming, setConfirming] = useState(false);
   /** The artist said yes to it: the page "Put it online" does all its steps by itself, one time. */
   const [auto, setAuto] = useState(false);
+  /** What MSP says after a sign-out, until the next page. */
+  const [left, setLeft] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
   const keepNotes = useRef(false);
   const latest = useRef(music);
@@ -109,12 +112,11 @@ export function DropPage() {
   const entries = useMemo(() => (music.entries.length > 0 ? music.entries : empty ? [{ ...blank, r: { ...blank.r, site: music.site ?? '' } }] : []), [music.entries, music.site, empty, blank]);
   const unready = entries.find(({ r, base }) => problems(r, base).length > 0);
   const site = (entries[0] ? entries[0].r.site : music.site) ?? '';
-  const wrongSite = siteProblem(site, entries[0]?.base ?? NO_RELEASE);
+  /** Only the storage that the artist connected: MSP sends the files itself. An old copy can name another place. */
+  const wrongSite = !isDirect(site, cloud) || !!siteProblem(site, entries[0]?.base ?? NO_RELEASE);
   const look = !real || !!unready || !!wrongSite;
-  const now = useMemo(() => (entries.length === 0 ? null : look ? lookCatalog(entries, wrongSite ? null : site, cloud) : takeCatalog({ entries, last, sample, cloud })), [entries, last, sample, cloud, look, wrongSite, site]);
+  const now = useMemo(() => (entries.length === 0 ? null : look ? lookCatalog(entries, wrongSite ? null : site, cloud) : takeCatalog({ entries, last, cloud })), [entries, last, cloud, look, wrongSite, site]);
   const taken = look ? pretended : sameContent(now, last);
-  /** MSP sends the files itself. */
-  const direct = isDirect(site, cloud);
   const free = isFreeAddress(site);
   // The dates of the download, not of this moment.
   const catalog = taken && !look ? last! : now;
@@ -122,7 +124,7 @@ export function DropPage() {
   const allTold = taken && !look && catalog!.told !== 'no' && catalog!.releases.every(draft => draft.told.release !== 'no');
 
   /** Something is not online, or the apps do not know it, and MSP can do all of that itself. */
-  const canUpdate = !look && !first && direct && now !== null && !wrongSite && !allTold && !isOverFreeLimit(site, entries.reduce((sum, { r }) => sum + r.songs.length, 0));
+  const canUpdate = !look && !first && now !== null && !wrongSite && !allTold && !isOverFreeLimit(site, entries.reduce((sum, { r }) => sum + r.songs.length, 0));
 
   const shown = entries.find(({ base }) => base.releaseFeedGuid === guid) ?? (entries.length === 1 ? entries[0] : undefined);
   // The page in the address, but never one that still waits for another.
@@ -138,7 +140,7 @@ export function DropPage() {
   };
   const view = ask(name);
   /** On the page of the storage: the artist said that Cloudflare is ready, or connected it before. */
-  const ready = direct || guid === 'ready';
+  const ready = !wrongSite || guid === 'ready';
   const next = wrongSite ? '#place' : '#online';
 
   const set = useCallback((id: string, change: Partial<DropRelease>) => {
@@ -228,11 +230,8 @@ export function DropPage() {
     if (!real || unready) return;
     const { entries: these } = latest.current;
     if (these.reduce((sum, { r }) => r.songs.reduce((all, song) => all + song.file.size, sum + (r.cover?.file.size ?? 0)), these[0]?.r.photo?.file.size ?? 0) > MAX_ZIP_BYTES) throw new Error('too big for one ZIP');
-    const taking = takeCatalog(latest.current);
-    const { blob, name: file } = await makeZip(these, taking);
+    const { blob, name: file } = await makeZip(these, takeCatalog(latest.current));
     saveBlob(blob, file);
-    // With its own storage, `last` is what is there. The ZIP is then only a copy.
-    if (!direct) setMusic(before => settle(before, taking));
   };
   const link = useStorage(loading ? null : entries[0]?.r.artist ?? '', () => goTo('place/ready'), ({ site: made }: Storage, update) => {
     setSite(made);
@@ -240,14 +239,25 @@ export function DropPage() {
     // The yes was for the storage that the music has. Another one is a move, which the artist looks at first.
     if (update && musicFolderUrl(made) === musicFolderUrl(site)) setAuto(true);
     goTo(update ? 'online' : afterPlace(latest.current.entries));
-  });
+  }, () => setLeft('MSP signed you out, because nobody used this page for 30 minutes. Your music stays as it is. Sign in again when you want to put something online.'));
+  const signOut = async () => {
+    heading.current?.focus({ preventScroll: true });
+    const ended = await link.signOut();
+    setLeft(`You are signed out. ${ended ? 'MSP can no longer put anything in your storage.' : 'MSP could not reach your storage, so the key of this page ends by itself, within 12 hours.'} Your music stays as it is. Not your computer? Sign out on the Cloudflare website too.`);
+  };
   const send = async (onStart: (files: MusicFile[]) => void, onChange: (now: Sending) => void) => {
     // An artist with two accounts can sign in to the other one: its storage has another address.
     if (!link.storage || musicFolderUrl(link.storage.site) !== musicFolderUrl(site)) throw new SendError('connect');
     const taking = takeCatalog(latest.current);
     const files = musicFiles(latest.current.entries, taking);
     onStart(files);
-    await sendMusic(files, link.storage, onChange);
+    const { storage } = link;
+    /** Never take a release off the artist page without a word, only because this browser does not know it. */
+    const goOn = async () => {
+      const others = notHere(await readStored(storage.site).catch(() => { throw new SendError('upload'); }), latest.current);
+      return others.length === 0 || window.confirm(`Your storage has music that is not on this page: ${others.map(title => `“${title}”`).join(', ')}. If you go on, your artist page shows only the music of this page. To keep both, choose Cancel, and open your newest ZIP file first.`);
+    };
+    await link.during(() => sendMusic(files, storage, onChange, goOn));
     setMusic(before => settle(before, taking));
     return taking;
   };
@@ -264,16 +274,15 @@ export function DropPage() {
 
   const takeOut = (id: string) => {
     const entry = entries.find(({ base }) => base.releaseFeedGuid === id);
-    if (!entry || !window.confirm(`Take “${releaseName(entry.r) || 'this release'}” out of your music? ${isTaken(entry.base) ? `It also goes off your artist page. Its files stay ${direct ? 'in your storage' : 'on your website'} until you delete them there, and in your old ZIP files.${entry.base.told.release !== 'no' ? ' Until then, the music apps can still play it.' : ''}` : `It is not in ${direct ? 'your storage' : 'a ZIP file'} yet.`}`)) return;
+    if (!entry || !window.confirm(`Take “${releaseName(entry.r) || 'this release'}” out of your music? ${isTaken(entry.base) ? `It also goes off your artist page. Its files stay in your storage until you delete them there.${entry.base.told.release !== 'no' ? ' Until then, the music apps can still play it.' : ''}` : 'It is not in your storage yet.'}`)) return;
     // The place stays, also after the last song.
     setMusic(before => ({ ...before, site: entry.r.site, entries: before.entries.filter(({ base }) => base.releaseFeedGuid !== id) }));
     if (entries.length === 1) goTo('songs');
   };
   const forget = () => {
-    const question = taken && direct ? 'Take your music out of this browser? It stays online in your storage. To change it again later, you need a ZIP file of it: MSP gives you one on the page “Put it online”.'
-      : taken ? 'Take your music out of this browser? You can open it again from your ZIP file.'
-        : `Take your music out of this browser? You changed something that is ${direct ? 'not in your storage' : 'in no ZIP file'} yet. That is lost.`;
-    if (!sample && !window.confirm(question)) return;
+    if (!window.confirm(taken ? 'Take your music out of this browser? It stays online. To change it or add to it later, you need your ZIP file. Did you save it?'
+      : 'Take your music out of this browser? You changed something that is not in your storage yet. That is lost.')) return;
+    void link.signOut();
     setMusic(NO_MUSIC);
     setNotes([]);
     goTo('');
@@ -283,6 +292,7 @@ export function DropPage() {
     const onHash = () => { 
       setHash(window.location.hash.slice(1));
       setPicking(null);
+      setLeft('');
       // What MSP said about the files goes with them to their page.
       if (!keepNotes.current) setNotes([]);
       keepNotes.current = false;
@@ -298,7 +308,7 @@ export function DropPage() {
     return () => window.removeEventListener('beforeunload', stop);
   }, [unsafe]);
 
-  const title = view === 'songs' && !shown ? 'Add your songs' : view === 'songs' && isTaken(shown!.base) ? releaseTitle(shown!.base) : view === 'place' && !ready ? 'Do you have a Cloudflare account?' : view === 'place' && direct ? 'Your storage at Cloudflare' : view !== 'done' ? TITLES[view] : catalog!.releases.length === 1 ? `“${releaseTitle(catalog!.releases[0])}” is online` : 'Your music is online';
+  const title = view === 'songs' && !shown ? 'Add your songs' : view === 'songs' && isTaken(shown!.base) ? releaseTitle(shown!.base) : view === 'place' && !ready ? 'Do you have a Cloudflare account?' : view === 'place' && !wrongSite ? 'Your storage at Cloudflare' : view !== 'done' ? TITLES[view] : catalog!.releases.length === 1 ? `“${releaseName(entries[0].r)}” is online` : 'Your music is online';
   const page = `${view} ${view === 'songs' ? shown?.base.releaseFeedGuid : view === 'place' ? ready : ''}`;
   const seen = useRef(page);
   useEffect(() => {
@@ -316,7 +326,7 @@ export function DropPage() {
     event.preventDefault();
     if (asking) return;
     // Enter in the field of the domain. Without storage there is no next page.
-    if (view === 'place' && (link.domain.trim() || !direct)) {
+    if (view === 'place' && (link.domain.trim() || wrongSite)) {
       if (link.domain.trim()) link.connect();
       return;
     }
@@ -363,7 +373,12 @@ export function DropPage() {
     <header className={big ? 'drop-brand drop-brand-big' : 'drop-brand'}>
       <img src={mspLogo} alt="" width={big ? 88 : 44} height={big ? 88 : 44} />
       <span>Music Side Project</span>
-      {entries.length > 0 && view !== 'music' && !first && <a href="#music">Your music</a>}
+      {(link.storage || (entries.length > 0 && !first)) && (
+        <span className="drop-brand-links">
+          {entries.length > 0 && view !== 'music' && !first && <a href="#music">Your music</a>}
+          {link.storage && !link.sending && <button type="button" className="start-link" onClick={() => void signOut()}>Sign out</button>}
+        </span>
+      )}
     </header>
   );
 
@@ -381,6 +396,7 @@ export function DropPage() {
       ) : (
         <main className={view === 'start' ? 'drop-main' : 'start-main'}>
           {!big && brand}
+          <div role="status">{left && <p className="start-note">{left}</p>}</div>
           {first && step >= 0 && (
             <ol className="start-steps drop-steps" aria-label="Steps">
               {STEPS.map((one, i) => (
@@ -389,7 +405,6 @@ export function DropPage() {
             </ol>
           )}
           {stale && view !== 'start' && view !== 'music' && view !== 'songs' && reload}
-          {sample && <p className="start-note drop-sample">These are sample songs. <button type="button" className="start-link" onClick={forget}>Start with your own songs</button></p>}
           {entries.length > 0 && kept === 'no' && <p className="start-note" role="alert">This browser cannot keep your music. Leave this page open until you have the ZIP file.</p>}
           <div className={view === 'start' ? 'drop-two drop-first' : undefined}>
             <form className={over && (shown || artist) ? 'drop-over' : undefined} onSubmit={event => void submit(event)} noValidate>
@@ -399,7 +414,7 @@ export function DropPage() {
               {view === 'songs' && !shown && !picking && <AddView over={over} oneSong={free} site={site} message={message} add={files => void addFiles(files)} />}
               {picking && <PickSong songs={picking.found.songs} pick={id => take(withOne(picking.found, id), picking.to)} cancel={() => setPicking(null)} />}
               {view === 'music' && message}
-              {view === 'music' && <MusicStep entries={entries} now={catalog} direct={direct} oneSong={free} saved={taken} next={next} update={canUpdate ? () => setConfirming(true) : undefined} add={files => void addFiles(files)} takeOut={takeOut} forget={forget} />}
+              {view === 'music' && <MusicStep entries={entries} now={catalog} oneSong={free} saved={taken} next={next} update={canUpdate ? () => setConfirming(true) : undefined} add={files => void addFiles(files)} takeOut={takeOut} forget={forget} />}
               {view === 'songs' && shown && message}
               {view === 'songs' && shown && (
                 <SongsStep key={shown.base.releaseFeedGuid} r={shown.r} oneSong={free} known={isTaken(shown.base)} set={change => set(shown.base.releaseFeedGuid, change)} errors={errors} add={files => void addFiles(files, shown.base.releaseFeedGuid)} />
@@ -407,15 +422,15 @@ export function DropPage() {
               {artist && message}
               {artist && <ArtistStep r={artist.r} set={change => set(artist.base.releaseFeedGuid, change)} errors={errors} setPhoto={files => void setPhoto(files)} />}
               {view === 'place' && (
-                <PlaceStep link={link} ready={ready} address={direct ? site : ''} kept={music.entries.length > 0 ? kept : 'yes'} />
+                <PlaceStep link={link} ready={ready} address={wrongSite ? '' : site} kept={music.entries.length > 0 ? kept : 'yes'} />
               )}
-              {view === 'online' && catalog && <OnlineStep catalog={catalog} taken={taken} look={look} before={last !== null} download={download} link={link} kept={kept === 'yes'} auto={auto} onAuto={() => setAuto(false)} send={send} setTold={setTold} />}
-              {view === 'done' && catalog && <DoneStep catalog={allTold ? catalog : { ...catalog, told: 'yes', releases: catalog.releases.map(draft => ({ ...draft, told: { release: 'yes', artist: 'yes' } })) }} checkAgain={() => setMusic(before => (before.last ? settle(before, { ...before.last, told: 'no', releases: before.last.releases.map(draft => ({ ...draft, told: { release: 'no', artist: 'no' } })) }) : before))} />}
+              {view === 'online' && catalog && <OnlineStep catalog={catalog} taken={taken} look={look} download={download} link={link} kept={kept === 'yes'} auto={auto} onAuto={() => setAuto(false)} send={send} setTold={setTold} />}
+              {view === 'done' && catalog && <DoneStep catalog={allTold ? catalog : { ...catalog, told: 'yes', releases: catalog.releases.map(draft => ({ ...draft, told: { release: 'yes', artist: 'yes' } })) }} download={download} forget={forget} checkAgain={() => setMusic(before => (before.last ? settle(before, { ...before.last, told: 'no', releases: before.last.releases.map(draft => ({ ...draft, told: { release: 'no', artist: 'no' } })) }) : before))} />}
               {doubted && <p className="start-error" role="alert">{NOT_FOUND[doubted]} Correct it, or press “{first ? 'Next' : 'Done'}” again to go on with it.</p>}
               {view !== 'start' && view !== 'music' && !picking && (
                 <div className="start-nav">
-                  {(view !== 'place' || !first || entries.length === 0) && <a className="btn btn-secondary" href={view === 'done' || !first || entries.length > 1 ? '#music' : view === 'online' ? '#artist' : artist ? (real ? '#songs' : '#songs/look') : view === 'songs' || (view === 'place' && ready && !direct) ? '#place' : '#start'}>{view === 'done' ? 'See all my music' : 'Back'}</a>}
-                  {((view === 'songs' && shown) || artist || (view === 'place' && direct && !link.busy) || view === 'online') && <button type="submit" className="btn btn-primary" disabled={asking}>{asking ? 'MSP checks your links…' : (view === 'songs' || artist) && !first ? 'Done' : 'Next'}</button>}
+                  {(view !== 'place' || !first || entries.length === 0) && <a className="btn btn-secondary" href={view === 'done' || !first || entries.length > 1 ? '#music' : view === 'online' ? '#artist' : artist ? (real ? '#songs' : '#songs/look') : view === 'songs' || (view === 'place' && ready && wrongSite) ? '#place' : '#start'}>{view === 'done' ? 'See all my music' : 'Back'}</a>}
+                  {((view === 'songs' && shown) || artist || (view === 'place' && !wrongSite && !link.busy) || view === 'online') && <button type="submit" className="btn btn-primary" disabled={asking}>{asking ? 'MSP checks your links…' : (view === 'songs' || artist) && !first ? 'Done' : 'Next'}</button>}
                 </div>
               )}
             </form>

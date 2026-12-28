@@ -90,6 +90,38 @@ describe('/api/storage-connect', () => {
     expect(made()).not.toContain('PUT /workers/subdomain');
   });
 
+  describe('a storage with the same name and no program of MSP', () => {
+    const files = (music: number, msp: number): Answers => ({
+      'GET /r2/buckets': () => ok({ buckets: [{ name: 'msp-music' }] }),
+      'GET /r2/buckets/msp-music/objects': () => ok(Array(calls.filter(({ at }) => at.endsWith('/objects')).length === 1 ? music : msp).fill({ key: 'x' }))
+    });
+
+    it('stays private when it has music that MSP did not put there', async () => {
+      serve(files(1, 0));
+      expect((await call('POST', GOOD)).body).toEqual({ problem: 'name-taken' });
+      expect(made().some(at => at.startsWith('PUT'))).toBe(false);
+      expect(made().at(-1)).toBe('POST /oauth2/revoke');
+    });
+
+    it.each([[0, 0], [1, 1]])('is used when it is empty, or has the list of MSP (%i, %i)', async (music, msp) => {
+      serve(files(music, msp));
+      expect((await call('POST', GOOD)).statusCode).toBe(200);
+    });
+  });
+
+  it('ends the sign-in at the second try, and writes in the log when it does not end', async () => {
+    let tries = 0;
+    serve({ 'POST /oauth2/revoke': () => new Response('{}', { status: ++tries === 1 ? 503 : 200 }) });
+    vi.mocked(console.error).mockClear();
+    expect((await call('POST', GOOD)).statusCode).toBe(200);
+    expect([tries, vi.mocked(console.error).mock.calls.length]).toEqual([2, 0]);
+    serve({ 'POST /oauth2/revoke': () => new Response('{}', { status: 503 }) });
+    await call('POST', GOOD);
+    const line = vi.mocked(console.error).mock.calls.at(-1)!.join(' ');
+    expect(line).toContain('did not end: 503');
+    expect(line).not.toContain(TOKEN);
+  });
+
   it('takes another name when another artist has it', async () => {
     let asked = 0;
     serve({ 'PUT /workers/subdomain': () => (++asked === 1 ? bad(409, 10031) : ok({ subdomain: 'nora-the-band-1a2b3c' })) });

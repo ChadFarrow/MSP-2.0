@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { zipName, type Catalog } from '../../utils/dropCatalog';
 import { announce, checkOnline, pendingFiles } from '../../utils/dropOnline';
-import { MUSIC_FOLDER } from '../../utils/dropRelease';
+import { MUSIC_FOLDER, releaseFolder } from '../../utils/dropRelease';
 import { probeLink } from '../../utils/mediaProbe';
 import { isDirect, isFreeAddress, isOverFreeLimit, SendError, type Sending } from '../../utils/cloudStorage';
 import { musicFiles } from '../../utils/dropZip';
@@ -32,7 +32,7 @@ const SAYS = { ok: 'Online', wrong: 'Not right', unread: 'Not sure' } as const;
 
 const SEND_PROBLEMS: Record<SendError['why'], string> = {
   address: 'Cloudflare did not make your address yet. Wait some minutes, then send your music again.',
-  connect: 'Your sign-in is too old. Connect again, then send your music. MSP does not send again what is there already.',
+  connect: 'Your sign-in is too old. Sign in to Cloudflare again, then send your music. MSP does not send again what is there already.',
   upload: 'The upload stopped. Look at your internet connection, then send your music again. MSP does not send again what is there already.'
 };
 
@@ -150,7 +150,7 @@ export function OnlineStep({ catalog, taken, before, download, link, kept, send,
           <details className="drop-less">
             <summary>Is the rest online already? Then upload only these</summary>
             <ul>
-              {changed.map(({ releaseFile }) => <li key={releaseFile}>the folder <code>{releaseFile.replace(/\.xml$/, '')}</code> and the file <code>{releaseFile}</code></li>)}
+              {changed.map(({ releaseFile }) => <li key={releaseFile}>the folder <code>{releaseFolder(releaseFile)}</code>{!releaseFile.includes('/') && <> and the file <code>{releaseFile}</code></>}</li>)}
               <li>the file <code>{startFileNames(releases[0]).artist}</code></li>
             </ul>
           </details>

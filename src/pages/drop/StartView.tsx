@@ -3,14 +3,18 @@ import { emptyRelease, type DropRelease } from '../../utils/dropRelease';
 import { createStartDraft } from '../../utils/startFeeds';
 import { AlbumView } from './AlbumView';
 
-const SONGS = [['01-first-light', 'First Light', 49], ['02-slow-train-home', 'Slow Train Home', 43], ['03-kitchen-radio', 'Kitchen Radio', 46]] as const;
-/** The sample music of public/sample-music/, as the page would hold it. The songs load when somebody plays them. */
+/**
+ * A real album, by the choice of Chad (2026-12-28): it plays from his own storage at Cloudflare, as the music of an
+ * artist will. It must stay there. The songs load when somebody plays them.
+ */
+const PLACE = 'https://music.hostmyownmusic.com/music/demos';
+const SONGS = [['01-just-jammin', 'just jammin', 170], ['02-bum-bumdop', 'bum bumdop', 81], ['03-jonny-jams', 'jonny jams', 66], ['04-this-time-around', 'this time around', 177]] as const;
 const SAMPLE: DropRelease = {
-  ...emptyRelease(createStartDraft('en')), artist: 'Nora and the Porch Lamps', title: 'Small Hours',
+  ...emptyRelease(createStartDraft('en')), artist: 'The Doerfels', title: 'Demos',
   // Only for the two buttons in the picture.
-  supportUrl: 'https://example.com', lightning: 'nora@example.com',
-  cover: { id: 'sample', file: new Blob(), url: '/sample-music/cover.jpg', width: 1500, height: 1500, fromSong: false },
-  songs: SONGS.map(([file, title, seconds]) => ({ id: file, title, guessed: false, explicit: false, seconds, file: new File([], `${file}.mp3`), url: `/sample-music/${file}.mp3` }))
+  supportUrl: 'https://example.com', lightning: 'name@example.com',
+  cover: { id: 'sample', file: new Blob(), url: `${PLACE}/art-de23d082.png`, width: 1024, height: 1024, fromSong: false },
+  songs: SONGS.map(([file, title, seconds]) => ({ id: file, title, guessed: false, explicit: false, seconds, file: new File([], `${file}.mp3`), url: `${PLACE}/${file}.mp3` }))
 };
 
 /** Chad's own list, by hand: apps that do music well and read the Podcast Index. Only he adds or removes one. Alphabetical. */

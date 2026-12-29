@@ -1,4 +1,3 @@
-import { Resolver } from 'node:dns/promises';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { applyCors } from './_utils/cors.js';
 import { checkRateLimit } from './_utils/rateLimiter.js';
@@ -12,9 +11,6 @@ import { USER_AGENT } from './_utils/userAgent.js';
  *
  * GET /api/support-check?url=<page>  or  ?address=<name@wallet.com>
  * → 200 { found: 'yes' | 'no' | 'unknown' }
- *
- * GET /api/support-check?domain=<yourband.com>  Is the domain at Cloudflare? A public DNS question, no fetch.
- * → 200 { found: 'yes' | 'no' | 'elsewhere' | 'unknown' }
  *
  * It fetches any public address the user gives, and may because nothing it reads reaches the
  * caller: DO NOT return content, a header, a status or an address. A private address looks the
@@ -67,30 +63,6 @@ export function readWallet(status: number, text: string): Found {
   return answer.tag === 'payRequest' && typeof answer.callback === 'string' ? 'yes' : 'unknown';
 }
 
-const AT_CLOUDFLARE = /\.(ns\.cloudflare\.com|foundationdns\.(com|net|org))$/i;
-
-/**
- * Who has the domain? The artist can also type a name below it, such as music.yourband.com, so the names above count when
- * they are at Cloudflare. They do not turn a "no" into "elsewhere": above yourbnad.co.uk stands co.uk, which always exists.
- */
-export async function readDomain(domain: string, servers: (name: string) => Promise<string[]>): Promise<Found | 'elsewhere'> {
-  let first: Found | 'elsewhere' | undefined;
-  for (let name = domain; name.includes('.'); name = name.slice(name.indexOf('.') + 1)) {
-    let here: typeof first;
-    try {
-      here = (await servers(name)).some(server => AT_CLOUDFLARE.test(server)) ? 'yes' : 'elsewhere';
-    } catch (error) {
-      const code = (error as { code?: unknown } | null)?.code;
-      if (code !== 'ENOTFOUND' && code !== 'ENODATA') return 'unknown';
-      // ENODATA: the name exists, and somebody above it has the name servers.
-      here = code === 'ENOTFOUND' ? 'no' : undefined;
-    }
-    if (here === 'yes') return 'yes';
-    first ??= here;
-  }
-  return first ?? 'unknown';
-}
-
 /** The address to ask, or null when the question is not one. */
 function readQuestion(query: VercelRequest['query']): { url: URL; wallet: boolean } | null {
   const { url: page, address } = query;
@@ -126,9 +98,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const { domain } = req.query;
-  const question = domain === undefined ? readQuestion(req.query) : null;
-  if (domain === undefined ? !question : typeof domain !== 'string' || !HOST.test(domain)) {
+  const question = readQuestion(req.query);
+  if (!question) {
     return res.status(400).json({ error: 'Invalid address' });
   }
 
@@ -143,11 +114,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    if (!question) {
-      const resolver = new Resolver({ timeout: 2_000, tries: 2 });
-      controller.signal.addEventListener('abort', () => resolver.cancel());
-      return res.status(200).json({ found: await readDomain(domain as string, name => resolver.resolveNs(name)) });
-    }
     return res.status(200).json({ found: await look(question.url, question.wallet, controller.signal) });
   } catch {
     return res.status(200).json({ found: 'unknown' satisfies Found });

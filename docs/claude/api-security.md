@@ -68,7 +68,6 @@ Seven guards replaced the old allowlist; dropping one of 1-6 reopens an SSRF rea
 - A Lightning address is asked at `https://<host>/.well-known/lnurlp/<name>` (LUD-16), as a wallet does before a payment. It never calls the `callback`, so there is no invoice and no payment.
 - `no` only when the site says so: a 404 or 410, no DNS, a wallet's `status: ERROR`, Coinos' 500 "User … not found". Everything else (403, a time-out, a sign-in page) is `unknown`. PayPal answers 200 for every name, and Ko-fi answers MSP with 403 (both seen on 2026-12-25).
 - The page warns, and "Next" stops once. It never refuses: a wallet service can be down.
-- `?domain=` asks only the public DNS for the name servers, with no fetch: is the domain that the artist typed at Cloudflare (`yes`), at another company (`elsewhere`) or not there (`no`)? No list of words can tell a typo from a band name. It only warns: a domain that was bought a moment ago can be missing, and a typo can be somebody else's domain at Cloudflare. The connect itself is the real check (`no-domain`).
 
 ### `_utils/feedProbe.ts`
 

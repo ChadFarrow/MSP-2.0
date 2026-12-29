@@ -4,8 +4,7 @@ import { USER_AGENT } from './_utils/userAgent';
 const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
 const mockLookup = vi.fn();
-const mockNs = vi.fn();
-vi.mock('node:dns/promises', () => ({ lookup: (...args: unknown[]) => mockLookup(...args), Resolver: class { resolveNs = (name: string) => mockNs(name); cancel() {} } }));
+vi.mock('node:dns/promises', () => ({ lookup: (...args: unknown[]) => mockLookup(...args) }));
 
 const PAY = JSON.stringify({ tag: 'payRequest', callback: 'https://wallet.example/pay', minSendable: 1000, maxSendable: 1000000, metadata: '[]' });
 const answer = (status: number, body = '', headers: Record<string, string> = {}) =>
@@ -60,38 +59,6 @@ describe('GET /api/support-check for a Lightning address', () => {
   it.each(['nora', 'nora@', '@a.example', 'a@b@c.example', 'no/ra@a.example', 'nora@a.example/x', 'nora@a.example:81', 'nora@127.0.0.1', '../x@a.example', 'nora?x@a.example'])('refuses %s', async address => {
     expect((await ask({ address })).status).toBe(400);
     expect(mockFetch).not.toHaveBeenCalled();
-  });
-});
-
-describe('GET /api/support-check for a domain', () => {
-  const CLOUDFLARE = ['fiona.ns.cloudflare.com', 'rodrigo.ns.cloudflare.com'];
-  const world = (names: Record<string, string[] | string>) => mockNs.mockImplementation(async (name: string) => {
-    const said = names[name] ?? 'ENOTFOUND';
-    if (typeof said === 'string') throw Object.assign(new Error(said), { code: said });
-    return said;
-  });
-
-  it.each<[string, string, Record<string, string[] | string>, string]>([
-    ['at Cloudflare', 'zxq-7.band', { 'zxq-7.band': CLOUDFLARE }, 'yes'],
-    ['at another company', 'nora.example', { 'nora.example': ['ns1.registrar.example'] }, 'elsewhere'],
-    ['not there', 'noraa.example', { example: ['a.example'] }, 'no'],
-    ['a typo above which a shared ending stands', 'noraa.co.uk', { 'co.uk': ['dns1.nic.uk'] }, 'no'],
-    ['a new name below a domain at Cloudflare', 'music.nora.example', { 'nora.example': CLOUDFLARE }, 'yes'],
-    ['a name in use below a domain at Cloudflare', 'shop.nora.example', { 'shop.nora.example': 'ENODATA', 'nora.example': CLOUDFLARE }, 'yes'],
-    ['a name in use below a domain elsewhere', 'shop.nora.example', { 'shop.nora.example': 'ENODATA', 'nora.example': ['ns1.registrar.example'] }, 'elsewhere'],
-    ['a server that only looks like Cloudflare', 'nora.example', { 'nora.example': ['a.ns.cloudflare.com.evil.example'] }, 'elsewhere'],
-    ['no answer', 'nora.example', { 'nora.example': 'ETIMEOUT' }, 'unknown']
-  ])('%s: %s', async (_what, domain, names, found) => {
-    world(names);
-    expect(await ask({ domain })).toEqual({ status: 200, body: { found } });
-    expect(mockFetch).not.toHaveBeenCalled();
-  });
-
-  it.each(['', 'nora', '127.0.0.1', 'nora.example/x', 'nora.example:81', '-a.example', ['nora.example', 'b.example']])('refuses %s', async domain => {
-    world({});
-    mockNs.mockClear();
-    expect((await ask({ domain })).status).toBe(400);
-    expect(mockNs).not.toHaveBeenCalled();
   });
 });
 

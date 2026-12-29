@@ -53,7 +53,7 @@ export function R2GuidePage() {
         </section>
 
         <section>
-          <h2>1. Turn on R2</h2>
+          <h2 id="r2">1. Turn on R2</h2>
           <ol>
             <li><Outside href="https://dash.cloudflare.com/sign-up">Make a Cloudflare account</Outside>, or sign in. For a new account, Cloudflare sends you an email. Open it, and confirm your address.</li>
             <li>Open <Outside href="https://dash.cloudflare.com/?to=/:account/r2/overview">R2 Object Storage</Outside>. In the menu on the left it is below <strong>Storage &amp; databases</strong>.</li>

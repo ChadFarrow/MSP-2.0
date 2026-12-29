@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-import { forgetStorage, isDirect, isFreeAddress, isOverFreeLimit, makeStorage, plainDomain, recallStorage, rememberStorage, type Sending, sendMusic, signInUrl, takeAnswer } from './cloudStorage';
+import { forgetStorage, isDirect, isFreeAddress, isOverFreeLimit, makeStorage, plainDomain, R2_OFF, recallStorage, rememberStorage, type Sending, sendMusic, signInUrl, takeAnswer } from './cloudStorage';
 
 const SITE = 'https://msp-music.nora.workers.dev';
 const STORAGE = { site: SITE, key: 'k' };
@@ -177,7 +177,7 @@ describe('the sign-in', () => {
       expect(await makeStorage(answer, 'Nora')).toHaveProperty('problem');
     }
     serve({ problem: 'r2-off' }, 422);
-    expect(await makeStorage(answer, 'Nora')).toMatchObject({ problem: expect.stringContaining('Turn on R2') });
+    expect(await makeStorage(answer, 'Nora')).toEqual({ problem: R2_OFF });
   });
 
   it('reads a domain as people type it', () => {

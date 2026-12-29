@@ -70,15 +70,17 @@ function SongList({ r, set, errors }: DropStepProps & { errors: Record<string, s
 /** Filled in from the artist page, and the artist can change it for this release (Chad, 2026-12-28). `first`: nothing is online yet, and the artist page comes next. */
 function Support({ r, set, errors, first }: DropStepProps & { errors: Record<string, string>; first: boolean }) {
   const noun = releaseNoun(r);
+  const own = hasOwnSupport(r);
   const filled = !!(r.supportUrl.trim() || r.lightning.trim());
   return (
     <section className="drop-support-own">
       <h2>How listeners support you</h2>
-      <p className="start-hint">{filled ? `This comes from your artist page. If you change it here, it changes only for this ${noun}.`
+      <p className="start-hint">{filled && own ? `What you changed here is only for this ${noun}. Your artist page stays as it is.`
+        : filled ? `This comes from your artist page. If you change it here, it changes only for this ${noun}.`
         : first ? 'Your artist page gets this too, and so does the music that you add later.'
           : <>What you type here is only for this {noun}. For all your music, add it <a href="#artist">on your artist page</a>.</>}</p>
       <SupportFields {...supportOf(r)} set={change => set(ownSupport(r, change))} errors={errors} />
-      {filled && hasOwnSupport(r) && <button type="button" className="btn btn-secondary" onClick={() => set({ ownSupportUrl: undefined, ownLightning: undefined })}>Use what is on my artist page</button>}
+      {filled && own && <button type="button" className="btn btn-secondary" onClick={() => set({ ownSupportUrl: undefined, ownLightning: undefined })}>Use what is on my artist page</button>}
     </section>
   );
 }

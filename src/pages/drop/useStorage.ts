@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { endKey, loadClient, makeStorage, plainDomain, signInUrl, takeAnswer, type Client, type Storage, type Why } from '../../utils/cloudStorage';
+import { endKey, forgetStorage, loadClient, makeStorage, plainDomain, recallStorage, rememberStorage, signInUrl, takeAnswer, type Client, type Storage, type Why } from '../../utils/cloudStorage';
 
 export interface StorageLink {
   /** Null: this MSP has no sign-in at Cloudflare, or does not answer. Undefined: MSP still asks. */
@@ -7,7 +7,7 @@ export interface StorageLink {
   /** `leaving`: the browser goes to Cloudflare. `making`: MSP makes the storage, or finds it again. `opening`: MSP opens the music in it. */
   busy: 'leaving' | 'making' | 'opening' | null;
   problem: string;
-  /** Lives as long as the page. After a new start of the page the artist connects again. */
+  /** Lives as long as the tab, also through a refresh. */
   storage: Storage | null;
   /** The domain as typed. Empty: MSP takes the one that is connected already, or the free address. */
   domain: string;
@@ -31,17 +31,29 @@ const IDLE_MS = 30 * 60_000;
 let answer: ReturnType<typeof takeAnswer> | undefined;
 const firstAnswer = () => (answer === undefined ? (answer = takeAnswer()) : answer);
 
+/** The sign-in from before a refresh. A tab that was closed and opened again has it too, so its time counts. */
+const lastStorage = (): Storage | null => {
+  const last = recallStorage();
+  return last && Date.now() - last.used <= IDLE_MS ? last.storage : null;
+};
+
 /** The connection to the artist's own Cloudflare storage. `artist`: null while the music is still being opened. `onBack`: from the page of Cloudflare; without a reason, the page to set it up. `onIdle`: MSP signed the artist out. */
 export function useStorage(artist: string | null, onBack: (why?: Why) => void, onStorage: (storage: Storage, known: boolean, why?: Why) => Promise<void>, onIdle: () => void): StorageLink {
   const [client, setClient] = useState<Client | null>();
   const [back] = useState(firstAnswer);
   const [busy, setBusy] = useState<StorageLink['busy']>(back && 'code' in back ? 'making' : null);
   const [problem, setProblem] = useState(back && 'problem' in back ? back.problem : '');
-  const [storage, setStorage] = useState<Storage | null>(null);
+  const [storage, setStorage] = useState<Storage | null>(() => (back && 'code' in back ? null : lastStorage()));
   const [domain, setTyped] = useState(back?.domain ?? '');
   const ready = artist !== null;
 
   useEffect(() => { void loadClient().then(setClient); }, []);
+  useEffect(() => {
+    const last = recallStorage();
+    if (!last || lastStorage()) return;
+    forgetStorage();
+    void endKey(last.storage);
+  }, []);
 
   useEffect(() => {
     if (!ready || !answer) return;
@@ -53,6 +65,7 @@ export function useStorage(artist: string | null, onBack: (why?: Why) => void, o
       if ('problem' in result) {
         setBusy(null);
         setProblem(result.problem);
+        setStorage(lastStorage());
         if (result.nothing) onBack();
         return;
       }
@@ -80,7 +93,10 @@ export function useStorage(artist: string | null, onBack: (why?: Why) => void, o
     });
   }, [client, domain]);
   const setDomain = useCallback((typed: string) => { setTyped(typed); setProblem(''); }, []);
-  const drop = useCallback(() => setStorage(null), []);
+  const drop = useCallback(() => {
+    forgetStorage();
+    setStorage(null);
+  }, []);
   const [sending, setSending] = useState(false);
   const during = useCallback(async <T,>(upload: () => Promise<T>): Promise<T> => {
     setSending(true);
@@ -91,6 +107,7 @@ export function useStorage(artist: string | null, onBack: (why?: Why) => void, o
     }
   }, []);
   const signOut = useCallback(async () => {
+    forgetStorage();
     setStorage(null);
     return storage ? endKey(storage) : true;
   }, [storage]);
@@ -98,8 +115,13 @@ export function useStorage(artist: string | null, onBack: (why?: Why) => void, o
   const idle = useRef(onIdle);
   useEffect(() => { idle.current = onIdle; });
   useEffect(() => {
-    if (!storage || sending) return;
+    if (!storage) return;
     let used = Date.now();
+    // An upload is use of the page, also when nobody touches it.
+    const save = () => rememberStorage(storage, sending ? Date.now() : used);
+    save();
+    window.addEventListener('pagehide', save);
+    if (sending) return () => window.removeEventListener('pagehide', save);
     // Also at the first move after the computer slept: that is no use of the page before the look at the time.
     const look = (event?: Event) => {
       if (Date.now() - used > IDLE_MS) {
@@ -112,16 +134,10 @@ export function useStorage(artist: string | null, onBack: (why?: Why) => void, o
     for (const sign of signs) window.addEventListener(sign, look, { passive: true });
     return () => {
       window.clearInterval(timer);
+      window.removeEventListener('pagehide', save);
       for (const sign of signs) window.removeEventListener(sign, look);
     };
   }, [storage, sending, signOut]);
-  // The page closes or loads again: its key is of no use to anyone then.
-  useEffect(() => {
-    if (!storage) return;
-    const onHide = () => { void signOut(); };
-    window.addEventListener('pagehide', onHide);
-    return () => window.removeEventListener('pagehide', onHide);
-  }, [storage, signOut]);
 
   // Back from Cloudflare with the Back button of the browser: the page can be the same one as before.
   useEffect(() => {

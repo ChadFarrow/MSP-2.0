@@ -2,7 +2,8 @@
 //
 // The artist signs in at Cloudflare in the same tab and comes back to /add?code&state. MSP's server
 // (api/storage-connect.ts) makes the storage and answers with an address and a key for uploads. The files
-// go from this browser straight to that address. Keep the key in memory only.
+// go from this browser straight to that address. Keep the key only in the page and in
+// the sessionStorage of its tab: never in localStorage, IndexedDB, the feeds or MSP's list.
 import { apiFetch } from './api';
 import { CATALOG_FILE, MSP_FOLDER } from './dropCatalog';
 import { bytesOf, GoneError, musicFolderUrl, sumOf } from './dropRelease';
@@ -11,6 +12,8 @@ import type { MusicFile } from './dropZip';
 const SIGN_IN = 'https://dash.cloudflare.com/oauth2/auth';
 /** In sessionStorage: what the page must still know when Cloudflare sends the artist back. */
 const PENDING = 'msp2-connect';
+/** In sessionStorage too: the sign-in of this tab, so that it lives through a refresh (Chad, 2026-12-28). */
+const SIGNED_IN = 'msp2-signed-in';
 
 export interface Client { clientId: string; scopes: string }
 export interface Storage { site: string; key: string }
@@ -108,6 +111,32 @@ export async function makeStorage({ code, verifier, domain, why }: SignInAnswer,
     return { problem: PROBLEMS[String(problem)] ?? PROBLEMS.refused, ...(problem === 'nothing' ? { nothing: true as const } : {}) };
   } catch {
     return { problem: 'MSP got no answer. Look at your internet connection, then sign in again.' };
+  }
+}
+
+/** `used`: when the artist last did something here. */
+export function rememberStorage({ site, key }: Storage, used: number): void {
+  try {
+    sessionStorage.setItem(SIGNED_IN, JSON.stringify({ site, key, used }));
+  } catch {
+    // Then the sign-in ends with a refresh.
+  }
+}
+
+export function forgetStorage(): void {
+  try {
+    sessionStorage.removeItem(SIGNED_IN);
+  } catch {
+    // Nothing was kept there.
+  }
+}
+
+export function recallStorage(): { storage: Storage; used: number } | null {
+  try {
+    const { site, key, used } = JSON.parse(sessionStorage.getItem(SIGNED_IN) ?? '{}') as Record<string, unknown>;
+    return typeof site === 'string' && (isFreeAddress(site) || isOwnAddress(site)) && typeof key === 'string' && typeof used === 'number' ? { storage: { site, key }, used } : null;
+  } catch {
+    return null;
   }
 }
 

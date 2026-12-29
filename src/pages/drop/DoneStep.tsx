@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { artistPageUrl, type Catalog } from '../../utils/dropCatalog';
 import { isFreeAddress } from '../../utils/cloudStorage';
 import { isInApps } from '../../utils/inApps';
@@ -6,6 +6,8 @@ import { releaseTitle, startFeedUrls } from '../../utils/startFeeds';
 
 /** The one app that says in public that a link with the GUID of an album works (boostmebuddy.com/llms.txt). */
 const listenUrl = (guid: string): string => `https://www.boostmebuddy.com/?album=${guid}`;
+/** Other web apps that open an album by its GUID (Chad, 2026-12-28; both seen with a real album that day). Fountain, Podtunes and V4V Music have numbers of their own. */
+const ALSO = [['OnlyBoosts', 'https://onlyboosts.social/show/'], ['StableKraft', 'https://stablekraft.app/album/']] as const;
 
 function CopyButton({ text, label, about }: { text: string; label: string; about: string }) {
   const [copied, setCopied] = useState<boolean | null>(null);
@@ -86,7 +88,9 @@ export function DoneStep({ catalog, checkAgain, download }: { catalog: Catalog; 
           const url = listenUrl(draft.releaseFeedGuid);
           return (
             <li key={draft.releaseFeedGuid}>
-              <div className="drop-release-words"><h2>{title}</h2><p><code>{url}</code></p></div>
+              <div className="drop-release-words"><h2>{title}</h2><p><code>{url}</code></p>
+                {found[draft.releaseFeedGuid] === true && <p>See it in other apps too: {ALSO.map(([name, at], i) => <Fragment key={name}>{i > 0 && ' and '}<a href={at + draft.releaseFeedGuid} target="_blank" rel="noopener noreferrer">{name}</a></Fragment>)}</p>}
+              </div>
               <div className="drop-row">
                 <ListenButton guid={draft.releaseFeedGuid} title={title} primary={sure} tell={tell} />
                 <CopyButton text={url} label="Copy the link for your fans" about={title} />
@@ -95,7 +99,7 @@ export function DoneStep({ catalog, checkAgain, download }: { catalog: Catalog; 
           );
         })}
       </ul>
-      <p className="start-hint">The links open in Boost Me Buddy, a decentralized music app in the browser.</p>
+      <p className="start-hint">The link for your fans opens in Boost Me Buddy, a decentralized music app in the browser. An app that does not show your music yet can need some time.</p>
       {isFreeAddress(artistPageUrl(catalog)) && <p>Your free address takes one song. For all your music, <a href="#place">connect a domain</a>. Your song then moves there, and you add the rest.</p>}
       <SaveCopy download={download} />
       <details className="start-details">

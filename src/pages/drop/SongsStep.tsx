@@ -66,6 +66,20 @@ function SongList({ r, set, errors }: DropStepProps & { errors: Record<string, s
   );
 }
 
+/** Typed once for all music, on the artist page, and written in each feed. Here only to see: an artist looked for it on this page (Chad, 2026-12-28). */
+function Support({ r }: { r: DropRelease }) {
+  const page = r.supportUrl.trim(), wallet = r.lightning.trim();
+  return (
+    <div className="start-field">
+      <h2 className="start-label">How listeners support you</h2>
+      {page && <p>Support link: <code>{page}</code></p>}
+      {wallet && <p>Lightning address: <code>{wallet}</code></p>}
+      <p className="start-hint">{page || wallet ? <>This is in the {releaseNoun(r)} too, so that every app finds it. It is the same for all your music. <a href="#artist">Change it on your artist page</a></>
+        : <>Add a support link or a Lightning address <a href="#artist">on your artist page</a>. MSP then puts it in all your music.</>}</p>
+    </div>
+  );
+}
+
 interface SongsStepProps extends DropStepProps {
   /** By the id of the field. Empty until the artist tries to go on. */
   errors: Record<string, string>;
@@ -102,6 +116,7 @@ export function SongsStep({ r, set, errors, oneSong, known, add }: SongsStepProp
       </div>
       <TextField name="about" label={`A few words about the ${noun}`} optional multiline value={r.about}
         placeholder={`${releaseName(r) || 'Your title'} by ${r.artist.trim() || 'your name'}`} onChange={about => set({ about })} />
+      <Support r={r} />
       <details className="start-details">
         <summary>Language and explicit lyrics (optional)</summary>
         <div className="start-field">

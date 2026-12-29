@@ -1,6 +1,5 @@
 import { isFreeAddress } from '../../utils/cloudStorage';
 import { TextField } from '../start/fields';
-import { DomainNote } from './DomainNote';
 import type { Kept } from './useMusic';
 import type { StorageLink } from './useStorage';
 
@@ -49,11 +48,10 @@ export function ConnectCard({ link: { client, busy, problem, storage, domain, se
           <p className="start-hint">Is R2 not turned on yet, or do you want to buy a domain first? <a href="/start/r2">The guide shows how</a>.</p>
         </>
       )}
-      {!own && !back && <>
+      {!own && !back && (
         <TextField name="domain" label="Your domain at Cloudflare" kind="url" optional value={domain} placeholder="yourband.com" onChange={setDomain}
           hint={<>MSP puts your music at <code>music.yourband.com</code>, and changes nothing else on your domain.</>} />
-        <DomainNote typed={domain} />
-      </>}
+      )}
       {problem && <p className="start-error" role="alert">{problem}</p>}
       {client === null && <p className="start-error" role="alert">MSP cannot open the sign-in of Cloudflare now. Load this page again later.</p>}
       {kept === 'no' && <p className="start-error">This browser cannot keep your songs while you are at Cloudflare. Use another browser, or a window that is not private.</p>}

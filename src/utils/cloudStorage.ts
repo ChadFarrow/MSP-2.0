@@ -86,12 +86,15 @@ export function takeAnswer(): SignInAnswer | { problem: string; domain: string; 
   return code ? { code, verifier: pending.verifier, domain, ...why } : { domain, ...why, problem: params.get('error') === 'access_denied' ? 'You stopped on the page of Cloudflare. Nothing changed there.' : PROBLEMS.refused };
 }
 
+/** The page offers the way to the guide next to this one. */
+export const R2_OFF = 'The storage is not on in this Cloudflare account yet. Turn on R2 first, in step 1 of the guide. Then come back and sign in again.';
+
 const PROBLEMS: Record<string, string> = {
   nothing: 'MSP found no music in this Cloudflare account, and made nothing there. Did you use another account before? Then sign in to that one. If you are new here, follow the steps above.',
   expired: 'This sign-in is too old, or it was used already. Sign in again.',
   'no-account': 'Cloudflare gave MSP no account. Sign in again, and choose your account on the page of Cloudflare.',
   accounts: 'You chose more than one account. Sign in again, and choose only one on the page of Cloudflare.',
-  'r2-off': 'The storage is not on in this Cloudflare account. Do step 1 of the guide, “Turn on R2”, then sign in again.',
+  'r2-off': R2_OFF,
   email: 'Cloudflare wants to know that your email address is yours. Look for its email, and choose the link in it. Then sign in again.',
   'name-taken': 'This account already has something with the name “msp-music” that MSP did not make. MSP did not change it. Use another Cloudflare account for your music.',
   'no-domain': 'Cloudflare does not find this domain in your account. Look at the spelling, and choose the account in which you bought it. A domain that you bought a moment ago can need some minutes. A domain from another company works only when Cloudflare manages it.',

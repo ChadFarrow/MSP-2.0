@@ -1,4 +1,4 @@
-import { isFreeAddress } from '../../utils/cloudStorage';
+import { isFreeAddress, R2_OFF } from '../../utils/cloudStorage';
 import { TextField } from '../start/fields';
 import type { Kept } from './useMusic';
 import type { StorageLink } from './useStorage';
@@ -53,9 +53,10 @@ export function ConnectCard({ link: { client, busy, problem, storage, domain, se
           hint={<>MSP puts your music at <code>music.yourband.com</code>, and changes nothing else on your domain.</>} />
       )}
       {problem && <p className="start-error" role="alert">{problem}</p>}
+      {problem === R2_OFF && <p><a className="btn btn-primary" href="/start/r2#r2">Turn on R2</a></p>}
       {client === null && <p className="start-error" role="alert">MSP cannot open the sign-in of Cloudflare now. Load this page again later.</p>}
       {kept === 'no' && <p className="start-error">This browser cannot keep your songs while you are at Cloudflare. Use another browser, or a window that is not private.</p>}
-      {!(own && storage) && <button type="button" className={`btn ${address ? 'btn-secondary' : 'btn-primary'}`} disabled={!client || kept !== 'yes' || busy !== null} onClick={() => (back ? connect('', 'open') : connect(own ? new URL(address).hostname : undefined))}>
+      {!(own && storage) && <button type="button" className={`btn ${address || problem === R2_OFF ? 'btn-secondary' : 'btn-primary'}`} disabled={!client || kept !== 'yes' || busy !== null} onClick={() => (back ? connect('', 'open') : connect(own ? new URL(address).hostname : undefined))}>
         {busy ? 'Opening Cloudflare…' : address || back ? 'Sign in to Cloudflare' : 'Connect Cloudflare'}
       </button>}
       {!address && (back ? <p>First time here? <a href="#place">Set it up</a></p> : <p>Did you add music here before? <a href="#place/back">Sign in to open it</a></p>)}

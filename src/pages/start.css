@@ -23,7 +23,8 @@
 .start-page form > h2 { margin-top: 2rem; }
 .start-page form > p, .start-page form > ul { margin-bottom: 1rem; }
 .start-page strong { color: var(--text-primary); }
-.start-page code { font-size: .9em; color: var(--text-primary); overflow-wrap: anywhere; }
+/* An address or a file name in a sentence: the letters of the sentence, not a small typewriter font (Chad, 2026-12-24). */
+.start-page code { font: inherit; font-weight: 600; color: var(--text-primary); overflow-wrap: anywhere; }
 .start-lead { font-size: 1.05rem; }
 
 .start-apps { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: 0 0 1.25rem; padding: 0; list-style: none; }
@@ -63,6 +64,7 @@
 .start-guide :is(p, ol, ul, pre) { margin-bottom: .9rem; }
 .start-guide :is(ol, ul) { padding-left: 1.5rem; }
 .start-guide li { margin-bottom: .5rem; }
+.start-page .start-code code { font: .9rem/1.5 ui-monospace, monospace; }
 .start-code { padding: .75rem 1rem; overflow-x: auto; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
 .start-shot { display: block; max-width: 100%; height: auto; border: 1px solid var(--border-color); border-radius: var(--radius-lg); }
 .start-shot-empty { padding: 2.5rem 1.25rem; border-style: dashed; text-align: center; font-size: .9rem; }

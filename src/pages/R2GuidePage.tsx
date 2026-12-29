@@ -54,6 +54,8 @@ function CopyPolicy() {
  */
 export function R2GuidePage() {
   useEffect(() => { document.title = 'Put your music on Cloudflare R2 - MSP 2.0'; }, []);
+  // The browser looks for the step in the address before React made it.
+  useEffect(() => { document.getElementById(window.location.hash.slice(1))?.scrollIntoView(); }, []);
   return (
     <div className="start-page">
       <header className="start-header">
@@ -68,7 +70,7 @@ export function R2GuidePage() {
         <p>Plan about 30 minutes. You do this only once.</p>
 
         <section>
-          <h2>1. Turn on R2</h2>
+          <h2 id="r2">1. Turn on R2</h2>
           <ol>
             <li><Outside href="https://dash.cloudflare.com/sign-up">Make a Cloudflare account</Outside>, or sign in.</li>
             <li>In the menu, choose <strong>Storage &amp; databases</strong>, then <strong>R2</strong>, then <strong>Overview</strong>.</li>

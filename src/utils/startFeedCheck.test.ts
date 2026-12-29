@@ -82,6 +82,11 @@ describe('tellApps', () => {
     const send = async () => json(200, { success: true, podcastIndexId: null, addResult: { httpStatus: 200, status, description: 'Feed added' } });
     expect(await tellApps(URLS.release, 'release', draft, false, send)).toEqual({ state: 'told', sure: true });
   });
+  it('does not doubt the files when Podcast Index refused the key of MSP', async () => {
+    const send = async () => json(200, { success: true, podcastIndexId: null, addResult: { httpStatus: 401, description: 'empty response body' } });
+    expect(await tellApps(URLS.release, 'release', draft, false, send)).toEqual({ state: 'told', sure: true });
+    expect(await tellApps(URLS.release, 'release', draft, true, send)).toEqual({ state: 'told', sure: false });
+  });
   it('is not sure when Podcast Index gave no clear answer', async () => {
     for (const addResult of [{ httpStatus: 200, description: 'empty response body' }, { error: 'fetch failed' }]) {
       const send = async () => json(200, { success: true, podcastIndexId: null, addResult });
@@ -96,7 +101,7 @@ describe('tellApps', () => {
   });
   it('tells a refusal of the address from a failure', async () => {
     const refusal = { error: 'The feed host refused our crawler.', reachability: { ok: false, status: 403, looksLikeFeed: false, reason: 'blocked' } };
-    expect(await tellApps(URLS.release, 'release', draft, false, async () => json(400, refusal))).toMatchObject({ state: 'refused', missing: false, message: expect.stringContaining('did not let MSP read') });
+    expect(await tellApps(URLS.release, 'release', draft, false, async () => json(400, refusal))).toMatchObject({ state: 'refused', missing: false, message: expect.stringContaining('not allowed to read') });
     const gone = { ...refusal, reachability: { ...refusal.reachability, status: 404, reason: 'not-found' } };
     expect(await tellApps(URLS.release, 'release', draft, false, async () => json(400, gone))).toMatchObject({ state: 'refused', missing: true, message: expect.stringContaining('no file at this address') });
     expect(await tellApps(URLS.release, 'release', draft, false, async () => json(429, { error: 'Too many. Try again later.' })))

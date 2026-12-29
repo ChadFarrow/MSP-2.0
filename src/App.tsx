@@ -16,6 +16,7 @@ import { resolveMediaSize, hhmmssToSeconds } from './utils/audioUtils';
 import { tracksToMeasure } from './utils/enclosureSize';
 import { LINK_CHECK_CONCURRENCY } from './utils/linkCheck';
 import { describeImportError, inspectFeedXml } from './utils/feedInspect';
+import { isAddPage } from './utils/musicSite';
 import { NostrLoginButton } from './components/NostrLoginButton';
 import { ImportModal } from './components/modals/ImportModal';
 import { SaveModal } from './components/modals/SaveModal';
@@ -32,7 +33,9 @@ import { Editor } from './components/Editor/Editor';
 import { PublisherEditor } from './components/Editor/PublisherEditor';
 import { AdminPage } from './components/admin/AdminPage';
 import { VerifyMagicLink } from './pages/VerifyMagicLink';
+import { WhatsNewPage } from './pages/WhatsNewPage';
 import { ChartsPage } from './pages/ChartsPage';
+import { DropPage } from './pages/DropPage';
 import { R2GuidePage } from './pages/R2GuidePage';
 import { StartPage } from './pages/StartPage';
 import type { Album, Track } from './types/feed';
@@ -83,6 +86,7 @@ function AppContent() {
   const [isTemplateMode, setIsTemplateMode] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const dropdownTriggerRef = useRef<HTMLButtonElement>(null);
   const { state: nostrState, logout: nostrLogout } = useNostr();
 
   // Podcast Index page id for the current feed — populated only when the feed is
@@ -345,6 +349,7 @@ function AppContent() {
             {/* Feed Type Dropdown */}
             <select
               className="feed-type-select"
+              aria-label="Feed type"
               value={state.feedType}
               onChange={(e) => handleSwitchFeedType(e.target.value as FeedType)}
             >
@@ -355,8 +360,20 @@ function AppContent() {
           </div>
           <div className="header-actions">
             <NostrLoginButton />
-            <div className="header-dropdown" ref={dropdownRef}>
+            <div
+              className="header-dropdown"
+              ref={dropdownRef}
+              onKeyDown={e => {
+                if (e.key !== 'Escape' || !showDropdown) return;
+                setShowDropdown(false);
+                dropdownTriggerRef.current?.focus();
+              }}
+              onBlur={e => {
+                if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setShowDropdown(false);
+              }}
+            >
               <button
+                ref={dropdownTriggerRef}
                 className="btn btn-secondary btn-small dropdown-trigger"
                 onClick={() => setShowDropdown(!showDropdown)}
                 aria-expanded={showDropdown}
@@ -365,13 +382,26 @@ function AppContent() {
                 ☰
               </button>
               {showDropdown && (
-                <div className="dropdown-menu">
+                // Each item closes the menu. The focus goes back to its button, so that
+                // a dialog that the item opened can return it there too.
+                <div className="dropdown-menu" onClick={() => dropdownTriggerRef.current?.focus()}>
                   <button
                     className="dropdown-item"
                     onClick={() => { setShowInfoModal(true); setShowDropdown(false); }}
                   >
                     ℹ️ Info
                   </button>
+                  {/* In its own tab, so the editor keeps a feed that is not saved yet.
+                      rel="opener" lets the page close that tab again (WhatsNewPage.tsx). */}
+                  <a
+                    className="dropdown-item"
+                    href="/whats-new"
+                    target="_blank"
+                    rel="opener"
+                    onClick={() => setShowDropdown(false)}
+                  >
+                    ✨ What's New
+                  </a>
                   <a
                     className="dropdown-item"
                     href={TUTORIAL_VIDEO_URL}
@@ -470,7 +500,7 @@ function AppContent() {
             onClick={() => handleNew(state.feedType)}
             title={`New ${state.feedType === 'publisher' ? 'Publisher' : state.feedType === 'video' ? 'Video Feed' : 'Album'}`}
           >
-            <span className="bottom-toolbar-icon">📂</span>
+            <span className="bottom-toolbar-icon" aria-hidden="true">📂</span>
             <span className="bottom-toolbar-label">New</span>
           </button>
           <button
@@ -478,7 +508,7 @@ function AppContent() {
             onClick={() => setShowImportModal(true)}
             title="Import"
           >
-            <span className="bottom-toolbar-icon">📥</span>
+            <span className="bottom-toolbar-icon" aria-hidden="true">📥</span>
             <span className="bottom-toolbar-label">Import</span>
           </button>
           <button
@@ -486,7 +516,7 @@ function AppContent() {
             onClick={() => setShowSaveModal(true)}
             title="Save"
           >
-            <span className="bottom-toolbar-icon">💾</span>
+            <span className="bottom-toolbar-icon" aria-hidden="true">💾</span>
             <span className="bottom-toolbar-label">Save</span>
           </button>
           <button
@@ -494,7 +524,7 @@ function AppContent() {
             onClick={() => setShowPodpingModal(true)}
             title="Send Podping"
           >
-            <span className="bottom-toolbar-icon">📡</span>
+            <span className="bottom-toolbar-icon" aria-hidden="true">📡</span>
             <span className="bottom-toolbar-label">Podping</span>
           </button>
           <button
@@ -502,7 +532,7 @@ function AppContent() {
             onClick={() => setShowPreviewModal(true)}
             title="View Feed"
           >
-            <span className="bottom-toolbar-icon">👁️</span>
+            <span className="bottom-toolbar-icon" aria-hidden="true">👁️</span>
             <span className="bottom-toolbar-label">View Feed</span>
           </button>
           <button
@@ -601,6 +631,7 @@ function App() {
   const isAdminRoute = window.location.pathname === '/admin';
   const isChartsRoute = window.location.pathname === '/charts';
   const isVerifyRoute = window.location.pathname === '/auth/verify';
+  const isWhatsNewRoute = window.location.pathname === '/whats-new';
   const isStartRoute = window.location.pathname === '/start';
   const isR2GuideRoute = window.location.pathname === '/start/r2';
 
@@ -609,6 +640,15 @@ function App() {
     return (
       <ThemeProvider>
         <StartPage />
+      </ThemeProvider>
+    );
+  }
+
+  if (isAddPage(window.location)) {
+    // "Add your songs". Outside FeedProvider, for the same reason.
+    return (
+      <ThemeProvider>
+        <DropPage />
       </ThemeProvider>
     );
   }
@@ -625,6 +665,14 @@ function App() {
     return (
       <ThemeProvider>
         <VerifyMagicLink />
+      </ThemeProvider>
+    );
+  }
+
+  if (isWhatsNewRoute) {
+    return (
+      <ThemeProvider>
+        <WhatsNewPage />
       </ThemeProvider>
     );
   }

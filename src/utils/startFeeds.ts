@@ -77,6 +77,9 @@ export interface StartDraft {
   language: string;
   supportUrl: string;
   lightningAddress: string;
+  /** Of the release alone, in place of the two above, which the artist page keeps (/add). '' is none. */
+  ownSupportUrl?: string;
+  ownLightningAddress?: string;
   sharers: Sharer[];
   /** Does the artist know the folder of the two files, or get an address after the upload? */
   place: '' | 'folder' | 'later';
@@ -98,7 +101,7 @@ const SUPPORT_SHARE = createSupportRecipients().reduce((sum, recipient) => sum +
 /** What the artist can give to other people: they always keep 1% themselves. */
 const MOST_SHARED = SPLIT_TOTAL - SUPPORT_SHARE - 1;
 
-const ARTIST_FILE_NAME = 'artist-page.xml';
+export const ARTIST_FILE_NAME = 'artist-page.xml';
 
 /** The editor's language for a browser language such as "de-AT", else English. */
 function feedLanguage(browserLanguage: string | undefined): string {
@@ -176,6 +179,7 @@ export function readStartDraft(stored: unknown): StartDraft | null {
     told: { release: readTold(told.release), artist: readTold(told.artist) }
   };
   for (const field of TEXT_FIELDS) draft[field] = text(stored[field]);
+  for (const field of ['ownSupportUrl', 'ownLightningAddress'] as const) if (typeof stored[field] === 'string') draft[field] = stored[field];
   return draft;
 }
 
@@ -431,26 +435,29 @@ export function buildStartFeeds(draft: StartDraft): StartFeeds {
   const author = draft.artistName.trim();
   const title = releaseTitle(draft);
   const cover = normalizeFeedUrl(draft.coverUrl);
-  const supportUrl = normalizeFeedUrl(draft.supportUrl);
   const songs = releaseSongs(draft);
   /** The artist gets what the others leave. No address, no payments. */
-  const recipients = (sharers: Sharer[]): ValueRecipient[] => (ownAddress(draft)
+  const recipients = (sharers: Sharer[], address: string): ValueRecipient[] => (address
     ? [
-      payee(author, ownAddress(draft), artistShare(sharers)),
+      payee(author, address, artistShare(sharers)),
       ...givenSharers(sharers).map(sharer => payee(sharer.name, sharer.address, percentOf(sharer))),
       ...createSupportRecipients()
     ]
     : []);
 
+  const value = (from: Album['value'], sharers: Sharer[], address: string): Album['value'] => ({ ...from, recipients: recipients(sharers, address) });
+  const releaseAddress = ownAddress({ lightningAddress: draft.ownLightningAddress ?? draft.lightningAddress });
+  const funding = (typed: string): Album['funding'] => { const url = normalizeFeedUrl(typed); return url ? [{ url, text: `Support ${author}` }] : []; };
+
   const shared = {
     author,
-    // RSS wants a page to link to. The support page is one that the artist has.
-    link: normalizeFeedUrl(draft.website) || supportUrl,
+    // RSS wants a page to link to. The domain of the storage has none, so it is the release in the Podcast Index (Chad,
+    // 2026-12-28). That page also opens by GUID; its number exists only after the feed is in the index.
+    link: normalizeFeedUrl(draft.website) || `https://podcastindex.org/podcast/${draft.releaseFeedGuid}`,
     language: draft.language,
     explicit: songs.some(song => song.explicit),
     pubDate: draft.publishedAt,
-    lastBuildDate: draft.changedAt,
-    funding: supportUrl ? [{ url: supportUrl, text: `Support ${author}` }] : []
+    lastBuildDate: draft.changedAt
   };
 
   const emptyAlbum = createEmptyAlbum();
@@ -461,12 +468,13 @@ export function buildStartFeeds(draft: StartDraft): StartFeeds {
     description: draft.releaseText.trim(),
     podcastGuid: draft.releaseFeedGuid,
     imageUrl: cover,
-    value: { ...emptyAlbum.value, recipients: recipients(draft.sharers) },
+    funding: funding(draft.ownSupportUrl ?? draft.supportUrl),
+    value: value(emptyAlbum.value, draft.sharers, releaseAddress),
     tracks: songs.map((song, i) => {
       const mp3 = normalizeFeedUrl(song.mp3Url);
       const seconds = songSeconds(song.duration) ?? 0;
       const measured = /^\d+$/.test(song.fileSize);
-      const own = ownAddress(draft) ? ownSharers(draft, song) : null;
+      const own = releaseAddress ? ownSharers(draft, song) : null;
       return {
         ...createEmptyTrack(i + 1),
         title: song.title.trim(),
@@ -481,7 +489,7 @@ export function buildStartFeeds(draft: StartDraft): StartFeeds {
         duration: secondsToHHMMSS(seconds),
         explicit: song.explicit,
         trackArtUrl: draft.kind === 'album' ? normalizeFeedUrl(song.coverUrl) : '',
-        ...(own ? { overrideValue: true, value: { ...emptyAlbum.value, recipients: recipients(own) } } : {})
+        ...(own ? { overrideValue: true, value: value(emptyAlbum.value, own, releaseAddress) } : {})
       };
     }),
     sourceFileName: names.release
@@ -496,7 +504,8 @@ export function buildStartFeeds(draft: StartDraft): StartFeeds {
     description: draft.artistText.trim() || `Music by ${author}`,
     podcastGuid: draft.artistFeedGuid,
     imageUrl: normalizeFeedUrl(draft.photoUrl) || cover,
-    value: { ...emptyPublisher.value, recipients: recipients([]) },
+    funding: funding(draft.supportUrl),
+    value: value(emptyPublisher.value, [], ownAddress(draft)),
     remoteItems: [{ ...createEmptyRemoteItem(), feedGuid: draft.releaseFeedGuid, feedUrl: urls.release, title, image: cover }],
     sourceFileName: names.artist,
     ...(urls.artist ? { sourceUrl: urls.artist } : {})
@@ -507,7 +516,6 @@ export function buildStartFeeds(draft: StartDraft): StartFeeds {
 
 /** The editor's "Should fix" rules that a complete draft can still meet, in the words of these pages. */
 const NOTES: Partial<Record<IssueCode, string>> = {
-  'channel-link-missing': 'You gave no website and no support link. The files work, but some feed checkers ask for a link.',
   'track-size-guess': 'MSP could not read the size of an MP3, so its size in the file is a guess. Apps can show the wrong download size.',
   'url-http': 'One of your addresses starts with http://. Some apps refuse it. Use https:// if your website has it.'
 };

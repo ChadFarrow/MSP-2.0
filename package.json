@@ -17,6 +17,8 @@
     "@noble/secp256k1": "^3.0.0",
     "@vercel/blob": "^2.0.0",
     "fast-xml-parser": "^5.3.3",
+    "fflate": "^0.8.4",
+    "music-metadata": "^13.6.4",
     "nostr-tools": "^2.25.2",
     "qrcode": "^1.5.4",
     "react": "^19.2.0",

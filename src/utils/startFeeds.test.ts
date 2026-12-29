@@ -136,8 +136,17 @@ describe('buildStartFeeds', () => {
     expect(buildStartFeeds(complete({ song: { duration: '3:25' } })).releaseXml).toContain('<itunes:duration>00:03:25</itunes:duration>');
   });
 
-  it('uses the support link as the website when there is no website', () => {
-    expect(buildStartFeeds(complete({ website: '', supportUrl: 'https://patreon.com/lanterns' })).album.link).toBe('https://patreon.com/lanterns');
+  it('links to the release in the Podcast Index when there is no website, also with a support link', () => {
+    for (const supportUrl of ['', 'https://patreon.com/lanterns']) {
+      const draft = complete({ website: '', supportUrl });
+      const { album, publisher, releaseXml, artistXml } = buildStartFeeds(draft);
+      const page = `https://podcastindex.org/podcast/${draft.releaseFeedGuid}`;
+      expect(draft.releaseFeedGuid).not.toBe('');
+      expect([album.link, publisher.link]).toEqual([page, page]);
+      for (const xml of [releaseXml, artistXml]) expect(xml).toContain(`<link>${page}</link>`);
+      expect(album.funding.map(({ url }) => url)).toEqual(supportUrl ? [supportUrl] : []);
+    }
+    expect(buildStartFeeds(complete()).album.link).toBe('https://band.example');
   });
 });
 
@@ -387,8 +396,8 @@ describe('stepProblems', () => {
 
 describe('startNotes', () => {
   it('has none for a complete draft', () => expect(startNotes(complete())).toEqual([]));
-  it('names a guessed size, an http address and a missing website', () => {
-    expect(startNotes(complete({ song: { fileSize: '' }, website: '', coverUrl: 'http://band.example/low-tide.jpg' }))).toHaveLength(3);
+  it('names a guessed size and an http address', () => {
+    expect(startNotes(complete({ song: { fileSize: '' }, website: '', coverUrl: 'http://band.example/low-tide.jpg' }))).toHaveLength(2);
   });
 });
 

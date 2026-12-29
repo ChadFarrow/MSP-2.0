@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-import { isDirect, isFreeAddress, isOverFreeLimit, makeStorage, plainDomain, sendMusic, signInUrl, takeAnswer, type Sending } from './cloudStorage';
+import { forgetStorage, isDirect, isFreeAddress, isOverFreeLimit, makeStorage, plainDomain, recallStorage, rememberStorage, type Sending, sendMusic, signInUrl, takeAnswer } from './cloudStorage';
 
 const SITE = 'https://msp-music.nora.workers.dev';
 const STORAGE = { site: SITE, key: 'k' };
@@ -103,6 +103,24 @@ describe('the sign-in', () => {
   });
   afterEach(() => { vi.unstubAllGlobals(); });
   const begin = async () => new URL(await signInUrl({ clientId: 'c1', scopes: 'a b' })).searchParams;
+
+  it('lives through a refresh, in this tab only', () => {
+    const storage = { site: 'https://music.nora.example', key: 'k'.repeat(43) };
+    expect(recallStorage()).toBeNull();
+    rememberStorage(storage, 5);
+    expect(recallStorage()).toEqual({ storage, used: 5 });
+    forgetStorage();
+    expect(recallStorage()).toBeNull();
+    // The key goes only to an address that MSP makes.
+    for (const kept of ['{', 'null', '{}', JSON.stringify({ ...storage, used: '5' }), JSON.stringify({ ...storage, site: 'https://evil.example', used: 5 })]) {
+      sessionStorage.setItem('msp2-signed-in', kept);
+      expect(recallStorage(), kept).toBeNull();
+    }
+    vi.stubGlobal('sessionStorage', { getItem: () => { throw new Error('off'); }, setItem: () => { throw new Error('off'); }, removeItem: () => { throw new Error('off'); } });
+    rememberStorage(storage, 5);
+    forgetStorage();
+    expect(recallStorage()).toBeNull();
+  });
 
   it('remembers why the artist signs in, also when they stop there', async () => {
     for (const why of ['update', 'open', undefined] as const) {

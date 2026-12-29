@@ -20,7 +20,7 @@ export interface StorageLink {
   sending: boolean;
   /** Runs the upload, and keeps the artist signed in until it is done. */
   during: <T>(upload: () => Promise<T>) => Promise<T>;
-  /** Ends the key here and in the storage. False: the storage did not hear it. */
+  /** The artist signs out: ends the key here, in the storage and in the other tabs of this browser. False: the storage did not hear it. */
   signOut: () => Promise<boolean>;
 }
 
@@ -30,6 +30,11 @@ const IDLE_MS = 30 * 60_000;
 // Once for each load of the page, because the answer works once. React runs an effect twice while developing.
 let answer: ReturnType<typeof takeAnswer> | undefined;
 const firstAnswer = () => (answer === undefined ? (answer = takeAnswer()) : answer);
+
+/** Between the tabs of this browser. Each tab has its own sign-in, and a new tab has none, but the artist sees the same music in it: one press on "Sign out" is for all. */
+const TABS = 'msp2-sign-out';
+/** This tab hears its own message too. */
+const ME = String(Math.random());
 
 /** The sign-in from before a refresh. A tab that was closed and opened again has it too, so its time counts. */
 const lastStorage = (): Storage | null => {
@@ -106,11 +111,34 @@ export function useStorage(artist: string | null, onBack: (why?: Why) => void, o
       setSending(false);
     }
   }, []);
-  const signOut = useCallback(async () => {
+  const end = useCallback(async () => {
     forgetStorage();
     setStorage(null);
     return storage ? endKey(storage) : true;
   }, [storage]);
+  const signOut = useCallback(() => {
+    const tabs = new BroadcastChannel(TABS);
+    tabs.postMessage(ME);
+    tabs.close();
+    return end();
+  }, [end]);
+  /** Another tab signed out during an upload here. The upload goes on, and then the sign-in ends. */
+  const ending = useRef(false);
+  useEffect(() => {
+    if (!storage) return;
+    if (ending.current && !sending) {
+      ending.current = false;
+      void end();
+      return;
+    }
+    const tabs = new BroadcastChannel(TABS);
+    tabs.onmessage = ({ data }) => {
+      if (data === ME) return;
+      if (sending) ending.current = true;
+      else void end();
+    };
+    return () => tabs.close();
+  }, [storage, sending, end]);
 
   const idle = useRef(onIdle);
   useEffect(() => { idle.current = onIdle; });
@@ -125,7 +153,7 @@ export function useStorage(artist: string | null, onBack: (why?: Why) => void, o
     // Also at the first move after the computer slept: that is no use of the page before the look at the time.
     const look = (event?: Event) => {
       if (Date.now() - used > IDLE_MS) {
-        void signOut();
+        void end();
         idle.current();
       } else if (event) used = Date.now();
     };
@@ -137,7 +165,7 @@ export function useStorage(artist: string | null, onBack: (why?: Why) => void, o
       window.removeEventListener('pagehide', save);
       for (const sign of signs) window.removeEventListener(sign, look);
     };
-  }, [storage, sending, signOut]);
+  }, [storage, sending, end]);
 
   // Back from Cloudflare with the Back button of the browser: the page can be the same one as before.
   useEffect(() => {

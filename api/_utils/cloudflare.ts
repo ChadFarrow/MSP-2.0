@@ -89,6 +89,10 @@ async function onlyAccount(cf: Call): Promise<string> {
   return accounts[0].id;
 }
 
+/** Has the bucket a file whose name begins like this? */
+const hasFile = async (cf: Call, account: string, prefix: string): Promise<boolean> =>
+  (await cf<unknown[]>('GET', `${account}/r2/buckets/${STORAGE_NAME}/objects?per_page=1&prefix=${prefix}`)).length > 0;
+
 /** `ours`: MSP's program is there, and so the bucket is MSP's too. */
 async function makeBucket(cf: Call, account: string, ours: boolean): Promise<void> {
   try {
@@ -96,8 +100,7 @@ async function makeBucket(cf: Call, account: string, ours: boolean): Promise<voi
     if (!buckets.some(({ name }) => name === STORAGE_NAME)) await cf('POST', `${account}/r2/buckets`, { name: STORAGE_NAME });
     else if (!ours) {
       // The program would make `music/` public. MSP's own list says that it is MSP's, when only the program is gone.
-      const has = async (prefix: string) => (await cf<unknown[]>('GET', `${account}/r2/buckets/${STORAGE_NAME}/objects?per_page=1&prefix=${prefix}`)).length > 0;
-      if ((await has('music/')) && !(await has('msp/'))) throw new StorageError('name-taken');
+      if ((await hasFile(cf, account, 'music/')) && !(await hasFile(cf, account, 'msp/'))) throw new StorageError('name-taken');
     }
   } catch (error) {
     throw error instanceof CfError && error.codes.includes(10042) ? new StorageError('r2-off') : error;
@@ -194,7 +197,7 @@ export interface Storage {
   site: string;
   /** Lets this browser upload for some hours. */
   key: string;
-  /** The program was there before, so the storage can have music. */
+  /** The storage can have music: the program was there before, and so was MSP's list. */
   known: boolean;
 }
 
@@ -220,5 +223,8 @@ async function setUp(cf: Call, artist: string, domain: string, open: boolean): P
   await cf('POST', `${account}/workers/scripts/${STORAGE_NAME}/subdomain`, { enabled: true, previews_enabled: false });
   const own = await ownAddress(cf, account, domain);
   if (again || own) await putWorker(cf, account, key, own);
-  return { site: `https://${own ?? `${STORAGE_NAME}.${name}.workers.dev`}`, key, known: again };
+  // A wrong domain leaves an empty storage. The page must not wait for its new address, which needs minutes, to find nothing there.
+  // An artist who comes back (`open`) always gets the look at the storage itself, and so does one for whom Cloudflare gives no answer.
+  const known = again && (open || await hasFile(cf, account, 'msp/msp-catalog.json').catch(() => true));
+  return { site: `https://${own ?? `${STORAGE_NAME}.${name}.workers.dev`}`, key, known };
 }

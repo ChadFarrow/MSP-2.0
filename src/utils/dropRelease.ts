@@ -69,8 +69,12 @@ export interface DropRelease {
   language: string;
   /** The band's own page, as typed. Not `site`: a storage has no page. */
   website: string;
+  /** These two are of the artist page, and each release has them too. */
   supportUrl: string;
   lightning: string;
+  /** Of this release alone, once the artist typed something else on its page (Chad, 2026-12-28). '' is none. */
+  ownSupportUrl?: string;
+  ownLightning?: string;
   /** The artist's website, as typed. The folder MUSIC_FOLDER goes there. */
   site: string;
 }
@@ -83,6 +87,22 @@ export const MUSIC_FOLDER = 'music';
 
 export const emptyRelease = (base: StartDraft): DropRelease =>
   ({ artist: '', artistText: '', photo: null, title: '', about: '', cover: null, songs: [], language: base.language, website: '', supportUrl: '', lightning: '', site: '' });
+
+type Support = Pick<DropRelease, 'supportUrl' | 'lightning'>;
+const OWN = { supportUrl: 'ownSupportUrl', lightning: 'ownLightning' } as const satisfies Record<keyof Support, keyof DropRelease>;
+const SUPPORT = Object.keys(OWN) as (keyof Support)[];
+
+/** How listeners of this release support the artist. */
+export const supportOf = (r: DropRelease): Support => ({ supportUrl: r.ownSupportUrl ?? r.supportUrl, lightning: r.ownLightning ?? r.lightning });
+export const hasOwnSupport = (r: DropRelease): boolean => SUPPORT.some(field => r[OWN[field]] !== undefined);
+
+/** Typed on the page of a release. The same as on the artist page is not its own: then it follows that page again. */
+export const ownSupport = (r: DropRelease, change: Partial<Support>): Partial<DropRelease> =>
+  Object.fromEntries(SUPPORT.filter(field => field in change).map(field => [OWN[field], change[field] === r[field] ? undefined : change[field]]));
+
+/** The page of the first release comes before the artist page. What the artist typed there is for both, when the artist page has nothing yet. */
+export const sharedSupport = (r: DropRelease): Partial<DropRelease> =>
+  Object.fromEntries(SUPPORT.filter(field => !r[field].trim() && r[OWN[field]]?.trim()).flatMap(field => [[field, r[OWN[field]]], [OWN[field], undefined]]));
 
 export const isAlbum = (r: DropRelease): boolean => r.songs.length > 1;
 export const releaseName = (r: DropRelease): string => (isAlbum(r) ? r.title : r.songs[0]?.title ?? '').trim();
@@ -176,6 +196,8 @@ function mergeDraft(r: DropRelease, base: StartDraft, names: ReadonlySet<string>
     website: webAddress(r.website),
     supportUrl: webAddress(r.supportUrl),
     lightningAddress: r.lightning,
+    ownSupportUrl: r.ownSupportUrl === undefined || webAddress(r.ownSupportUrl) === webAddress(r.supportUrl) ? undefined : webAddress(r.ownSupportUrl),
+    ownLightningAddress: r.ownLightning === undefined || r.ownLightning.trim() === r.lightning.trim() ? undefined : r.ownLightning,
     // One address and the support of MSP, no more (Chad, 2026-12-27). A copy that somebody else made could hold another payee, which no page shows.
     sharers: [],
     place: 'folder',
@@ -215,13 +237,21 @@ export function artistProblems(r: DropRelease, base: StartDraft): Record<string,
   return { ...(r.artist.trim() ? {} : { artist: 'Type your artist name.' }), ...Object.fromEntries(problems.map(({ field, message }) => [field, message])), ...Object.fromEntries(words) };
 }
 
+/** The same for the support that this release has of its own, on its page. What it has from the artist page is corrected there. */
+export function ownSupportProblems(r: DropRelease, base: StartDraft): Record<string, string> {
+  const { supportUrl, lightningAddress } = artistProblems({ ...r, supportUrl: r.ownSupportUrl ?? '', lightning: r.ownLightning ?? '' }, base);
+  return { ...(supportUrl ? { supportUrl } : {}), ...(lightningAddress ? { lightningAddress } : {}) };
+}
+
 /** The draft as the download fixes it: file names that stay, and a new date only when the files changed. `names`: the paths that something else has: the feeds of the other releases, and what the storage has. */
 export function takeDraft(r: DropRelease, base: StartDraft, now = new Date(), names: ReadonlySet<string> = new Set()): StartDraft {
   const draft = editDraft(base, mergeDraft(r, base, names), now);
   // The photo and the text of the artist are only on the artist page, which has its own date (takeCatalog).
   const { changedAt, told } = base;
   if (draft.changedAt !== changedAt && buildStartFeeds({ ...draft, changedAt }).releaseXml === buildStartFeeds(base).releaseXml) Object.assign(draft, { changedAt, told });
-  return { ...draft, ...takenFiles(draft) };
+  // Last, and only when they are there: sameContent() compares the text of the drafts.
+  const { ownSupportUrl, ownLightningAddress, ...rest } = draft;
+  return { ...rest, ...takenFiles(draft), ...(ownSupportUrl === undefined ? {} : { ownSupportUrl }), ...(ownLightningAddress === undefined ? {} : { ownLightningAddress }) };
 }
 
 /** Was this draft downloaded? Then its files can be online, and its GUIDs and names must stay. */
@@ -256,6 +286,8 @@ export function releaseOf(draft: StartDraft, songs: DropSong['file'][], cover: D
     website: draft.website,
     supportUrl: draft.supportUrl,
     lightning: draft.lightningAddress,
+    ...(draft.ownSupportUrl === undefined ? {} : { ownSupportUrl: draft.ownSupportUrl }),
+    ...(draft.ownLightningAddress === undefined ? {} : { ownLightning: draft.ownLightningAddress }),
     site: draft.folderUrl
   };
 }

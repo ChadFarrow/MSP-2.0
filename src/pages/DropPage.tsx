@@ -3,7 +3,7 @@ import { artistChanged, changeRelease, isSaved, letGo, newEntry, NO_MUSIC, notHe
 import { droppedFiles, readFiles, readPhoto, withFound, withOne, type FoundFiles } from '../utils/dropFiles';
 import { readStored } from '../utils/dropOnline';
 import { isZip, openFrom, openMusic, unzip, type Given } from '../utils/dropOpen';
-import { artistProblems, isTaken, missingFields, musicFolderUrl, releaseName, siteProblem, type DropRelease } from '../utils/dropRelease';
+import { artistProblems, hasOwnSupport, isTaken, missingFields, musicFolderUrl, ownSupportProblems, releaseName, sharedSupport, siteProblem, type DropRelease } from '../utils/dropRelease';
 import { isDirect, isFreeAddress, isOverFreeLimit, SendError, sendMusic, type Sending, type Storage } from '../utils/cloudStorage';
 import { missingSupport } from '../utils/supportCheck';
 import { KeepError, keepOnline, keptFiles, takeFresh } from '../utils/dropMerge';
@@ -42,7 +42,10 @@ const MESSAGES: Record<string, string> = {
 /** For the check of an address before the first song: it does not depend on the release. */
 const NO_RELEASE = createStartDraft('en');
 
-const problems = (r: DropRelease, base: Music['entries'][number]['base']): string[] => [...missingFields(r), ...Object.keys(artistProblems(r, base))];
+type Base = Music['entries'][number]['base'];
+/** What the page of a release still needs, by the id of its field. */
+const releaseProblems = (r: DropRelease, base: Base): string[] => [...missingFields(r), ...Object.keys(ownSupportProblems(r, base))];
+const problems = (r: DropRelease, base: Base): string[] => [...releaseProblems(r, base), ...Object.keys(artistProblems(r, base))];
 
 const NOT_FOUND = {
   website: 'There is no page at the address of your website.',
@@ -61,7 +64,7 @@ const focusField = (field: string): void => {
 };
 
 /** The first page that still needs something: the songs, the artist, or the last page. */
-const afterPlace = (entries: Music['entries']): string => (entries.length === 0 || entries.some(({ r }) => missingFields(r).length > 0) ? 'songs'
+const afterPlace = (entries: Music['entries']): string => (entries.length === 0 || entries.some(({ r, base }) => releaseProblems(r, base).length > 0) ? 'songs'
   : Object.keys(artistProblems(entries[0].r, entries[0].base)).length > 0 ? 'artist' : 'online');
 
 const goTo = (to: string): void => { window.location.hash = to; };
@@ -143,7 +146,7 @@ export function DropPage() {
   const ready = !wrongSite || guid === 'ready' || guid === 'back';
   /** They come back on a device that does not have their music: only the sign-in, and no question about a domain. */
   const back = view === 'place' && wrongSite && guid === 'back';
-  const next = unready ? (missingFields(unready.r).length > 0 ? `#songs/${unready.base.releaseFeedGuid}` : '#artist') : wrongSite ? '#place' : '#online';
+  const next = unready ? (releaseProblems(unready.r, unready.base).length > 0 ? `#songs/${unready.base.releaseFeedGuid}` : '#artist') : wrongSite ? '#place' : '#online';
 
   const set = useCallback((id: string, change: Partial<DropRelease>) => setMusic(before => ({ ...before, entries: changeRelease(before.entries, id, change) })), [setMusic]);
 
@@ -331,7 +334,9 @@ export function DropPage() {
   };
 
   useEffect(() => {
-    const onHash = () => { 
+    const onHash = () => {
+      // The browser leaves an empty "#" at the end of the address.
+      if (window.location.href.endsWith('#')) window.history.replaceState(null, '', window.location.pathname + window.location.search);
       setHash(window.location.hash.slice(1));
       setPicking(null);
       // What MSP said about the files goes with them to their page.
@@ -365,9 +370,11 @@ export function DropPage() {
 
   const artist = view === 'artist' ? entries[0] : undefined;
   const wrong: Record<string, string> = artist ? artistProblems(artist.r, artist.base)
-    : view === 'songs' && shown ? Object.fromEntries(missingFields(shown.r).map(field => [field, MESSAGES[field] ?? 'Type the title of the song.'])) : {};
+    : view === 'songs' && shown ? { ...Object.fromEntries(missingFields(shown.r).map(field => [field, MESSAGES[field] ?? 'Type the title of the song.'])), ...ownSupportProblems(shown.r, shown.base) } : {};
   const missing = Object.keys(wrong);
-  const support = artist ? `${artist.r.website} ${artist.r.supportUrl} ${artist.r.lightning}` : '';
+  /** What this page asks about: does it exist? On the page of a release only what it has of its own. */
+  const given = artist ? artist.r : view === 'songs' && shown ? { website: '', supportUrl: shown.r.ownSupportUrl ?? '', lightning: shown.r.ownLightning ?? '' } : null;
+  const support = given ? `${given.website} ${given.supportUrl} ${given.lightning}` : '';
   const doubted = doubt && doubt.about === support ? doubt.field : null;
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -382,10 +389,10 @@ export function DropPage() {
       focusField(missing[0]);
       return;
     }
-    if (artist && !doubted) {
+    if (given && !doubted) {
       const at = window.location.hash;
       setAsking(true);
-      const lost = await missingSupport(artist.r);
+      const lost = await missingSupport(given);
       setAsking(false);
       if (window.location.hash !== at) return;
       if (lost) {
@@ -394,6 +401,7 @@ export function DropPage() {
         return;
       }
     }
+    if (view === 'songs' && shown && first) set(shown.base.releaseFeedGuid, sharedSupport(shown.r));
     if ((view === 'songs' || artist) && canUpdate) {
       setConfirming(true);
       return;
@@ -466,10 +474,10 @@ export function DropPage() {
               {view === 'music' && <MusicStep entries={entries} now={catalog} oneSong={free} saved={taken} next={next} update={canUpdate ? () => setConfirming(true) : undefined} add={files => void addFiles(files)} takeOut={takeOut} forget={canLeave || link.storage ? undefined : forget} />}
               {view === 'songs' && shown && message}
               {view === 'songs' && shown && (
-                <SongsStep key={shown.base.releaseFeedGuid} r={shown.r} oneSong={free} known={isTaken(shown.base)} set={change => set(shown.base.releaseFeedGuid, change)} errors={errors} add={files => void addFiles(files, shown.base.releaseFeedGuid)} />
+                <SongsStep key={shown.base.releaseFeedGuid} r={shown.r} oneSong={free} known={isTaken(shown.base)} first={first} set={change => set(shown.base.releaseFeedGuid, change)} errors={errors} add={files => void addFiles(files, shown.base.releaseFeedGuid)} />
               )}
               {artist && message}
-              {artist && <ArtistStep r={artist.r} set={change => set(artist.base.releaseFeedGuid, change)} errors={errors} setPhoto={files => void setPhoto(files)} />}
+              {artist && <ArtistStep r={artist.r} set={change => set(artist.base.releaseFeedGuid, change)} errors={errors} setPhoto={files => void setPhoto(files)} apart={entries.filter(({ r }) => hasOwnSupport(r)).map(({ r }) => releaseName(r))} />}
               {view === 'place' && (
                 <PlaceStep link={link} ready={ready} back={back} address={wrongSite ? '' : site} kept={entries.length > 0 ? kept : 'yes'} />
               )}

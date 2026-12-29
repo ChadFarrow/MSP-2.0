@@ -163,11 +163,13 @@
 .drop-again > * + * { margin-top: .75rem; }
 .start-page :is(.drop-again, .drop-releases) .btn { min-height: 44px; text-decoration: none; }
 .start-page .drop-releases a.btn-secondary { color: var(--text-primary); }
-.start-page :is(.drop-releases, .start-nav) a.btn-primary { color: #fff; text-decoration: none; }
+.start-page :is(.drop-releases, .drop-again, .start-nav) a.btn-primary { color: #fff; text-decoration: none; }
 .drop-releases { list-style: none; margin: 1rem 0; padding: 0; border-top: 1px solid var(--border-color); }
 .drop-releases-artist { margin-bottom: 0; }
 .drop-releases-artist + .drop-releases { margin-top: 0; border-top: 0; }
 .drop-releases > li { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; padding: 1rem 0; border-bottom: 1px solid var(--border-color); }
+.drop-support-own { margin: 1.75rem 0 1.25rem; }
+.drop-support-own > .start-hint { margin: 0 0 1rem; }
 .drop-release-words { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
 .drop-release-words h2 { margin: 0 0 .15rem; }
 .drop-state { color: var(--text-primary); font-size: .9rem; }

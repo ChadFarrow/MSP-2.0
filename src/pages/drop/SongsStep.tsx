@@ -1,10 +1,11 @@
 import { LANGUAGES } from '../../types/feed';
 import { PICTURE_TYPES, SONG_TYPES } from '../../utils/dropFiles';
-import { isAlbum, releaseName, releaseNoun, type DropRelease, type DropSong } from '../../utils/dropRelease';
+import { hasOwnSupport, isAlbum, ownSupport, releaseName, releaseNoun, supportOf, type DropRelease, type DropSong } from '../../utils/dropRelease';
 import { RequiredHint, RequiredMark, TextField } from '../start/fields';
 import { FileButton } from './FileButton';
 import { PictureNote } from './PictureNote';
 import { PlayButton } from './PlayButton';
+import { SupportFields } from './SupportFields';
 import { usePlayer } from './usePlayer';
 import { clock, plural } from './words';
 
@@ -66,17 +67,19 @@ function SongList({ r, set, errors }: DropStepProps & { errors: Record<string, s
   );
 }
 
-/** Typed once for all music, on the artist page, and written in each feed. Here only to see: an artist looked for it on this page (Chad, 2026-12-28). */
-function Support({ r }: { r: DropRelease }) {
-  const page = r.supportUrl.trim(), wallet = r.lightning.trim();
+/** Filled in from the artist page, and the artist can change it for this release (Chad, 2026-12-28). `first`: nothing is online yet, and the artist page comes next. */
+function Support({ r, set, errors, first }: DropStepProps & { errors: Record<string, string>; first: boolean }) {
+  const noun = releaseNoun(r);
+  const filled = !!(r.supportUrl.trim() || r.lightning.trim());
   return (
-    <div className="start-field">
-      <h2 className="start-label">How listeners support you</h2>
-      {page && <p>Support link: <code>{page}</code></p>}
-      {wallet && <p>Lightning address: <code>{wallet}</code></p>}
-      <p className="start-hint">{page || wallet ? <>This is in the {releaseNoun(r)} too, so that every app finds it. It is the same for all your music. <a href="#artist">Change it on your artist page</a></>
-        : <>Add a support link or a Lightning address <a href="#artist">on your artist page</a>. MSP then puts it in all your music.</>}</p>
-    </div>
+    <section className="drop-support-own">
+      <h2>How listeners support you</h2>
+      <p className="start-hint">{filled ? `This comes from your artist page. If you change it here, it changes only for this ${noun}.`
+        : first ? 'Your artist page gets this too, and so does the music that you add later.'
+          : <>What you type here is only for this {noun}. For all your music, add it <a href="#artist">on your artist page</a>.</>}</p>
+      <SupportFields {...supportOf(r)} set={change => set(ownSupport(r, change))} errors={errors} />
+      {filled && hasOwnSupport(r) && <button type="button" className="btn btn-secondary" onClick={() => set({ ownSupportUrl: undefined, ownLightning: undefined })}>Use what is on my artist page</button>}
+    </section>
   );
 }
 
@@ -87,11 +90,13 @@ interface SongsStepProps extends DropStepProps {
   oneSong: boolean;
   /** It was put online before, so nobody has to check what MSP read from the files. */
   known: boolean;
+  /** Nothing of the artist is online yet. */
+  first: boolean;
   add: (files: File[]) => void;
 }
 
 /** Page 1: what MSP read from the files, to correct. */
-export function SongsStep({ r, set, errors, oneSong, known, add }: SongsStepProps) {
+export function SongsStep({ r, set, errors, oneSong, known, first, add }: SongsStepProps) {
   const noun = releaseNoun(r);
   return (
     <>
@@ -116,7 +121,7 @@ export function SongsStep({ r, set, errors, oneSong, known, add }: SongsStepProp
       </div>
       <TextField name="about" label={`A few words about the ${noun}`} optional multiline value={r.about}
         placeholder={`${releaseName(r) || 'Your title'} by ${r.artist.trim() || 'your name'}`} onChange={about => set({ about })} />
-      <Support r={r} />
+      <Support r={r} set={set} errors={errors} first={first} />
       <details className="start-details">
         <summary>Language and explicit lyrics (optional)</summary>
         <div className="start-field">

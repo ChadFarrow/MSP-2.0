@@ -3,16 +3,19 @@ import { RequiredHint, TextField } from '../start/fields';
 import { FileButton } from './FileButton';
 import { PictureNote } from './PictureNote';
 import type { DropStepProps } from './SongsStep';
+import { SupportFields } from './SupportFields';
 import { SupportNote } from './SupportNote';
 
 interface ArtistStepProps extends DropStepProps {
   /** By the id of the field. */
   errors: Record<string, string>;
   setPhoto: (files: File[]) => void;
+  /** The releases with support of their own, by title: a change here does not reach them. */
+  apart: string[];
 }
 
 /** The artist page: what is about the artist, and so the same for every release. In the feeds it is the publisher feed. */
-export function ArtistStep({ r, set, errors, setPhoto }: ArtistStepProps) {
+export function ArtistStep({ r, set, errors, setPhoto, apart }: ArtistStepProps) {
   return (
     <>
       <p>This page is about you. Music apps can show it with all your releases.</p>
@@ -32,13 +35,8 @@ export function ArtistStep({ r, set, errors, setPhoto }: ArtistStepProps) {
       <TextField name="website" label="Your website" optional kind="url" placeholder="yourband.com" value={r.website} error={errors.website} onChange={website => set({ website })}
         hint="Not the domain that you connected to Cloudflare: it only holds your files. No website? Leave it empty, and MSP links to your music at podcastindex.org." />
       {!errors.website && <SupportNote kind="url" value={r.website} />}
-      <TextField name="supportUrl" label="A support link" optional kind="url" placeholder="https://" hint="Patreon, PayPal, Ko-fi, or your shop."
-        value={r.supportUrl} error={errors.supportUrl} onChange={supportUrl => set({ supportUrl })} />
-      {!errors.supportUrl && <SupportNote kind="url" value={r.supportUrl} />}
-      <TextField name="lightningAddress" label="A Lightning address" optional kind="email" value={r.lightning} error={errors.lightningAddress}
-        hint="For small payments inside the music apps. It looks like an email address: name@wallet.com. You get 98%; MSP and the Podcast Index get 1% each. No wallet? Leave it empty, and add it later."
-        onChange={lightning => set({ lightning })} />
-      {!errors.lightningAddress && <SupportNote kind="address" value={r.lightning} />}
+      <SupportFields supportUrl={r.supportUrl} lightning={r.lightning} set={set} errors={errors} />
+      <p className="start-hint">MSP puts the support link and the Lightning address in all your music too.{apart.length > 0 && ` Not in ${apart.map(name => `“${name}”`).join(', ')}: you typed something else there.`}</p>
     </>
   );
 }

@@ -2,7 +2,7 @@ import { strFromU8, unzipSync, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { canPickFolder, fromFileName, MAX_FILE_BYTES, readFiles, withFound } from './dropFiles';
 import { artistChanged, artistPageXml, CATALOG_FILE, changeRelease, isSaved, letGo, newEntry, NO_MUSIC, notHere, readCatalog, sameContent, settle, takeCatalog, withTold, type Catalog, type Music } from './dropCatalog';
-import { artistProblems, emptyRelease, isTaken, missingFields, musicFolderUrl, releaseOf, siteProblem, takeDraft, webAddress, type DropRelease } from './dropRelease';
+import { artistProblems, emptyRelease, isTaken, missingFields, musicFolderUrl, ownSupport, ownSupportProblems, releaseOf, sharedSupport, siteProblem, takeDraft, webAddress, type DropRelease } from './dropRelease';
 import { announce, checkOnline, pendingFiles, readStored } from './dropOnline';
 import { openFrom, openMusic, openStored, unzip, type Given } from './dropOpen';
 import { makeZip, musicFiles } from './dropZip';
@@ -384,6 +384,36 @@ describe('the ZIP', () => {
     expect(feeds({ ...moved, entries: [other] })).toEqual([[`${cloud}/music/small-hours/small-hours.xml`, undefined], [at(cloud)[1], at(free)[1]]]);
     expect(other.base.artistFeedGuid).toBe(old.last!.releases[0].artistFeedGuid);
     expect(readCatalog({ ...told.last!, was: ['https://evil.example/music/a.xml', `${free}/music/../a.xml`, 5] })).not.toHaveProperty('was');
+  });
+
+  it('gives a release its own support, and all others that of the artist page', async () => {
+    pictures();
+    const old = await catalogOf(await album({ supportUrl: 'https://ko-fi.com/nora', lightning: 'nora@wallet.example' }), await single({ supportUrl: 'https://ko-fi.com/nora', lightning: 'nora@wallet.example' }));
+    const [{ base: { releaseFeedGuid: id }, r }] = old.entries;
+    const own = { ...old, entries: changeRelease(old.entries, id, ownSupport(r, { supportUrl: 'https://duo.example', lightning: 'duo@wallet.example' })) };
+    const sent = settle(own, takeCatalog(own, LATER));
+    const [mine, other] = sent.last!.releases.map(draft => buildStartFeeds(draft).releaseXml);
+    expect([mine.includes('duo@wallet.example'), mine.includes('https://duo.example'), mine.includes('nora@wallet.example'), mine.includes('ko-fi')]).toEqual([true, true, false, false]);
+    expect(other).toBe(buildStartFeeds(old.last!.releases[1]).releaseXml);
+    expect(sent.last!.changedAt).toBe(old.last!.changedAt);
+    expect(artistPageXml(sent.last!.releases, '')).toContain('nora@wallet.example');
+    // The copy opens the same, and the artist page still reaches the others.
+    const { music } = await openMusic(await unzip(await zipped(sent))) as { music: Music };
+    expect(isSaved(letGo(music, sent.last!))).toBe(true);
+    const later = takeCatalog({ ...music, entries: changeRelease(music.entries, id, { lightning: 'new@wallet.example' }) }, LATER);
+    expect(later.releases.map(draft => /address="(\w+)@wallet/.exec(buildStartFeeds(draft).releaseXml)![1])).toEqual(['duo', 'new']);
+    // "None" is an answer too, and the same as on the artist page is not its own.
+    const none = changeRelease(old.entries, id, ownSupport(r, { lightning: '' }));
+    expect(buildStartFeeds(takeCatalog({ ...old, entries: none }, LATER).releases[0]).releaseXml).not.toContain('podcast:value ');
+    expect(ownSupport(none[0].r, { lightning: 'nora@wallet.example' })).toEqual({ ownLightning: undefined });
+    expect(sameContent(takeCatalog({ ...old, entries: changeRelease(none, id, { ownLightning: undefined }) }, LATER), old.last)).toBe(true);
+  });
+
+  it('takes what was typed with the first songs to the artist page, when that has nothing', async () => {
+    const typed = await album({ ownSupportUrl: 'https://ko-fi.com/nora', ownLightning: 'nora@wallet.example', supportUrl: 'https://shop.example' });
+    expect(sharedSupport(typed)).toEqual({ lightning: 'nora@wallet.example', ownLightning: undefined });
+    expect(Object.keys(ownSupportProblems({ ...typed, ownSupportUrl: 'nora', ownLightning: 'nora' }, base()))).toEqual(['supportUrl', 'lightningAddress']);
+    expect(ownSupportProblems({ ...typed, artist: '', lightning: 'nora', ownLightning: undefined }, base())).toEqual({});
   });
 
   it('pays nobody whom no page shows, also when the copy names one', async () => {

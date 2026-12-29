@@ -90,6 +90,26 @@ describe('/api/storage-connect', () => {
     expect(made()).not.toContain('PUT /workers/subdomain');
   });
 
+  it('knows an empty storage, which a wrong domain leaves behind', async () => {
+    const again: Answers = {
+      'GET /r2/buckets': () => ok({ buckets: [{ name: 'msp-music' }] }),
+      'GET /workers/scripts': () => ok([{ id: 'msp-music' }]),
+      'GET /workers/scripts/msp-music/settings': () => ok({ bindings: [{ type: 'r2_bucket', name: 'MUSIC', bucket_name: 'msp-music' }] })
+    };
+    const list = 'GET /r2/buckets/msp-music/objects';
+    const known = async (answer: () => Response, open?: true) => {
+      serve({ ...again, [list]: answer });
+      return ((await call('POST', { ...GOOD, domain: 'nora.example', open })).body as { known: boolean }).known;
+    };
+    expect(await known(() => ok([]))).toBe(false);
+    expect(String(mockFetch.mock.calls.map(([url]) => url).find(url => url.includes('/objects')))).toContain('prefix=msp/msp-catalog.json');
+    expect(await known(() => ok([{ key: 'msp/msp-catalog.json' }]))).toBe(true);
+    // No answer to use: the page looks at the storage itself. It also does for an artist who comes back.
+    expect(await known(() => bad(500, 1))).toBe(true);
+    expect(await known(() => ok(null))).toBe(true);
+    expect(await known(() => ok([]), true)).toBe(true);
+  });
+
   it('makes nothing for an artist who only comes back, when MSP was never there', async () => {
     const res = await call('POST', { ...GOOD, open: true });
     expect(res.statusCode).toBe(422);

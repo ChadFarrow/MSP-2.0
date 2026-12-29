@@ -16,6 +16,7 @@ import { resolveMediaSize, hhmmssToSeconds } from './utils/audioUtils';
 import { tracksToMeasure } from './utils/enclosureSize';
 import { LINK_CHECK_CONCURRENCY } from './utils/linkCheck';
 import { describeImportError, inspectFeedXml } from './utils/feedInspect';
+import { isAddPage } from './utils/musicSite';
 import { NostrLoginButton } from './components/NostrLoginButton';
 import { ImportModal } from './components/modals/ImportModal';
 import { SaveModal } from './components/modals/SaveModal';
@@ -643,7 +644,7 @@ function App() {
     );
   }
 
-  if (window.location.pathname === '/add') {
+  if (isAddPage(window.location)) {
     // "Add your songs". Outside FeedProvider, for the same reason.
     return (
       <ThemeProvider>

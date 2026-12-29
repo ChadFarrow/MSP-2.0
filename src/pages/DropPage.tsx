@@ -118,6 +118,7 @@ export function DropPage() {
   const now = useMemo(() => (entries.length > 0 && !entries.some(({ r, base }) => problems(r, base).length > 0) ? takeCatalog({ entries, last, cloud }) : null), [entries, last, cloud]);
   const taken = sameContent(now, last);
   const free = isFreeAddress(site);
+  const saved = useMemo(() => isSaved(music), [music]);
   // The dates of the download, not of this moment.
   const catalog = taken ? last! : now;
   const first = !entries.some(({ base }) => isTaken(base));
@@ -414,6 +415,8 @@ export function DropPage() {
       {notes.map(note => <p key={note} className="start-note">{note}</p>)}
     </div>
   );
+  /** A new tab has the music of this browser with no sign-in, which looks the same: "Sign out" stands there too, and takes the music out (Chad, 2026-12-28). */
+  const canLeave = link.storage ? !link.sending : saved && kept !== 'other';
   const step = STEPS.findIndex(one => one.view === view);
   // Part of the page, not a bar across it (Chad, 2026-12-27). The first page has it large, above the headline.
   const big = view === 'start' && !loading && kept !== 'other';
@@ -421,10 +424,10 @@ export function DropPage() {
     <header className={big ? 'drop-brand drop-brand-big' : 'drop-brand'}>
       <img src={mspLogo} alt="" width={big ? 88 : 44} height={big ? 88 : 44} />
       <span>Music Side Project</span>
-      {(link.storage || (entries.length > 0 && !first)) && (
+      {(canLeave || (entries.length > 0 && !first)) && (
         <span className="drop-brand-links">
           {entries.length > 0 && view !== 'music' && !first && <a href="#music">Your music</a>}
-          {link.storage && !link.sending && <button type="button" className="start-link" onClick={() => void signOut()}>Sign out</button>}
+          {canLeave && <button type="button" className="start-link" onClick={() => void signOut()}>Sign out</button>}
         </span>
       )}
     </header>
@@ -460,7 +463,7 @@ export function DropPage() {
               {view === 'songs' && !shown && !picking && <AddView over={over} oneSong={free} site={site} message={message} add={files => void addFiles(files)} />}
               {picking && <PickSong songs={picking.found.songs} pick={id => take(withOne(picking.found, id), picking.to)} cancel={() => setPicking(null)} />}
               {view === 'music' && message}
-              {view === 'music' && <MusicStep entries={entries} now={catalog} oneSong={free} saved={taken} next={next} update={canUpdate ? () => setConfirming(true) : undefined} add={files => void addFiles(files)} takeOut={takeOut} forget={link.storage ? undefined : forget} />}
+              {view === 'music' && <MusicStep entries={entries} now={catalog} oneSong={free} saved={taken} next={next} update={canUpdate ? () => setConfirming(true) : undefined} add={files => void addFiles(files)} takeOut={takeOut} forget={canLeave || link.storage ? undefined : forget} />}
               {view === 'songs' && shown && message}
               {view === 'songs' && shown && (
                 <SongsStep key={shown.base.releaseFeedGuid} r={shown.r} oneSong={free} known={isTaken(shown.base)} set={change => set(shown.base.releaseFeedGuid, change)} errors={errors} add={files => void addFiles(files, shown.base.releaseFeedGuid)} />

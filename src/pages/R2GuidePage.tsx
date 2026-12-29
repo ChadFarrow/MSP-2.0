@@ -54,6 +54,8 @@ function CopyPolicy() {
  */
 export function R2GuidePage() {
   useEffect(() => { document.title = 'Put your music on Cloudflare R2 - MSP 2.0'; }, []);
+  // The browser looks for the step in the address before React made it.
+  useEffect(() => { document.getElementById(window.location.hash.slice(1))?.scrollIntoView(); }, []);
   return (
     <div className="start-page">
       <header className="start-header">

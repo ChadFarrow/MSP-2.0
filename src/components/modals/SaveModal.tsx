@@ -32,6 +32,7 @@ import { albumStorage, videoStorage, publisherStorage, pendingHostedStorage } fr
 import { getEmailSession, isEmailLoggedIn } from '../../utils/emailSession';
 import { EmailLoginModal } from '../auth/EmailLoginModal';
 import { SignInPrompt } from '../auth/SignInPrompt';
+import { createAutoClose } from './autoClose';
 import { NostrConnectModal } from './NostrConnectModal';
 import { useNostr } from '../../store/nostrStore';
 import { useExperimental } from '../../store/experimentalStore';
@@ -210,6 +211,12 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     if (mode === 'podcastIndex' && (!podcastIndexSubmitUrl.trim() || !!podcastIndexUrlError)) return true;
     return false;
   };
+
+  const [autoClose] = useState(createAutoClose);
+  useEffect(() => {
+    autoClose.open();
+    return () => autoClose.end();
+  }, [autoClose]);
 
   // Generate token when selecting hosted mode for a new feed
   useEffect(() => {
@@ -519,7 +526,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     // Helper to show success and auto-close
     const showSuccessAndClose = (text: string, delay = 1500) => {
       setMessage({ type: 'success', text });
-      setTimeout(() => onClose(), delay);
+      autoClose.start(onClose, delay);
     };
 
     try {

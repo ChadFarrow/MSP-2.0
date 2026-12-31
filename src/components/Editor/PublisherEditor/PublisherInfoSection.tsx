@@ -8,6 +8,8 @@ import { LocationFields } from '../../LocationFields';
 import { ListingSelect } from '../../ListingSelect';
 import { Section } from '../../Section';
 import { Toggle } from '../../Toggle';
+import { BetaTag } from '../../BetaTag';
+import { useExperimental } from '../../../store/experimentalStore';
 
 interface PublisherInfoSectionProps {
   publisherFeed: PublisherFeed;
@@ -17,11 +19,30 @@ interface PublisherInfoSectionProps {
 }
 
 export function PublisherInfoSection({ publisherFeed, dispatch, feedInstance }: PublisherInfoSectionProps) {
+  const { showBeta } = useExperimental();
+  const isPersonFeed = publisherFeed.medium === 'person';
   return (
-    <Section id="section-publisher-info" title="Publisher Info" icon="&#127970;">
+    <Section id="section-publisher-info" title={isPersonFeed ? 'Person Feed Info' : 'Publisher Info'} icon="&#127970;">
       <div className="form-grid">
+        {/* Beta: a person feed (podcast-namespace discussion #800, not adopted) has
+            the publisher shape, so this editor builds it. Shown when the feed
+            already is one, so the toggle never hides what MSP writes. */}
+        {(showBeta || isPersonFeed) && (
+          <div className="form-group beta-field">
+            <FieldLabel htmlFor="publisher-feedKind" info={FIELD_INFO.feedKind}>Feed kind <BetaTag /></FieldLabel>
+            <select
+              id="publisher-feedKind"
+              className="form-select"
+              value={isPersonFeed ? 'person' : 'publisher'}
+              onChange={e => dispatch({ type: 'UPDATE_PUBLISHER_FEED', payload: { medium: e.target.value === 'person' ? 'person' : 'publisher' } })}
+            >
+              <option value="publisher">Publisher (artist, band, label)</option>
+              <option value="person">Person (one credited human)</option>
+            </select>
+          </div>
+        )}
         <div className="form-group">
-          <FieldLabel htmlFor="publisher-author" info={FIELD_INFO.publisherName}>Artist Name <span className="required" aria-hidden="true">*</span></FieldLabel>
+          <FieldLabel htmlFor="publisher-author" info={FIELD_INFO.publisherName}>{isPersonFeed ? 'Person Name' : 'Artist Name'} <span className="required" aria-hidden="true">*</span></FieldLabel>
           <input
             id="publisher-author"
             aria-required="true"
@@ -33,7 +54,7 @@ export function PublisherInfoSection({ publisherFeed, dispatch, feedInstance }: 
           />
         </div>
         <div className="form-group">
-          <FieldLabel htmlFor="publisher-title" info={FIELD_INFO.catalogTitle}>Catalog Title <span className="required" aria-hidden="true">*</span></FieldLabel>
+          <FieldLabel htmlFor="publisher-title" info={FIELD_INFO.catalogTitle}>{isPersonFeed ? 'Feed Title' : 'Catalog Title'} <span className="required" aria-hidden="true">*</span></FieldLabel>
           <input
             id="publisher-title"
             aria-required="true"

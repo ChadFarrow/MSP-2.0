@@ -511,6 +511,8 @@ interface ParsedPersonTag {
   href?: string;
   img?: string;
   npub?: string;
+  feedGuid?: string;
+  feedUrl?: string;
   group: PersonGroup;
   role: string;
 }
@@ -529,6 +531,9 @@ function parsePersonTag(node: unknown): ParsedPersonTag | null {
     href: getAttr(node, 'href') || undefined,
     img: getAttr(node, 'img') || undefined,
     npub: getAttr(node, 'npub') || undefined,
+    // The person feed this credit points to (#800). Read so a parse→save keeps it.
+    feedGuid: getAttr(node, 'feedGuid') || undefined,
+    feedUrl: getAttr(node, 'feedUrl') || undefined,
     group: migratePersonGroup(group.trim() ? group : ''),
     role: role.trim() ? role : ''
   };
@@ -539,8 +544,9 @@ function mergePersonTags(tags: ParsedPersonTag[]): Person[] {
   const personMap = new Map<string, Person>();
 
   for (const tag of tags) {
-    // Create a key based on name + href + img + npub to group same person
-    const key = `${tag.name}|${tag.href || ''}|${tag.img || ''}|${tag.npub || ''}`;
+    // Create a key based on name + href + img + npub + person feed to group same
+    // person. Two same-name tags that point to different feeds are two people.
+    const key = `${tag.name}|${tag.href || ''}|${tag.img || ''}|${tag.npub || ''}|${tag.feedGuid || ''}|${tag.feedUrl || ''}`;
 
     if (personMap.has(key)) {
       // Add role to existing person
@@ -558,6 +564,8 @@ function mergePersonTags(tags: ParsedPersonTag[]): Person[] {
         href: tag.href,
         img: tag.img,
         npub: tag.npub,
+        ...(tag.feedGuid ? { feedGuid: tag.feedGuid } : {}),
+        ...(tag.feedUrl ? { feedUrl: tag.feedUrl } : {}),
         roles: [{ group: tag.group, role: tag.role }]
       });
     }
@@ -938,7 +946,11 @@ function parseRemoteItem(node: unknown): RemoteItem | null {
     image: getAttr(node, 'feedImg') || getAttr(node, 'image') || undefined,
     // Read so that a parse→regenerate (Download Feed, processCatalogFeed) keeps
     // the role a feed states instead of silently dropping it.
-    rel: getAttr(node, 'rel') || undefined
+    rel: getAttr(node, 'rel') || undefined,
+    // A person feed's role on this feed or item (see RemoteItem.role). Only set
+    // when stated, so a publisher row compares equal to what it was.
+    ...(getAttr(node, 'role') ? { role: getAttr(node, 'role') } : {}),
+    ...(getAttr(node, 'group') ? { group: getAttr(node, 'group') } : {})
   };
 }
 
@@ -1260,7 +1272,8 @@ export const isPublisherFeed = (xmlString: string): boolean => {
     if (!channel) return false;
 
     const medium = getText(channel['podcast:medium']);
-    return medium === 'publisher';
+    // A person feed (#800) has the publisher shape, so it opens in the same editor.
+    return medium === 'publisher' || medium === 'person';
   } catch {
     return false;
   }
@@ -1283,7 +1296,7 @@ export const parsePublisherRssFeed = (xmlString: string): PublisherFeed => {
   // Create publisher feed with common elements (podcastImages comes via ...common)
   const feed: PublisherFeed = {
     ...common,
-    medium: 'publisher',
+    medium: getText(channel['podcast:medium']) === 'person' ? 'person' : 'publisher',
     unknownChannelElements: captureUnknownElements(channel, KNOWN_CHANNEL_KEYS),
     namespaces: parseNamespaces(result.rss, channel),
     remoteItems: []

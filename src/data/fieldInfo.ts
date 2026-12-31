@@ -37,6 +37,9 @@ export const FIELD_INFO = {
   personHref: "Link to the person's website or social profile.",
   personImg: "Link to the person's profile picture.",
   personNpub: "Nostr public key (npub) for this person. Apps can use it to link to their Nostr profile.",
+  feedKind: "Proposal, not adopted (podcast-namespace #800). Publisher: an artist, band or label that publishes releases (medium publisher). Person: one human who is credited on releases of others (medium person). A person feed lists each release or track that credits the person, and has no items. Person feeds are test feeds for now: download the file and host it yourself. MSP does not host, submit or podping a person feed.",
+  personFeedUrl: "Proposal, not adopted (podcast-namespace #800): the URL of this person's own feed (medium person), or the publisher feed of a band or stage name. Find reads its GUID from the feed. Written as feedUrl on the credit. Leave it empty if the person has no feed.",
+  personFeedGuid: "Proposal, not adopted (podcast-namespace #800): the podcast:guid of that feed. Apps confirm the credit only when that feed lists this release back. Written as feedGuid on the credit.",
   personGroup: "Category: music (performers), writing (songwriters), production (producers/engineers).",
   personRole: "Roles from the Podcasting 2.0 taxonomy. The first role is Primary and shown by apps that only display one role. Add multiple roles per person as needed. Not set means the feed gives no group or role; apps then use Cast and Host.",
 

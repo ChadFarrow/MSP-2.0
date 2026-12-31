@@ -29,6 +29,7 @@ import {
 import { createOrClaimHostedFeed, type HostedOwner } from '../../utils/claimHostedFeed';
 import { linkHostedFeed } from '../../utils/linkHostedFeed';
 import { albumStorage, videoStorage, publisherStorage, pendingHostedStorage } from '../../utils/storage';
+import { isPersonFeedMedium, isRefusedForPersonFeed, PERSON_FEED_NOT_SENT } from '../../utils/personFeedGuard';
 import { getEmailSession, isEmailLoggedIn } from '../../utils/emailSession';
 import { EmailLoginModal } from '../auth/EmailLoginModal';
 import { SignInPrompt } from '../auth/SignInPrompt';
@@ -101,6 +102,9 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
   // (hasItunesBlock in api/_utils/feedUtils.ts) — so there is no id to wait for,
   // and "add it manually" would undo the choice.
   const feedHidden = !!(isPublisherMode && publisherFeed ? publisherFeed.itunesBlock : album.itunesBlock);
+
+  // A person feed is a test format: built and downloaded here, never hosted or announced.
+  const feedMedium = isPublisherMode ? publisherFeed?.medium : album.medium;
 
   // Helper function to generate XML for current feed type
   // Always updates lastBuildDate to current time per RSS 2.0 spec
@@ -460,6 +464,11 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
   };
 
   const handleSave = async () => {
+    // The list hides these for a person feed; this holds if one is ever chosen anyway.
+    if (isRefusedForPersonFeed(mode, feedMedium)) {
+      setMessage({ type: 'error', text: PERSON_FEED_NOT_SENT });
+      return;
+    }
     setLoading(true);
     setMessage(null);
     setAskUnlink(false);
@@ -993,6 +1002,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
 
   // Which destinations are visible given login / publisher / experimental state.
   const isDestinationVisible = (value: SaveMode): boolean => {
+    if (isRefusedForPersonFeed(value, feedMedium)) return false;
     if (value === 'nostrMusic') return !isPublisherMode && isLoggedIn;
     if (value === 'nostr' || value === 'blossom' || value === 'nsite') return showExperimental && isLoggedIn;
     return true;
@@ -1068,6 +1078,11 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
         }
       >
           <SaveDestinationSelect options={visibleDestinations} value={mode} onChange={selectMode} />
+          {isPersonFeedMedium(feedMedium) && (
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', marginBottom: '16px' }}>
+              {PERSON_FEED_NOT_SENT}
+            </p>
+          )}
 
           <div className="nostr-album-preview">
             {isPublisherMode && publisherFeed ? (

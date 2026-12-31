@@ -27,6 +27,8 @@ interface OldPerson {
   href?: string;
   img?: string;
   npub?: string;
+  feedGuid?: string;
+  feedUrl?: string;
   group?: string;
   role?: string;
   roles?: PersonRole[];
@@ -38,7 +40,7 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
 // An object that is not a list: what a stored person, role, track or draft must be.
 const isRecord = (value: unknown): value is object => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-// The generator calls string methods on a person's name, href, img and npub
+// The generator calls string methods on a person's name, href, img, npub, feedGuid and feedUrl
 // (escapeXml), so a stored number, list, object or null there made View Feed and
 // Save throw ("str.charCodeAt is not a function"). No code path of MSP writes
 // such a value: it comes from a hand edit or another script on this origin, and
@@ -62,7 +64,7 @@ function migratePerson(person: OldPerson): Person {
       // A person keeps a tag: with no role left it is written bare (cast / host).
       roles: roles.length > 0 ? roles : [{ group: '' as PersonGroup, role: '' }]
     };
-    for (const key of ['href', 'img', 'npub'] as const) {
+    for (const key of ['href', 'img', 'npub', 'feedGuid', 'feedUrl'] as const) {
       const link = storedLink(person[key]);
       if (link === undefined) delete migrated[key];
       else migrated[key] = link;

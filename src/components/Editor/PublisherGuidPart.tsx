@@ -136,7 +136,7 @@ export function PublisherGuidPart({
         </LiveStatus>
       </div>
       {showField && (
-        <div className={inBetaField ? undefined : 'beta-field'} style={{ marginTop: '12px' }}>
+        <div className={inBetaField ? 'form-group' : 'form-group beta-field'} style={{ marginTop: '12px' }}>
           <FieldLabel htmlFor={fieldId} info={FIELD_INFO.publisherGuid}>
             Feed GUID{!inBetaField && <> <BetaTag /></>}
           </FieldLabel>
@@ -152,7 +152,8 @@ export function PublisherGuidPart({
             placeholder="917393e3-1b1e-5cef-ace4-edaa54e1f810"
             value={text}
             onChange={e => type(e.target.value)}
-            style={formError ? { borderColor: 'var(--error, #ef4444)' } : undefined}
+            // Wide enough for the 36 characters.
+            style={{ width: '100%', maxWidth: '26rem', ...(formError ? { borderColor: 'var(--error, #ef4444)' } : {}) }}
           />
           <LiveStatus id={`${fieldId}-status`}>
             {formError && (

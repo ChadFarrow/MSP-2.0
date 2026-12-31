@@ -1,5 +1,5 @@
 // MSP 2.0 - Music Side Project Studio
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { FeedProvider, useFeed } from './store/feedStore.tsx';
 import type { FeedType } from './store/feedStore.tsx';
 import { NostrProvider, useNostr } from './store/nostrStore.tsx';
@@ -16,6 +16,7 @@ import { resolveMediaSize, hhmmssToSeconds } from './utils/audioUtils';
 import { tracksToMeasure } from './utils/enclosureSize';
 import { LINK_CHECK_CONCURRENCY } from './utils/linkCheck';
 import { describeImportError, inspectFeedXml } from './utils/feedInspect';
+import { forOpenFeed } from './utils/forOpenFeed';
 import { NostrLoginButton } from './components/NostrLoginButton';
 import { ImportModal } from './components/modals/ImportModal';
 import { SaveModal } from './components/modals/SaveModal';
@@ -105,11 +106,8 @@ function AppContent() {
   }
 
   // The Save modal's answer can come after another feed was opened.
-  const openFeedGuid = useRef(currentFeedGuid);
-  useEffect(() => { openFeedGuid.current = currentFeedGuid; }, [currentFeedGuid]);
-  const handlePodcastIndexId = useCallback((id: number, feedGuid: string) => {
-    if (feedGuid === openFeedGuid.current) setPiFeedId(id);
-  }, []);
+  const [podcastIndexIds] = useState(() => forOpenFeed<number>(setPiFeedId));
+  useEffect(() => podcastIndexIds.opened(currentFeedGuid), [podcastIndexIds, currentFeedGuid]);
 
   useEffect(() => {
     const guid = currentFeedGuid?.trim();
@@ -574,7 +572,7 @@ function AppContent() {
           isDirty={state.isDirty}
           isLoggedIn={nostrState.isLoggedIn}
           onImport={handleImport}
-          onPodcastIndexId={handlePodcastIndexId}
+          onPodcastIndexId={podcastIndexIds.answer}
           onPodcastIndexPending={() => setPiWatch(n => n + 1)}
         />
       )}

@@ -1,9 +1,10 @@
+import { apiFetch } from './api';
 import { urlKey } from './publisherParties';
 
 // The Podcast Index lookup behind every publisher Feed URL field in the album
-// editor: the primary publisher and each other publisher. It is its own module
-// because it calls /api, which the Desktop App rewrites to apiFetch(): keeping
-// the call here keeps publisherParties.ts and the components free of it.
+// editor: the primary publisher and each other publisher. With beta on, the
+// editor asks through publisherFind.ts, which goes on when Podcast Index does
+// not have the feed.
 
 export interface PublisherFeedMatch {
   feedGuid: string;
@@ -45,7 +46,7 @@ export function pickFeedForUrl(feeds: PiFeed[], feedUrl: string): PiFeed | undef
 /** Look up the publisher feed at `feedUrl` in Podcast Index. Never throws. */
 export async function lookupPublisherFeed(feedUrl: string, signal?: AbortSignal): Promise<PublisherLookupResult> {
   try {
-    const response = await fetch(`/api/pisearch?q=${encodeURIComponent(feedUrl)}`, { signal });
+    const response = await apiFetch(`/api/pisearch?q=${encodeURIComponent(feedUrl)}`, { signal });
     const data = await response.json();
     if (!response.ok) return { ok: false, error: data.error || 'Feed not found' };
 

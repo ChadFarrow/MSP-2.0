@@ -154,8 +154,11 @@ export function Editor() {
   const findPublisher = useCallback(async (feedUrl: string, signal: AbortSignal) => {
     const find = await findPublisherFeed(feedUrl, signal);
     if (signal.aborted) return;
-    if (find.status === 'found' && typedPublisherUrl.current === feedUrl) {
-      dispatch({ type: 'SET_PUBLISHER_GUID', payload: { feedUrl, feedGuid: find.feed.feedGuid } });
+    // One result for one typing: the same address can be looked up again later.
+    const typedHere = typedPublisherUrl.current === feedUrl;
+    typedPublisherUrl.current = null;
+    if (find.status === 'found' && typedHere) {
+      dispatch({ type: 'SET_PUBLISHER_GUID', payload: { feedUrl, feedGuid: find.feed.feedGuid, onlyMissing: true } });
     }
     setPublisherFind({ feedUrl, find });
   }, [dispatch]);
@@ -910,7 +913,7 @@ export function Editor() {
                     payload: { publisher: chosen, additionalPublishers: rest.length > 0 ? rest : undefined }
                   });
                 }}
-                onGuidFound={(feedUrl, feedGuid) => dispatch({ type: 'SET_PUBLISHER_GUID', payload: { feedUrl, feedGuid } })}
+                onGuidFound={(feedUrl, feedGuid) => dispatch({ type: 'SET_PUBLISHER_GUID', payload: { feedUrl, feedGuid, onlyMissing: showBeta } })}
               />
             )}
           </Section>

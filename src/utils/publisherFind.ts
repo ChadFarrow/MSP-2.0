@@ -1,6 +1,6 @@
 import { isUuidGuid } from './feedChecks';
 import { readFeedIdentity } from './feedIdentity';
-import { lookupPublisherFeed, PUBLISHER_NOT_FOUND } from './publisherLookup';
+import { LOOKUP_FAILED, lookupPublisherFeed, PUBLISHER_NOT_FOUND } from './publisherLookup';
 import type { PublisherFeedMatch } from './publisherLookup';
 
 // Beta: a publisher feed that Podcast Index does not have. Podcast Index is
@@ -30,9 +30,11 @@ export async function findPublisherFeed(feedUrl: string, signal?: AbortSignal): 
   const indexed = await lookupPublisherFeed(feedUrl, signal);
   if (indexed.ok) return { status: 'found', source: 'index', feed: indexed.feed };
   // An aborted lookup also ends here: the feed is not read for a dropped URL.
-  if (signal?.aborted || !isNotInIndex(indexed.error)) return { status: 'error', error: indexed.error };
+  if (signal?.aborted || !isNotInIndex(indexed.error)) {
+    return { status: 'error', error: indexed.error === LOOKUP_FAILED ? 'Podcast Index did not answer' : indexed.error };
+  }
 
-  const read = await readFeedIdentity(feedUrl);
+  const read = await readFeedIdentity(feedUrl, signal);
   if (!read.ok) return { status: 'missing', reason: read.reason };
   const { feedGuid, title, image, medium } = read.identity;
   if (!feedGuid) return { status: 'missing', reason: 'the feed does not state one' };

@@ -51,16 +51,21 @@ describe('PublisherGuidPart', () => {
     expect(hasOffer(html)).toBe(true);
   });
 
+  it('gives the whole GUID as text too, for a phone where the field cuts it', () => {
+    expect(render(OTHER, { status: 'found', source: 'index', feed }))
+      .toContain(`<p class="publisher-guid-whole" aria-hidden="true">${OTHER}</p>`);
+  });
+
   it('asks for the GUID when it was not found, and does not when the release has one', () => {
     const missing: PublisherFind = { status: 'missing', reason: 'the feed does not state one' };
-    expect(render('', missing)).toContain('You can type the GUID below');
+    expect(render('', missing)).toContain('Check the address, or type the GUID below');
     expect(render('', missing)).toContain('SUBMIT');
     expect(render(GUID, missing)).toContain('This release keeps the GUID below');
   });
 
   it('gives the field but no submit when Podcast Index did not answer', () => {
-    const html = render('', { status: 'error', error: 'Failed to lookup feed' });
-    expect(html).toContain('Failed to lookup feed. You can type');
+    const html = render('', { status: 'error', error: 'Podcast Index did not answer' });
+    expect(html).toContain('Podcast Index did not answer. You can type');
     expect([hasField(html), html.includes('SUBMIT')]).toEqual([true, false]);
   });
 

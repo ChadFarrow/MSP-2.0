@@ -8,6 +8,7 @@ import { FIELD_INFO } from '../../data/fieldInfo';
 import { BetaTag } from '../BetaTag';
 import { FieldLabel } from '../FieldLabel';
 import { LiveStatus } from '../LiveStatus';
+import './PublisherGuidPart.css';
 
 const note = (color: string) => ({ color, fontSize: '12px', marginTop: '6px', marginBottom: 0 });
 const WARNING = 'var(--warning-color, #f59e0b)';
@@ -18,7 +19,7 @@ const WARNING = 'var(--warning-color, #f59e0b)';
  *
  * Nothing here changes a GUID by itself: a GUID that was found and is not the one
  * in the release is offered with a button. The field shows when Podcast Index did
- * not confirm the GUID. Text that does not have the form of a GUID stays in the
+ * not confirm the GUID, and stays while the person types in it. Text that does not have the form of a GUID stays in the
  * field and out of the feed.
  *
  * Give it a `key` from the feed URL, so text typed for one feed never stays
@@ -64,7 +65,7 @@ export function PublisherGuidPart({
   const notInIndex = found?.source === 'feed' || find?.status === 'missing';
   // Not while an address is half typed.
   const hasUrl = /^https?:\/\//i.test(party.feedUrl?.trim() ?? '');
-  const showField = hasUrl && find?.status !== 'loading' && !(confirmed && found.source === 'index');
+  const showField = hasUrl && find?.status !== 'loading' && (!!draft || !(confirmed && found.source === 'index'));
   const title = found?.feed.title || 'Publisher Feed';
 
   return (
@@ -84,7 +85,7 @@ export function PublisherGuidPart({
           {find?.status === 'missing' && (
             <p style={note(stated ? 'inherit' : WARNING)}>
               {stated ? '' : '⚠ '}Podcast Index does not have this feed, and MSP could not read its GUID from the
-              feed: {find.reason}. {stated ? 'This release keeps the GUID below.' : 'You can type the GUID below.'}
+              feed: {find.reason}. {stated ? 'This release keeps the GUID below.' : 'Check the address, or type the GUID below.'}
             </p>
           )}
           {found && confirmed && (
@@ -155,6 +156,7 @@ export function PublisherGuidPart({
             // Wide enough for the 36 characters.
             style={{ width: '100%', maxWidth: '26rem', ...(formError ? { borderColor: 'var(--error, #ef4444)' } : {}) }}
           />
+          {text && <p className="publisher-guid-whole" aria-hidden="true">{text}</p>}
           <LiveStatus id={`${fieldId}-status`}>
             {formError && (
               <p style={note('var(--error, #ef4444)')}>

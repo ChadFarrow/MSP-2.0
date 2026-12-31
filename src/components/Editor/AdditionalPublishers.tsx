@@ -74,12 +74,12 @@ export function AdditionalPublishers({
   };
 
   // Fills in a GUID that is missing. One that the release states is never replaced
-  // here: PublisherGuidPart offers the other one.
-  const find = async (feedUrl: string, stated: boolean) => {
+  // here (`onlyMissing` in the Editor): PublisherGuidPart offers the other one.
+  const find = async (feedUrl: string) => {
     const key = urlKey(feedUrl);
     setFinds(prev => ({ ...prev, [key]: { status: 'loading' } }));
     const result = await findPublisherFeed(feedUrl);
-    if (result.status === 'found' && !stated) onGuidFound(feedUrl, result.feed.feedGuid);
+    if (result.status === 'found') onGuidFound(feedUrl, result.feed.feedGuid);
     setFinds(prev => ({ ...prev, [key]: result }));
   };
 
@@ -120,7 +120,7 @@ export function AdditionalPublishers({
               />
               <button
                 className="btn btn-secondary"
-                onClick={() => (handGuid ? find(feedUrl, !!party.feedGuid?.trim()) : lookup(feedUrl))}
+                onClick={() => (handGuid ? find(feedUrl) : lookup(feedUrl))}
                 disabled={!feedUrl || !!urlError || loading}
                 style={{ fontSize: '12px', padding: '6px 12px', whiteSpace: 'nowrap' }}
               >

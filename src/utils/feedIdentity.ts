@@ -65,19 +65,27 @@ export function parseFeedIdentity(xml: string): FeedIdentity | null {
   };
 }
 
-/** Read the feed at `feedUrl` and give what it says about itself. Never throws. */
-export async function readFeedIdentity(feedUrl: string): Promise<FeedIdentityResult> {
+/**
+ * Read the feed at `feedUrl` and give what it says about itself. Never throws.
+ * The download stops at the time limit, and when `signal` aborts.
+ */
+export async function readFeedIdentity(feedUrl: string, signal?: AbortSignal): Promise<FeedIdentityResult> {
+  const download = new AbortController();
+  const stop = () => download.abort();
+  signal?.addEventListener('abort', stop, { once: true });
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject({ code: 'timeout' }), READ_TIMEOUT_MS);
     });
-    const identity = parseFeedIdentity(await Promise.race([fetchFeedFromUrl(feedUrl), timeout]));
+    const identity = parseFeedIdentity(await Promise.race([fetchFeedFromUrl(feedUrl, download.signal), timeout]));
     return identity ? { ok: true, identity } : { ok: false, reason: REASONS['not-a-feed'] };
   } catch (error) {
     const code = (error as { code?: unknown } | null)?.code;
     return { ok: false, reason: (typeof code === 'string' && REASONS[code]) || DEFAULT_REASON };
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', stop);
+    stop();
   }
 }

@@ -19,6 +19,9 @@ export type PublisherLookupResult =
 /** The error the editor answers with its "Submit to Podcast Index" button. */
 export const PUBLISHER_NOT_FOUND = 'Feed not found in Podcast Index';
 
+/** No answer that could be read: the network, or MSP itself. */
+export const LOOKUP_FAILED = 'Failed to lookup feed';
+
 interface PiFeed {
   podcastGuid?: string;
   url?: string;
@@ -54,6 +57,6 @@ export async function lookupPublisherFeed(feedUrl: string, signal?: AbortSignal)
     if (!feed?.podcastGuid) return { ok: false, error: PUBLISHER_NOT_FOUND };
     return { ok: true, feed: { feedGuid: feed.podcastGuid, title: feed.title || null, image: feed.image || null } };
   } catch {
-    return { ok: false, error: 'Failed to lookup feed' };
+    return { ok: false, error: LOOKUP_FAILED };
   }
 }

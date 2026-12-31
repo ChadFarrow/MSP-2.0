@@ -59,11 +59,26 @@ describe('readFeedIdentity', () => {
       .toEqual({ ok: false, reason: 'the feed did not load' });
   });
 
-  it('stops waiting for a host that never answers', async () => {
+  it('stops waiting for a host that never answers, and stops the download', async () => {
     vi.useFakeTimers();
-    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+    let sent: AbortSignal | null | undefined;
+    vi.stubGlobal('fetch', vi.fn((_: string, init?: RequestInit) => { sent = init?.signal; return new Promise(() => {}); }));
     const read = readFeedIdentity('https://label.example.com/feed.xml');
     await vi.advanceTimersByTimeAsync(15_000);
     expect(await read).toEqual({ ok: false, reason: 'its host did not answer in time' });
+    expect(sent?.aborted).toBe(true);
+  });
+
+  it('stops the download for a dropped address, and does not ask the proxy for it', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      calls.push(url);
+      return new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('', 'AbortError'))));
+    }));
+    const controller = new AbortController();
+    const read = readFeedIdentity('https://label.example.com/feed.xml', controller.signal);
+    controller.abort();
+    expect((await read).ok).toBe(false);
+    expect(calls).toEqual(['https://label.example.com/feed.xml']);
   });
 });

@@ -1079,7 +1079,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
       >
           <SaveDestinationSelect options={visibleDestinations} value={mode} onChange={selectMode} />
           {isPersonFeedMedium(feedMedium) && (
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', marginTop: '12px' }}>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', marginBottom: '16px' }}>
               {PERSON_FEED_NOT_SENT}
             </p>
           )}

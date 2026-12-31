@@ -1,5 +1,5 @@
 // MSP 2.0 - Music Side Project Studio
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { FeedProvider, useFeed } from './store/feedStore.tsx';
 import type { FeedType } from './store/feedStore.tsx';
 import { NostrProvider, useNostr } from './store/nostrStore.tsx';
@@ -103,6 +103,13 @@ function AppContent() {
     setPiGuid(currentFeedGuid);
     setPiFeedId(cachedPiFeedId(currentFeedGuid));
   }
+
+  // The Save modal's answer can come after another feed was opened.
+  const openFeedGuid = useRef(currentFeedGuid);
+  useEffect(() => { openFeedGuid.current = currentFeedGuid; }, [currentFeedGuid]);
+  const handlePodcastIndexId = useCallback((id: number, feedGuid: string) => {
+    if (feedGuid === openFeedGuid.current) setPiFeedId(id);
+  }, []);
 
   useEffect(() => {
     const guid = currentFeedGuid?.trim();
@@ -567,7 +574,7 @@ function AppContent() {
           isDirty={state.isDirty}
           isLoggedIn={nostrState.isLoggedIn}
           onImport={handleImport}
-          onPodcastIndexId={setPiFeedId}
+          onPodcastIndexId={handlePodcastIndexId}
           onPodcastIndexPending={() => setPiWatch(n => n + 1)}
         />
       )}

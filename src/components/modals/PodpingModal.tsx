@@ -4,6 +4,7 @@ import { ModalWrapper } from './ModalWrapper';
 import { getHostedFeedInfo, buildHostedUrl } from '../../utils/hostedFeed';
 import { getFeedUrlError, normalizeFeedUrl } from '../../utils/urlValidation';
 import { verifyFeedUrl, isGuardRefusal } from '../../utils/verifyFeedUrl';
+import { isPersonFeedMedium, PERSON_FEED_NOT_SENT } from '../../utils/personFeedGuard';
 
 interface PodpingModalProps {
   onClose: () => void;
@@ -119,7 +120,11 @@ export function PodpingModal({ onClose, feedGuid, medium }: PodpingModalProps) {
     setBypassReachCheck(false);
   };
 
+  // The ping would go out with the open feed's medium, which podping does not define.
+  const isPersonFeed = isPersonFeedMedium(medium);
+
   const handleSubmit = async () => {
+    if (isPersonFeed) return;
     const url = normalizeFeedUrl(podpingUrl);
     if (!url) {
       setMessage({ type: 'error', text: 'Please enter a feed URL' });
@@ -201,7 +206,7 @@ export function PodpingModal({ onClose, feedGuid, medium }: PodpingModalProps) {
           <button
             className="btn btn-primary"
             onClick={handleSubmit}
-            disabled={submitting || checking || !podpingUrl || !!urlError}
+            disabled={isPersonFeed || submitting || checking || !podpingUrl || !!urlError}
           >
             {checking
               ? 'Checking URL…'
@@ -219,6 +224,9 @@ export function PodpingModal({ onClose, feedGuid, medium }: PodpingModalProps) {
       <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', marginBottom: '12px' }}>
         Notify podcast apps that a feed was updated, via Podping/Hive. Indexers re-crawl the feed when they see the ping.
       </p>
+      {isPersonFeed && (
+        <p style={{ fontSize: '0.875rem', marginBottom: '12px' }}>⚠ {PERSON_FEED_NOT_SENT}</p>
+      )}
       <div style={{ marginBottom: '12px' }}>
         <label htmlFor="podping-url" style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
           Feed URL

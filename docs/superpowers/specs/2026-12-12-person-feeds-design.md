@@ -1,6 +1,10 @@
 # Person feeds in MSP — preliminary design note
 
-Status: **preliminary, branch `person-feeds-plan` only, do not merge.** Written 2026-12-12.
+Status: **preliminary, branch `person-feeds-plan` only, do not merge.** Written 2026-12-12, brought up
+to date with `master` on 2026-12-31. #800 was read again that day: its text was last edited on
+2026-12-09, so the form below still stands. A comment of 2026-12-13 supports that the linked feed may
+be a person feed or a publisher feed, which this branch allows. The roles (`rel`) are still open there.
+
 It follows podcast-namespace discussion
 [#800](https://github.com/Podcastindex-org/podcast-namespace/discussions/800) (a proposal, not adopted)
 and PR [#793](https://github.com/Podcastindex-org/podcast-namespace/pull/793) (`rel` on publisher
@@ -79,7 +83,14 @@ code uses it.
    The publish step, the "add podcast:publisher to your albums" reminder, the catalog download (it
    stamps `<podcast:publisher>` into each album) and the link-back check are hidden for a person
    feed: they write or read the publisher half, which is the wrong half for a person.
-6. **Beta.** Every new field is behind Show Beta Features, with the Beta tag, and is listed in
+6. **Not hosted, not announced.** `src/utils/personFeedGuard.ts` is the one list of what MSP refuses for
+   medium `person`. The Save modal does not offer Host on MSP, Submit to PodcastIndex, Blossom or nsite,
+   says why, and refuses them again at the press. The toolbar's Podping dialog says the same and its
+   button is off. Local Storage, Download, Copy and the Nostr backup stay. The server has no such rule:
+   this stops an accident, not a person who calls the API.
+7. **Import check.** `inspectFeedXml` reads a person feed as the publisher shape. Before, it said that
+   MSP writes the medium `music` on save, which is not true for a feed that opens as a person feed.
+8. **Beta.** Every new field is behind Show Beta Features, with the Beta tag, and is listed in
    `BETA_FEATURES`. A value a feed already has is always shown.
 
 Tests: `src/utils/personFeeds.test.ts` (round trips of all of the above, the Marzal fixture, the lookup).
@@ -121,9 +132,9 @@ Yes: a person feed is a small XML file with a stable GUID, the same as a publish
   Wavlake, Fountain and RSS Blue feeds), so this needs a host to adopt it.
 - **On MSP hosting** — technically the same code path as a hosted publisher feed. **Not for now:**
   the save would podping it with medium `person`, which podping does not define, and would notify
-  Podcast Index of a medium it does not index. Use Download for test feeds. **No code blocks this:**
-  the Save modal still offers Host, Podcast Index and Podping for a person feed. Only the Feed kind
-  help text says not to. Add a guard before this leaves the branch.
+  Podcast Index of a medium it does not index. Use Download for test feeds. The guard (point 6 above)
+  blocks it. A publisher feed that MSP already hosts and that is then switched to Person keeps its
+  hosted file as it was: the guard only stops new saves to it.
 
 The address matters less than the GUID: a credit names `feedGuid` first, and `feedUrl` is a hint.
 

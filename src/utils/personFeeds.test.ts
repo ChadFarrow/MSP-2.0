@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { generatePublisherRssFeed, generateRssFeed } from './xmlGenerator';
-import { isPublisherFeed, parsePublisherRssFeed, parseRssFeed, readFeedIdentity } from './xmlParser';
+import { isPublisherFeed, parsePublisherRssFeed, parseRssFeed } from './xmlParser';
 import { albumStorage, STORAGE_KEYS } from './storage';
 import { lookupLinkedFeed } from './personFeedLookup';
 import { inspectFeedXml } from './feedInspect';
@@ -188,10 +188,16 @@ describe('a person feed (medium person)', () => {
 });
 
 describe('finding the GUID of a credit\'s feed', () => {
-  it('reads guid, medium and title from the feed', () => {
-    expect(readFeedIdentity(MARZAL)).toEqual({ feedGuid: 'c3837615-6274-5ae4-a041-ce67e3ba5405', medium: 'person', title: 'David Marzal' });
-    expect(readFeedIdentity('<html></html>')).toBeNull();
-    expect(readFeedIdentity('<rss><channel><title>x</title></channel></rss>')).toBeNull();
+  it('asks Podcast Index for a feed that states no GUID, and gives no GUID when it has none', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      asked.push(String(input));
+      return String(input).startsWith('/api/pisearch')
+        ? Response.json({ error: 'Feed url not found.' }, { status: 400 })
+        : new Response('<rss><channel><title>x</title></channel></rss>');
+    }));
+    expect(await lookupLinkedFeed('https://band.example/no-guid.xml')).toMatchObject({ ok: false });
+    expect(asked.some(url => url.startsWith('/api/pisearch'))).toBe(true);
   });
 
   it('uses the feed itself first', async () => {

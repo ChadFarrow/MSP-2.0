@@ -1,4 +1,4 @@
-import { fetchFeedFromUrl, readFeedIdentity } from './xmlParser';
+import { readFeedIdentity } from './feedIdentity';
 import { lookupPublisherFeed } from './publisherLookup';
 import type { Person } from '../types/feed';
 
@@ -10,8 +10,8 @@ import type { Person } from '../types/feed';
 // point to a person feed, or to the publisher feed of a band or a stage name
 // (the musicindex hybrid model, which goes beyond #800 as written).
 //
-// No new /api call here: fetchFeedFromUrl and lookupPublisherFeed are the
-// existing helpers, which the Desktop App already rewrites.
+// No new /api call here: readFeedIdentity (the reader of the publisher GUID, with
+// its time limit) and lookupPublisherFeed are the existing helpers.
 
 export interface LinkedFeed {
   feedGuid: string;
@@ -32,11 +32,10 @@ export async function lookupLinkedFeed(feedUrl: string): Promise<LinkedFeedResul
   const url = feedUrl.trim();
   if (!/^https?:\/\//i.test(url)) return { ok: false, error: 'Enter the feed URL first (https://…)' };
 
-  try {
-    const identity = readFeedIdentity(await fetchFeedFromUrl(url));
-    if (identity) return { ok: true, feed: { ...identity, source: 'feed' } };
-  } catch {
-    // Fall through to Podcast Index.
+  const read = await readFeedIdentity(url);
+  if (read.ok && read.identity.feedGuid) {
+    const { feedGuid, medium, title } = read.identity;
+    return { ok: true, feed: { feedGuid, medium: medium || null, title, source: 'feed' } };
   }
 
   const pi = await lookupPublisherFeed(url);

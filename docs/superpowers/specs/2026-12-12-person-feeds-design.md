@@ -67,7 +67,7 @@ code uses it.
    does not move.)
 3. **Find GUID.** Each credit gets "Person feed URL" with a "Find GUID" button, and "Person feed GUID"
    (album credits, track credits, publisher people). Find reads the GUID from the feed itself first
-   (`fetchFeedFromUrl` + `readFeedIdentity`), because a new person feed is often not in Podcast Index
+   (`readFeedIdentity` in `src/utils/feedIdentity.ts`, the reader of the publisher GUID from #262), because a new person feed is often not in Podcast Index
    yet; Podcast Index (`lookupPublisherFeed`) is the fallback. It warns when the feed's medium is not
    `person` or `publisher`. No new `/api` call (`src/utils/personFeedLookup.ts`).
 4. **People in publisher feeds.** MSP kept a publisher feed's channel `<podcast:person>` tags on

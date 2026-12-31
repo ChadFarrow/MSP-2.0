@@ -1330,25 +1330,3 @@ export const parsePublisherRssFeed = (xmlString: string): PublisherFeed => {
 
   return feed;
 };
-
-/**
- * Who a feed says it is: its <podcast:guid>, <podcast:medium> and <title>.
- * Used to fill a credit's person feed (#800) from the feed itself, because a
- * new person feed is often not in Podcast Index yet. Null when the XML is not
- * a feed or states no guid.
- */
-export const readFeedIdentity = (xmlString: string): { feedGuid: string; medium: string | null; title: string | null } | null => {
-  try {
-    const channel = createFeedXmlParser().parse(xmlString)?.rss?.channel;
-    if (!channel || typeof channel !== 'object' || Array.isArray(channel)) return null;
-    const feedGuid = getText(channel['podcast:guid']).trim();
-    if (!feedGuid) return null;
-    return {
-      feedGuid,
-      medium: getText(channel['podcast:medium']).trim() || null,
-      title: getText(channel.title).trim() || null,
-    };
-  } catch {
-    return null;
-  }
-};

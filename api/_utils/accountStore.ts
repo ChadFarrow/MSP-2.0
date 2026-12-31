@@ -4,13 +4,14 @@
 // UNGUESSABLE pathnames so they're effectively private:
 //   accounts/links/<sha256(rawToken)>.json  — single-use magic-link records, deleted on redeem.
 //       Path entropy = 256-bit random token hash. Content carries only emailHash (never raw email).
-//   accounts/index/<emailHash>.json          — per-account feed list. Path = keyed HMAC (unguessable
-//       without the server key); content is just feed GUIDs, which are already public.
+//   accounts/feeds/<accountIndexKey>.json    — per-account feed list. Path = keyed HMAC of the
+//       emailHash (unguessable without the server key).
 // External callers cannot list() (needs BLOB_READ_WRITE_TOKEN) and cannot guess the store
 // subdomain + high-entropy path, so neither namespace is enumerable.
 import { put, list, del } from '@vercel/blob';
 import { randomBytes } from 'crypto';
 import { hashToken } from './feedUtils.js';
+import { accountIndexKey } from './emailAuth.js';
 
 export type MagicLinkPurpose = 'login' | 'claim';
 
@@ -18,6 +19,8 @@ export interface MagicLinkRecord {
   emailHash: string;
   purpose: MagicLinkPurpose;
   feedId?: string;
+  /** `createdAt` of the feed's record when a claim link was asked for: it names that feed, not a later one with its GUID. */
+  feedCreatedAt?: string;
   createdAt: number;
   expiresAt: number;
 }
@@ -38,9 +41,9 @@ export function linkBlobPath(rawToken: string): string {
   return `accounts/links/${hashToken(rawToken)}.json`;
 }
 
-/** Blob path for an account's feed index, keyed by emailHash. */
+/** Blob path for an account's feed index. */
 export function indexBlobPath(emailHashHex: string): string {
-  return `accounts/index/${emailHashHex}.json`;
+  return `accounts/feeds/${accountIndexKey(emailHashHex)}.json`;
 }
 
 async function fetchJson<T>(url: string): Promise<T | null> {
@@ -61,6 +64,7 @@ export async function storeMagicLink(params: {
   emailHash: string;
   purpose: MagicLinkPurpose;
   feedId?: string;
+  feedCreatedAt?: string;
   ttlMs: number;
 }): Promise<string> {
   const rawToken = generateLinkToken();
@@ -69,6 +73,7 @@ export async function storeMagicLink(params: {
     emailHash: params.emailHash,
     purpose: params.purpose,
     feedId: params.feedId,
+    feedCreatedAt: params.feedCreatedAt,
     createdAt: now,
     expiresAt: now + params.ttlMs
   };
@@ -99,14 +104,18 @@ export async function redeemMagicLink(rawToken: string): Promise<MagicLinkRecord
   return record;
 }
 
-/** Read an account's feed index (empty list if none). */
+/**
+ * Read an account's feed index (empty list if none). Throws when a list is there but cannot
+ * be read: it must never count as empty, or the next write would replace it.
+ */
 export async function getAccountFeedIds(emailHashHex: string): Promise<string[]> {
   const path = indexBlobPath(emailHashHex);
   const { blobs } = await list({ prefix: path });
   const blob = blobs.find(b => b.pathname === path);
   if (!blob) return [];
   const index = await fetchJson<AccountIndex>(blob.url);
-  return index?.feedIds ?? [];
+  if (!index || !Array.isArray(index.feedIds)) throw new Error('Account index could not be read');
+  return index.feedIds;
 }
 
 async function writeAccountIndex(emailHashHex: string, feedIds: string[]): Promise<void> {

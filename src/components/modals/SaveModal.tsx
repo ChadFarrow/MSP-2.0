@@ -1,6 +1,6 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { createPortal } from 'react-dom';
+import { useState, useEffect, useCallback } from 'react';
 import { generateRssFeed, generatePublisherRssFeed, downloadXml, copyToClipboard } from '../../utils/xmlGenerator';
+import { REUPLOAD_NOTE, feedFileName } from '../../utils/downloadName';
 import { saveFeedToNostr, publishNostrMusicTracks, deleteNostrMusicTracks } from '../../utils/nostrSync';
 import { uploadFeedToBlossom } from '../../utils/blossom';
 import { publishToNsite, defaultSiteId } from '../../utils/nsite';
@@ -11,6 +11,7 @@ import {
   getHostedFeedInfo,
   saveHostedFeedInfo,
   clearHostedFeedInfo,
+  downloadHostedFeedBackup,
   createHostedFeed,
   updateHostedFeed,
   buildHostedUrl,
@@ -26,6 +27,7 @@ import {
   type PodcastIndexAddResult
 } from '../../utils/hostedFeed';
 import { createOrClaimHostedFeed, type HostedOwner } from '../../utils/claimHostedFeed';
+import { linkHostedFeed } from '../../utils/linkHostedFeed';
 import { albumStorage, videoStorage, publisherStorage, pendingHostedStorage } from '../../utils/storage';
 import { getEmailSession, isEmailLoggedIn } from '../../utils/emailSession';
 import { EmailLoginModal } from '../auth/EmailLoginModal';
@@ -37,22 +39,20 @@ import { checkSignerConnection } from '../../utils/nostrSigner';
 import { getFeedUrlError, normalizeFeedUrl } from '../../utils/urlValidation';
 import { verifyFeedUrl, isGuardRefusal, FORCED_SUBMIT_NOTE } from '../../utils/verifyFeedUrl';
 import { getSaveBlockers, formatSaveBlockers, type SaveTarget } from '../../utils/feedChecks';
+import { OldUrlNotice, UnlinkQuestion } from './HostedFeedNotices';
 import { ModalWrapper } from './ModalWrapper';
+import { LiveStatus } from '../LiveStatus';
+import { HelpButton } from './HelpButton';
+import { SaveDestinationSelect, type SaveDestinationOption } from './SaveDestinationSelect';
+import '../FileDrop.css';
 
 const DEFAULT_BLOSSOM_SERVER = 'https://blossom.primal.net/';
 
 type SaveMode = 'local' | 'download' | 'clipboard' | 'nostr' | 'nostrMusic' | 'blossom' | 'nsite' | 'hosted' | 'podcastIndex';
 
-interface SaveDestination {
-  value: SaveMode;
-  label: string;
-  blurb: string;
-  experimental?: boolean;
-}
-
 // Single source of truth for the destination dropdown. `blurb` is the short
 // inline description; the richer wording lives in the ℹ️ help popup below.
-const SAVE_DESTINATIONS: SaveDestination[] = [
+const SAVE_DESTINATIONS: SaveDestinationOption<SaveMode>[] = [
   { value: 'local', label: 'Local Storage', blurb: 'Save in this browser only' },
   { value: 'download', label: 'Download XML', blurb: 'Download the RSS feed as an XML file' },
   { value: 'clipboard', label: 'Copy to Clipboard', blurb: 'Copy the RSS XML to your clipboard' },
@@ -90,10 +90,6 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
   const { state: nostrState } = useNostr();
   const { showExperimental } = useExperimental();
   const [mode, setMode] = useState<SaveMode>('local');
-  const [destOpen, setDestOpen] = useState(false);
-  const [destMenuPos, setDestMenuPos] = useState<{ left: number; width: number; top?: number; bottom?: number; maxHeight: number } | null>(null);
-  const destRef = useRef<HTMLDivElement>(null);
-  const destMenuRef = useRef<HTMLUListElement>(null);
   const isPublisherMode = feedType === 'publisher';
   const isVideoMode = feedType === 'video';
 
@@ -117,7 +113,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
   };
 
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [message, setMessage] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
   const [progress, setProgress] = useState<PublishProgress | null>(null);
   const [blossomServer, setBlossomServer] = useState(DEFAULT_BLOSSOM_SERVER);
   const [feedUrl, setFeedUrl] = useState<string | null>(null);
@@ -125,6 +121,10 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
   const [hostedInfo, setHostedInfo] = useState<HostedFeedInfo | null>(null);
   const [hostedUrl, setHostedUrl] = useState<string | null>(null);
   const [legacyHostedInfo, setLegacyHostedInfo] = useState<HostedFeedInfo | null>(null); // For feeds with mismatched feedId
+  // The save of the old address failed. Kept here, because the record in this browser is
+  // the new address's by then: a retry is possible until the dialog closes.
+  const [oldUrlFailure, setOldUrlFailure] = useState<{ info: HostedFeedInfo; reason: string } | null>(null);
+  const [askUnlink, setAskUnlink] = useState(false);
   const [showRestore, setShowRestore] = useState(false);
   const [restoreFeedId, setRestoreFeedId] = useState('');
   const [restoreToken, setRestoreToken] = useState('');
@@ -140,6 +140,9 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
   // modal can say whether the feed actually got registered instead of going quiet.
   const [published, setPublished] = useState<PublishedResult | null>(null);
   const [isDraft, setIsDraft] = useState(false);
+  // The person changed the draft box here. Until then an update doesn't send the box: this
+  // browser may not know that the feed is a draft, and the server keeps the state it has.
+  const [draftChosen, setDraftChosen] = useState(false);
   const nsiteSiteId = defaultSiteId(currentFeedGuid);
   const [nsiteUrl, setNsiteUrl] = useState<string | null>(null);
   const [nsiteBlossomUrl, setNsiteBlossomUrl] = useState<string | null>(null);
@@ -165,6 +168,12 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
   // Check if feed is claimed by the current email account
   const emailSession = getEmailSession();
   const isEmailLinked = !!(hostedInfo?.ownerEmailHash && emailSession?.emailHash === hostedInfo.ownerEmailHash);
+
+  // An upload or a claim writes the record again when it ends, so Unlink and Restore wait for it.
+  const hostedBusy = loading || linkingNostr || linkingEmail;
+  // The edit token that Unlink deletes. None: an account owns the feed, and nothing is lost.
+  const tokenToLose = [hostedInfo, legacyHostedInfo, oldUrlFailure?.info].find((info) => info?.editToken);
+  const accountOwnsIt = tokenToLose === hostedInfo && (isNostrLinked || isEmailLinked);
 
   // Helper to get button text based on mode and loading state
   const getButtonText = () => {
@@ -196,6 +205,8 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     // token-owned feed onto the account on the first signed-in save. (Token holders
     // can still recover a feed via the "Restore" panel below.)
     if (mode === 'hosted' && !isEmailLoggedIn() && !isLoggedIn) return true;
+    // The restore panel is open: its own buttons go on from here.
+    if (mode === 'hosted' && showRestore) return true;
     if (mode === 'podcastIndex' && (!podcastIndexSubmitUrl.trim() || !!podcastIndexUrlError)) return true;
     return false;
   };
@@ -279,55 +290,6 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     void lookUpPodcastIndex();
   }, [feedHidden, mode, published, piLookupId, hostedInfo, lookUpPodcastIndex]);
 
-  // Close the destination dropdown when clicking outside it. The menu is
-  // portaled to <body> (to escape the modal's overflow clipping), so the
-  // outside check has to ignore the portaled menu too.
-  useEffect(() => {
-    if (!destOpen) return;
-    const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (destRef.current?.contains(target) || destMenuRef.current?.contains(target)) return;
-      setDestOpen(false);
-    };
-    // The fixed-positioned menu detaches from the trigger when the page/modal
-    // scrolls, so close it — but ignore the menu's OWN internal scroll (capture
-    // phase sees it), otherwise scrolling the option list would close the menu.
-    const handleScroll = (e: Event) => {
-      if (destMenuRef.current && e.target instanceof Node && destMenuRef.current.contains(e.target)) return;
-      setDestOpen(false);
-    };
-    const handleResize = () => setDestOpen(false);
-    document.addEventListener('mousedown', handleClickOutside);
-    window.addEventListener('resize', handleResize);
-    window.addEventListener('scroll', handleScroll, true);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      window.removeEventListener('resize', handleResize);
-      window.removeEventListener('scroll', handleScroll, true);
-    };
-  }, [destOpen]);
-
-  // Measure the trigger so the portaled menu sits beside it, sized to the
-  // available viewport space (flipping above when there's more room there).
-  const openDestMenu = () => {
-    if (destRef.current) {
-      const r = destRef.current.getBoundingClientRect();
-      const margin = 8;
-      const spaceBelow = window.innerHeight - r.bottom - margin;
-      const spaceAbove = r.top - margin;
-      const placeAbove = spaceBelow < 240 && spaceAbove > spaceBelow;
-      // Keep the menu compact (it scrolls internally) but never taller than the
-      // space available on the chosen side.
-      const CAP = 340;
-      setDestMenuPos(
-        placeAbove
-          ? { left: r.left, width: r.width, bottom: window.innerHeight - r.top + 4, maxHeight: Math.min(spaceAbove, CAP) }
-          : { left: r.left, width: r.width, top: r.bottom + 4, maxHeight: Math.min(spaceBelow, CAP) }
-      );
-    }
-    setDestOpen(true);
-  };
-
   // Auto-fill the Podcast Index submission URL from whichever hosted URL we have
   useEffect(() => {
     if (mode !== 'podcastIndex') return;
@@ -348,6 +310,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
         saveHostedFeedInfo(currentFeedGuid, pending);
         pendingHostedStorage.clear();
         setHostedInfo(pending);
+        setIsDraft(pending.isDraft === true);
         setHostedUrl(buildHostedUrl(pending.feedId));
         return;
       } else {
@@ -367,6 +330,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
       } else {
         // Legacy feed with mismatched ID - keep it to update both URLs on save
         setLegacyHostedInfo(info);
+        setIsDraft(info.isDraft === true);
         // Show the correct URL (podcastGuid) as the primary
         setHostedUrl(buildHostedUrl(currentFeedGuid));
       }
@@ -384,24 +348,21 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     setMessage(null);
 
     try {
-      // Try to update the feed with the provided credentials to verify they work
-      const xml = generateCurrentFeedXml();
-      await updateHostedFeed(restoreFeedId.trim(), restoreToken.trim(), xml, currentFeedTitle);
-
-      // Credentials work - save them
-      const newInfo: HostedFeedInfo = {
-        feedId: restoreFeedId.trim(),
-        editToken: restoreToken.trim(),
-        createdAt: Date.now(),
-        lastUpdated: Date.now()
-      };
+      const newInfo = await linkHostedFeed(restoreFeedId, restoreToken.trim(), currentFeedGuid);
       saveHostedFeedInfo(currentFeedGuid, newInfo);
-      setHostedInfo(newInfo);
-      setHostedUrl(buildHostedUrl(restoreFeedId.trim()));
+      if (newInfo.feedId === currentFeedGuid) setHostedInfo(newInfo);
+      else setLegacyHostedInfo(newInfo);
+      // A box that the person ticked stays ticked. Else it shows what MSP says, and the
+      // next upload doesn't send it: the draft state can be unknown here.
+      if (!(draftChosen && isDraft)) {
+        setIsDraft(newInfo.isDraft === true);
+        setDraftChosen(false);
+      }
+      setHostedUrl(buildHostedUrl(currentFeedGuid));
       setShowRestore(false);
       setRestoreFeedId('');
       setRestoreToken('');
-      setMessage({ type: 'success', text: 'Feed restored and updated!' });
+      setMessage({ type: 'success', text: 'Credentials linked. The feed on MSP is unchanged: upload to send what is in the editor.' });
     } catch (err) {
       setMessage({ type: 'error', text: err instanceof Error ? err.message : 'Invalid credentials' });
     } finally {
@@ -461,9 +422,47 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     }
   };
 
+  // Save the old address of a feed. It never stops the upload to the new one, but the person
+  // sees a failure and can try that address again.
+  const saveOldUrl = async (info: HostedFeedInfo, xml: string, draft: boolean): Promise<boolean> => {
+    try {
+      // A ticked draft box keeps the old address quiet too. An unticked one is not
+      // sent: publishing a draft announces the new address only, not both.
+      await updateHostedFeed(info.feedId, info.editToken, xml, currentFeedTitle, draft || undefined);
+      setOldUrlFailure(null);
+      return true;
+    } catch (err) {
+      setOldUrlFailure({ info, reason: err instanceof Error ? err.message : 'Failed to update feed' });
+      return false;
+    }
+  };
+
+  const handleRetryOldUrl = async () => {
+    if (!oldUrlFailure) return;
+    setLoading(true);
+    setMessage(null);
+    setAskUnlink(false);
+    const saved = await saveOldUrl(oldUrlFailure.info, generateCurrentFeedXml(), isDraft);
+    setMessage(saved ? { type: 'success', text: 'Old URL updated!' } : { type: 'error', text: 'The old URL is still not updated.' });
+    setLoading(false);
+  };
+
+  const handleUnlink = () => {
+    clearHostedFeedInfo(currentFeedGuid);
+    setHostedInfo(null);
+    setLegacyHostedInfo(null);
+    setOldUrlFailure(null);
+    setAskUnlink(false);
+    setHostedUrl(null);
+    // Unlinking makes hosting possible again — bring the Upload button back.
+    setPublished(null);
+    setMessage({ type: 'success', text: 'Feed unlinked from this browser' });
+  };
+
   const handleSave = async () => {
     setLoading(true);
     setMessage(null);
+    setAskUnlink(false);
     setProgress(null);
 
     // Validate required fields only for publishing modes (not local/download/clipboard/podcastIndex).
@@ -492,7 +491,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     // (creating/claiming/updating an account-owned feed), so pre-flight those too.
     const hostedWillSignNostr = mode === 'hosted' && isLoggedIn && !!nostrState.user?.pubkey;
     if ((nostrSignModes as readonly string[]).includes(mode) || hostedWillSignNostr) {
-      setMessage({ type: 'success', text: 'Connecting to signer — if using a remote signer (Primal, Amber), open the app and approve now.' });
+      setMessage({ type: 'info', text: 'Connecting to signer — if using a remote signer (Primal, Amber), open the app and approve now.' });
       const health = await checkSignerConnection();
       setMessage(null);
       if (!health.connected) {
@@ -538,9 +537,9 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
         case 'download': {
           const xml = generateCurrentFeedXml();
           const feedTitle = isPublisherMode && publisherFeed ? publisherFeed.title : album.title;
-          const publisherName = isPublisherMode && publisherFeed?.author ? `${publisherFeed.author}_` : '';
-          const filename = `${publisherName}${feedTitle || 'feed'}.xml`.replace(/[^a-z0-9.-]/gi, '_');
-          downloadXml(xml, filename);
+          const author = isPublisherMode ? publisherFeed?.author : undefined;
+          const { sourceFileName } = isPublisherMode && publisherFeed ? publisherFeed : album;
+          downloadXml(xml, feedFileName(feedTitle, author, sourceFileName));
           showSuccessAndClose('Download started');
           break;
         }
@@ -653,29 +652,30 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
           break;
         }
         case 'hosted': {
-          const hostedXml = generateCurrentFeedXml();
-
-          // If there's a legacy feed with mismatched feedId, update it first
-          if (legacyHostedInfo && legacyHostedInfo.feedId !== currentFeedGuid) {
-            try {
-              await updateHostedFeed(legacyHostedInfo.feedId, legacyHostedInfo.editToken, hostedXml, currentFeedTitle);
-            } catch (legacyErr) {
-              // Log but don't fail - legacy feed update is best-effort
-              console.warn('Failed to update legacy feed:', legacyErr);
-            }
+          // Hosting requires being signed in; the edit token alone no longer authorizes a
+          // save here. Asked at the press, because an email session can end while the
+          // dialog is open, and the feed would then be saved without its owner.
+          const nostrAvailable = isLoggedIn && !!nostrState.user?.pubkey;
+          const emailAvailable = isEmailLoggedIn();
+          if (!nostrAvailable && !emailAvailable) {
+            setMessage({ type: 'error', text: 'Sign in with email or Nostr to save your hosted feed.' });
+            setLoading(false);
+            return;
           }
 
-          if (hostedInfo) {
-            // Saving changes to an existing hosted feed now requires being signed in.
-            // The edit token alone no longer authorizes an update here.
-            const nostrAvailable = isLoggedIn && !!nostrState.user?.pubkey;
-            const emailAvailable = isEmailLoggedIn();
-            if (!nostrAvailable && !emailAvailable) {
-              setMessage({ type: 'error', text: 'Sign in with email or Nostr to save changes to your hosted feed.' });
-              setLoading(false);
-              return;
-            }
+          const hostedXml = generateCurrentFeedXml();
+          const draftToSend = draftChosen ? isDraft : undefined;
+          // What the server did with the feed is what the dialog shows from here on.
+          const showDraftState = (saved: { isDraft?: boolean }) => {
+            setIsDraft(saved.isDraft === true);
+            setDraftChosen(false);
+          };
 
+          // If there's a legacy feed with mismatched feedId, update it first
+          const oldUrlSaved = !!legacyHostedInfo && legacyHostedInfo.feedId !== currentFeedGuid
+            && await saveOldUrl(legacyHostedInfo, hostedXml, draftToSend === true);
+
+          if (hostedInfo) {
             // Pick the update path by which identity actually OWNS the feed
             // (matching the server's auth ladder) — a feed claimed by email must
             // update via the email session even if the user is also Nostr-logged-in,
@@ -705,8 +705,8 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
             let updateResult;
             try {
               updateResult = useNostr
-                ? await updateHostedFeedWithNostr(hostedInfo.feedId, hostedXml, currentFeedTitle, isDraft)
-                : await updateHostedFeedWithEmail(hostedInfo.feedId, hostedXml, currentFeedTitle, isDraft);
+                ? await updateHostedFeedWithNostr(hostedInfo.feedId, hostedXml, currentFeedTitle, draftToSend)
+                : await updateHostedFeedWithEmail(hostedInfo.feedId, hostedXml, currentFeedTitle, draftToSend);
             } catch (updateErr) {
               // The account-owned path can fail while a valid edit token is in hand:
               // the auto-claim above failed (signer rejected, network blip), the feed
@@ -715,7 +715,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
               // so a legitimate token holder can always save.
               if (!hostedInfo.editToken) throw updateErr;
               console.warn('Account-owned update failed, retrying with edit token:', updateErr);
-              updateResult = await updateHostedFeed(hostedInfo.feedId, hostedInfo.editToken, hostedXml, currentFeedTitle, isDraft);
+              updateResult = await updateHostedFeed(hostedInfo.feedId, hostedInfo.editToken, hostedXml, currentFeedTitle, draftToSend);
             }
             const updatedInfo: HostedFeedInfo = {
               ...hostedInfo,
@@ -727,12 +727,13 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
             };
             saveHostedFeedInfo(currentFeedGuid, updatedInfo);
             setHostedInfo(updatedInfo);
+            showDraftState(updateResult);
             recordPublished({
-              isDraft: !!isDraft,
+              isDraft: !!updateResult.isDraft,
               podcastIndexId: updateResult.podcastIndexId,
               addResult: updateResult.addResult
             });
-            setMessage({ type: 'success', text: isDraft ? 'Feed updated as draft!' : 'Feed updated!' });
+            setMessage({ type: 'success', text: updateResult.isDraft ? 'Feed updated as draft!' : 'Feed updated!' });
           } else if (pendingToken || legacyHostedInfo) {
             // Create new feed at correct URL - use Nostr auth if user opted in
             // Use legacy token if available, otherwise use pending token
@@ -759,8 +760,8 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                   : createHostedFeed(hostedXml, currentFeedTitle, currentFeedGuid, tokenToUse, isDraft),
               owners,
               update: (owner) => owner === 'nostr'
-                ? updateHostedFeedWithNostr(currentFeedGuid, hostedXml, currentFeedTitle, isDraft)
-                : updateHostedFeedWithEmail(currentFeedGuid, hostedXml, currentFeedTitle, isDraft)
+                ? updateHostedFeedWithNostr(currentFeedGuid, hostedXml, currentFeedTitle, draftToSend)
+                : updateHostedFeedWithEmail(currentFeedGuid, hostedXml, currentFeedTitle, draftToSend)
             });
 
             if (outcome.kind === 'claimed') {
@@ -784,12 +785,13 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
               setHostedUrl(buildHostedUrl(currentFeedGuid));
               setPendingToken(null);
               setLegacyHostedInfo(null);
+              showDraftState(updateResult);
               recordPublished({
-                isDraft: !!isDraft,
+                isDraft: !!updateResult.isDraft,
                 podcastIndexId: updateResult.podcastIndexId,
                 addResult: updateResult.addResult
               });
-              setMessage({ type: 'success', text: isDraft ? 'Feed updated as draft!' : 'Feed updated!' });
+              setMessage({ type: 'success', text: updateResult.isDraft ? 'Feed updated as draft!' : 'Feed updated!' });
               break;
             }
 
@@ -842,7 +844,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
               setMessage({
                 type: 'success',
                 text: legacyHostedInfo
-                  ? 'Feed migrated to new URL and legacy URL updated!'
+                  ? (oldUrlSaved ? 'Feed migrated to new URL and legacy URL updated!' : 'Feed migrated to new URL!')
                   : (shouldLinkNostr
                       ? 'Feed created and linked to your Nostr identity!'
                       : (shouldLinkEmail ? 'Feed created and linked to your email!' : 'Feed created!'))
@@ -995,8 +997,9 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     if (value === 'nostr' || value === 'blossom' || value === 'nsite') return showExperimental && isLoggedIn;
     return true;
   };
-  const visibleDestinations = SAVE_DESTINATIONS.filter((d) => isDestinationVisible(d.value));
-  const selectedDestination = SAVE_DESTINATIONS.find((d) => d.value === mode) ?? SAVE_DESTINATIONS[0];
+  // The chosen one stays in the list when it is hidden meanwhile (a sign-in that ends),
+  // so the list never names another destination than the button below it.
+  const visibleDestinations = SAVE_DESTINATIONS.filter((d) => isDestinationVisible(d.value) || d.value === mode);
 
   // A finished "Host on MSP" upload: swap the Upload button for the confirmation.
   const isUploadDone = mode === 'hosted' && !!published;
@@ -1007,25 +1010,23 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
   // Still waiting on PI's crawler rather than having heard a "no".
   const podcastIndexWaiting = !!published && !published.isDraft && !podcastIndexPageId && !piCheckExhausted;
 
+  const restoreLink = (
+    <button
+      style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', fontSize: '0.7rem', textDecoration: 'underline', cursor: 'pointer', marginTop: '4px', padding: '6px 0' }}
+      onClick={() => { setPendingToken(null); setShowRestore(true); }}
+      disabled={hostedBusy}
+    >
+      Already have a feed with an edit token? Restore it
+    </button>
+  );
+
   return (
     <>
       <ModalWrapper
         isOpen={true}
         onClose={handleClose}
-        title={
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            Save Feed
-            <span
-              className="import-help-icon"
-              onClick={() => setShowHelp(true)}
-              title="Show save type descriptions"
-              role="button"
-              aria-label="Show save type descriptions"
-            >
-              i
-            </span>
-          </div>
-        }
+        title="Save Feed"
+        titleAction={<HelpButton label="Show save type descriptions" onClick={() => setShowHelp(true)} />}
         footer={
           <div style={{ display: 'flex', gap: '12px', width: '100%' }}>
             {/* Once the upload lands, the action is done — drop the button so the
@@ -1066,57 +1067,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
           </div>
         }
       >
-          <div className="form-group" style={{ marginBottom: '16px' }}>
-            <label className="form-label" id="save-dest-label">Save Destination</label>
-            <div className="save-dest" ref={destRef}>
-              <button
-                type="button"
-                className="save-dest-trigger"
-                aria-haspopup="listbox"
-                aria-expanded={destOpen}
-                aria-labelledby="save-dest-label"
-                onClick={() => (destOpen ? setDestOpen(false) : openDestMenu())}
-                onKeyDown={(e) => { if (e.key === 'Escape') setDestOpen(false); }}
-              >
-                <span className="save-dest-trigger-text">
-                  <span className="label">{selectedDestination.label}{selectedDestination.experimental ? ' 🧪' : ''}</span>
-                  <span className="blurb">{selectedDestination.blurb}</span>
-                </span>
-                <span className="save-dest-caret" aria-hidden="true">▾</span>
-              </button>
-              {destOpen && destMenuPos && createPortal(
-                <ul
-                  ref={destMenuRef}
-                  className="save-dest-menu"
-                  role="listbox"
-                  aria-labelledby="save-dest-label"
-                  style={{ top: destMenuPos.top, bottom: destMenuPos.bottom, left: destMenuPos.left, width: destMenuPos.width, maxHeight: destMenuPos.maxHeight }}
-                >
-                  {visibleDestinations.map((d) => (
-                    <li
-                      key={d.value}
-                      role="option"
-                      aria-selected={d.value === mode}
-                      tabIndex={0}
-                      className={`save-dest-option${d.value === mode ? ' selected' : ''}`}
-                      onClick={() => { selectMode(d.value); setDestOpen(false); }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectMode(d.value); setDestOpen(false); }
-                        else if (e.key === 'Escape') setDestOpen(false);
-                      }}
-                    >
-                      <span className="save-dest-option-text">
-                        <span className="label">{d.label}{d.experimental ? ' 🧪' : ''}</span>
-                        <span className="blurb">{d.blurb}</span>
-                      </span>
-                      {d.value === mode && <span className="save-dest-check" aria-hidden="true">✓</span>}
-                    </li>
-                  ))}
-                </ul>,
-                document.body
-              )}
-            </div>
-          </div>
+          <SaveDestinationSelect options={visibleDestinations} value={mode} onChange={selectMode} />
 
           <div className="nostr-album-preview">
             {isPublisherMode && publisherFeed ? (
@@ -1143,7 +1094,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
           )}
           {mode === 'download' && (
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', marginTop: '16px' }}>
-              Download the RSS feed as an XML file to your computer.
+              Download the RSS feed as an XML file to your computer. Already on your server? {REUPLOAD_NOTE}
             </p>
           )}
           {mode === 'clipboard' && (
@@ -1167,10 +1118,11 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                 Upload your RSS feed to a Blossom server. Get a permanent MSP-hosted URL for podcast apps that always resolves to your latest upload.
               </p>
               <div style={{ padding: '12px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
-                <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.875rem' }}>
+                <label htmlFor="save-blossom-server-url" style={{ display: 'block', marginBottom: '4px', fontSize: '0.875rem' }}>
                   Blossom Server URL
                 </label>
                 <input
+                  id="save-blossom-server-url"
                   type="text"
                   value={blossomServer}
                   onChange={(e) => setBlossomServer(e.target.value)}
@@ -1179,7 +1131,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                     width: '100%',
                     padding: '8px 12px',
                     borderRadius: '4px',
-                    border: '1px solid var(--border-color)',
+                    border: '1px solid var(--field-border, var(--border-color))',
                     backgroundColor: 'var(--bg-secondary)',
                     color: 'var(--text-primary)',
                     fontSize: '0.875rem'
@@ -1188,10 +1140,11 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
               </div>
               {feedUrl && (
                 <div style={{ marginTop: '12px' }}>
-                  <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
+                  <label htmlFor="save-direct-blossom-url" style={{ display: 'block', marginBottom: '4px', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
                     Direct Blossom URL (changes with each update)
                   </label>
                   <input
+                    id="save-direct-blossom-url"
                     type="text"
                     value={feedUrl}
                     readOnly
@@ -1200,7 +1153,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                       width: '100%',
                       padding: '8px 12px',
                       borderRadius: '4px',
-                      border: '1px solid var(--border)',
+                      border: '1px solid var(--field-border, var(--border-color))',
                       backgroundColor: 'var(--bg-tertiary)',
                       color: 'var(--text-primary)',
                       fontSize: '0.75rem',
@@ -1211,10 +1164,11 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
               )}
               {stableUrl && (
                 <div style={{ marginTop: '16px', padding: '12px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '8px', border: '1px solid var(--success)' }}>
-                  <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.875rem', fontWeight: 600, color: 'var(--success)' }}>
+                  <label htmlFor="save-stable-feed-url" style={{ display: 'block', marginBottom: '4px', fontSize: '0.875rem', fontWeight: 600, color: 'var(--success)' }}>
                     Stable Feed URL (for podcast apps)
                   </label>
                   <input
+                    id="save-stable-feed-url"
                     type="text"
                     value={stableUrl}
                     readOnly
@@ -1252,10 +1206,11 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                 Publish your feed as a decentralized nsite (NIP-5A) — experimental. Uploads to Blossom and creates a Nostr site manifest, reachable through any nsite gateway.
               </p>
               <div style={{ padding: '12px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
-                <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.875rem' }}>
+                <label htmlFor="save-blossom-server-url-2" style={{ display: 'block', marginBottom: '4px', fontSize: '0.875rem' }}>
                   Blossom Server URL
                 </label>
                 <input
+                  id="save-blossom-server-url-2"
                   type="text"
                   value={blossomServer}
                   onChange={(e) => setBlossomServer(e.target.value)}
@@ -1264,7 +1219,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                     width: '100%',
                     padding: '8px 12px',
                     borderRadius: '4px',
-                    border: '1px solid var(--border-color)',
+                    border: '1px solid var(--field-border, var(--border-color))',
                     backgroundColor: 'var(--bg-secondary)',
                     color: 'var(--text-primary)',
                     fontSize: '0.875rem'
@@ -1278,10 +1233,11 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
               )}
               {nsiteUrl && (
                 <div style={{ marginTop: '12px', padding: '12px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '8px', border: '1px solid var(--success)' }}>
-                  <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.875rem', fontWeight: 600, color: 'var(--success)' }}>
+                  <label htmlFor="save-nsite-feed-url" style={{ display: 'block', marginBottom: '4px', fontSize: '0.875rem', fontWeight: 600, color: 'var(--success)' }}>
                     nsite Feed URL
                   </label>
                   <input
+                    id="save-nsite-feed-url"
                     type="text"
                     value={nsiteUrl}
                     readOnly
@@ -1315,10 +1271,11 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
               )}
               {nsiteBlossomUrl && (
                 <div style={{ marginTop: '8px' }}>
-                  <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                  <label htmlFor="save-direct-blossom-url-2" style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                     Direct Blossom URL (changes with each update)
                   </label>
                   <input
+                    id="save-direct-blossom-url-2"
                     type="text"
                     value={nsiteBlossomUrl}
                     readOnly
@@ -1327,7 +1284,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                       width: '100%',
                       padding: '8px 12px',
                       borderRadius: '4px',
-                      border: '1px solid var(--border-color)',
+                      border: '1px solid var(--field-border, var(--border-color))',
                       backgroundColor: 'var(--bg-tertiary)',
                       color: 'var(--text-primary)',
                       fontSize: '0.7rem',
@@ -1377,8 +1334,9 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                 <input
                   type="checkbox"
                   checked={isDraft}
+                  disabled={restoreLoading}
                   // Changing draft mode changes what an upload would do, so offer it again.
-                  onChange={(e) => { setIsDraft(e.target.checked); setPublished(null); }}
+                  onChange={(e) => { setIsDraft(e.target.checked); setDraftChosen(true); setPublished(null); }}
                   style={{ width: '16px', height: '16px' }}
                 />
                 <span>Draft mode — host feed without notifying Podcast Index or sending podping</span>
@@ -1386,7 +1344,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
               {legacyHostedInfo && !hostedInfo && (
                 <div style={{ marginTop: '12px', padding: '12px', backgroundColor: 'rgba(59, 130, 246, 0.1)', borderRadius: '8px', border: '1px solid rgba(59, 130, 246, 0.3)' }}>
                   <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                    <strong style={{ color: '#3b82f6' }}>Feed Migration</strong>
+                    <strong style={{ color: 'var(--link-color)' }}>Feed Migration</strong>
                   </p>
                   <p style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>
                     Old URL: <code style={{ fontSize: '0.65rem' }}>{buildHostedUrl(legacyHostedInfo.feedId)}</code>
@@ -1395,6 +1353,9 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                     New URL: <code style={{ fontSize: '0.65rem' }}>{buildHostedUrl(currentFeedGuid)}</code>
                   </p>
                 </div>
+              )}
+              {oldUrlFailure && (
+                <OldUrlNotice feedId={oldUrlFailure.info.feedId} reason={oldUrlFailure.reason} busy={hostedBusy} onRetry={handleRetryOldUrl} />
               )}
               {/* Logged-out users must sign in to host a NEW feed. Tokens are no longer offered for new feeds. */}
               {!hostedInfo && !legacyHostedInfo && !isEmailLoggedIn() && !isLoggedIn && !showRestore && (
@@ -1405,12 +1366,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                   onEmail={() => setEmailModal({ mode: 'login' })}
                   onNostr={() => setShowNostrConnect(true)}
                 >
-                  <button
-                    style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', fontSize: '0.7rem', textDecoration: 'underline', cursor: 'pointer', marginTop: '10px', padding: 0 }}
-                    onClick={() => { setPendingToken(null); setShowRestore(true); }}
-                  >
-                    Already have a feed with an edit token? Restore it
-                  </button>
+                  {restoreLink}
                 </SignInPrompt>
               )}
               {/* Calm "owned by your account" note for signed-in users — no token to manage. */}
@@ -1422,25 +1378,27 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                   <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '6px', marginBottom: 0 }}>
                     You can manage it from any device — nothing to keep safe.
                   </p>
+                  {restoreLink}
                 </div>
               )}
               {/* New feeds no longer show an edit-token panel — a signed-in identity (email/Nostr) owns the feed. */}
               {hostedUrl && (
                 <div style={{ marginTop: '16px', padding: '12px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '8px', border: '1px solid var(--success)' }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px', fontSize: '0.875rem', fontWeight: 600, color: 'var(--success)' }}>
+                  <label htmlFor="save-your-feed-url" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px', fontSize: '0.875rem', fontWeight: 600, color: 'var(--success)' }}>
                     Your Feed URL
                     {isNostrLinked && (
-                      <span style={{ fontSize: '0.7rem', padding: '2px 6px', backgroundColor: 'rgba(139, 92, 246, 0.2)', color: '#a78bfa', borderRadius: '4px' }}>
+                      <span style={{ fontSize: '0.7rem', padding: '2px 6px', backgroundColor: 'rgba(139, 92, 246, 0.2)', color: 'var(--accent-secondary)', borderRadius: '4px' }}>
                         Linked to Nostr
                       </span>
                     )}
                     {hostedInfo?.isDraft && (
-                      <span style={{ fontSize: '0.7rem', padding: '2px 6px', backgroundColor: 'rgba(245, 158, 11, 0.2)', color: '#f59e0b', borderRadius: '4px' }}>
+                      <span style={{ fontSize: '0.7rem', padding: '2px 6px', backgroundColor: 'rgba(245, 158, 11, 0.2)', color: 'var(--warning)', borderRadius: '4px' }}>
                         DRAFT
                       </span>
                     )}
                   </label>
                   <input
+                    id="save-your-feed-url"
                     type="text"
                     value={hostedUrl}
                     readOnly
@@ -1469,30 +1427,38 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                     >
                       Copy URL
                     </button>
-                    <button
-                      className="btn btn-secondary"
-                      style={{ fontSize: '0.75rem' }}
-                      onClick={() => {
-                        clearHostedFeedInfo(currentFeedGuid);
-                        setHostedInfo(null);
-                        setHostedUrl(null);
-                        // Unlinking makes hosting possible again — bring the Upload button back.
-                        setPublished(null);
-                        setMessage({ type: 'success', text: 'Feed unlinked from this browser' });
-                      }}
-                    >
-                      Unlink
-                    </button>
+                    {!(askUnlink && tokenToLose) && (
+                      <button
+                        className="btn btn-secondary"
+                        style={{ fontSize: '0.75rem' }}
+                        onClick={() => (tokenToLose ? setAskUnlink(true) : handleUnlink())}
+                        disabled={hostedBusy}
+                      >
+                        Unlink
+                      </button>
+                    )}
                   </div>
+                  {askUnlink && tokenToLose && (
+                    <UnlinkQuestion
+                      accountOwnsIt={accountOwnsIt}
+                      busy={hostedBusy}
+                      onSaveToken={() => {
+                        downloadHostedFeedBackup(tokenToLose.feedId, tokenToLose.editToken, currentFeedTitle, currentFeedGuid);
+                        return true;
+                      }}
+                      onUnlink={handleUnlink}
+                      onKeep={() => setAskUnlink(false)}
+                    />
+                  )}
                   {/* Podcast Index outcome. Shown after an upload, and any time we already
                       know the feed's PI id from an earlier save. A missing id is reported
                       honestly rather than left to look like success. A hidden feed gets
                       one notice instead: there is no id to wait for. */}
                   {(podcastIndexPageId || (published && !published.isDraft)) && (
                     <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid var(--border-color)' }}>
-                      <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                      <div style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                         Podcast Index
-                      </label>
+                      </div>
                       {feedHidden ? (
                         <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', margin: 0 }}>
                           Listing is set to hidden, so MSP did not ask Podcast Index to add this
@@ -1508,7 +1474,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                             href={`https://podcastindex.org/podcast/${podcastIndexPageId}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            style={{ color: '#3b82f6' }}
+                            style={{ color: 'var(--link-color)' }}
                           >
                             View on Podcast Index →
                           </a>
@@ -1543,7 +1509,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                             href="https://podcastindex.org/add"
                             target="_blank"
                             rel="noopener noreferrer"
-                            style={{ color: '#3b82f6' }}
+                            style={{ color: 'var(--link-color)' }}
                           >
                             Add it manually →
                           </a>
@@ -1637,7 +1603,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                           transition: 'border-color 0.2s'
                         }}
                       >
-                        <span style={{ fontSize: '1.5rem', marginBottom: '8px' }}>📁</span>
+                        <span style={{ fontSize: '1.5rem', marginBottom: '8px' }} aria-hidden="true">📁</span>
                         <span style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)' }}>
                           Upload Backup File
                         </span>
@@ -1671,7 +1637,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                             reader.readAsText(file);
                             e.target.value = '';
                           }}
-                          style={{ display: 'none' }}
+                          className="file-drop-input"
                         />
                       </label>
 
@@ -1683,10 +1649,11 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                       </div>
 
                       {/* Manual entry fields */}
-                      <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                      <label htmlFor="save-feed-id" style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                         Feed ID
                       </label>
                       <input
+                        id="save-feed-id"
                         type="text"
                         value={restoreFeedId}
                         onChange={(e) => setRestoreFeedId(e.target.value)}
@@ -1695,7 +1662,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                           width: '100%',
                           padding: '8px 12px',
                           borderRadius: '4px',
-                          border: '1px solid var(--border)',
+                          border: '1px solid var(--field-border, var(--border-color))',
                           backgroundColor: 'var(--bg-secondary)',
                           color: 'var(--text-primary)',
                           fontSize: '0.75rem',
@@ -1703,11 +1670,14 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                           marginBottom: '8px'
                         }}
                       />
-                      <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                      <label htmlFor="save-edit-token" style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                         Edit Token
                       </label>
                       <input
+                        id="save-edit-token"
                         type="text"
+                        autoComplete="off"
+                        spellCheck={false}
                         value={restoreToken}
                         onChange={(e) => setRestoreToken(e.target.value)}
                         placeholder="Your saved edit token"
@@ -1715,7 +1685,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                           width: '100%',
                           padding: '8px 12px',
                           borderRadius: '4px',
-                          border: '1px solid var(--border)',
+                          border: '1px solid var(--field-border, var(--border-color))',
                           backgroundColor: 'var(--bg-secondary)',
                           color: 'var(--text-primary)',
                           fontSize: '0.75rem',
@@ -1753,7 +1723,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                         </button>
                       </div>
                       <p style={{ color: 'var(--text-secondary)', fontSize: '0.7rem', marginTop: '8px' }}>
-                        <strong>Link Credentials</strong>: Links credentials without changing current content<br />
+                        <strong>Link Credentials</strong>: Links this feed to its copy on MSP. Changes neither of them<br />
                         <strong>Import & Link</strong>: Fetches feed content and loads it into the editor
                       </p>
                     </div>
@@ -1767,10 +1737,13 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
               <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', marginBottom: '12px' }}>
                 Submit a feed URL to Podcast Index so it gets indexed and becomes discoverable in apps like Fountain, Castamatic, and others.
               </p>
-              <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+              <label htmlFor="save-feed-url" style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                 Feed URL
               </label>
               <input
+                id="save-feed-url"
+                aria-invalid={!!podcastIndexUrlError}
+                aria-describedby="save-feed-url-status"
                 type="text"
                 value={podcastIndexSubmitUrl}
                 onChange={(e) => handlePodcastIndexUrlChange(e.target.value)}
@@ -1779,23 +1752,25 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                   width: '100%',
                   padding: '8px 12px',
                   borderRadius: '4px',
-                  border: `1px solid ${podcastIndexUrlError ? 'var(--error, #ef4444)' : 'var(--border-color)'}`,
+                  border: `1px solid ${podcastIndexUrlError ? 'var(--error, #ef4444)' : 'var(--field-border, var(--border-color))'}`,
                   backgroundColor: 'var(--bg-secondary)',
                   color: 'var(--text-primary)',
                   fontSize: '0.875rem',
                   fontFamily: 'monospace'
                 }}
               />
-              {podcastIndexUrlError && (
-                <div style={{ marginTop: '6px', fontSize: '0.8rem', color: 'var(--error, #ef4444)' }}>
-                  {podcastIndexUrlError}
-                </div>
-              )}
-              {!podcastIndexUrlError && podcastIndexVerifyWarning && (
-                <div style={{ marginTop: '6px', fontSize: '0.8rem', color: 'var(--warning-color, #f59e0b)' }}>
-                  ⚠ {podcastIndexVerifyWarning} Submit anyway if you're sure.
-                </div>
-              )}
+              <LiveStatus id="save-feed-url-status">
+                {podcastIndexUrlError && (
+                  <div style={{ marginTop: '6px', fontSize: '0.8rem', color: 'var(--error, #ef4444)' }}>
+                    ⚠ {podcastIndexUrlError}
+                  </div>
+                )}
+                {!podcastIndexUrlError && podcastIndexVerifyWarning && (
+                  <div style={{ marginTop: '6px', fontSize: '0.8rem', color: 'var(--warning-color, #f59e0b)' }}>
+                    ⚠ {podcastIndexVerifyWarning} Submit anyway if you're sure.
+                  </div>
+                )}
+              </LiveStatus>
               {podcastIndexResultUrl && (
                 <div style={{
                   marginTop: '12px',
@@ -1804,14 +1779,14 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                   borderRadius: '8px',
                   border: '1px solid var(--success)'
                 }}>
-                  <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', fontWeight: 600, color: 'var(--success)' }}>
+                  <div style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', fontWeight: 600, color: 'var(--success)' }}>
                     View on Podcast Index
-                  </label>
+                  </div>
                   <a
                     href={podcastIndexResultUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    style={{ fontSize: '0.875rem', color: '#3b82f6', wordBreak: 'break-all' }}
+                    style={{ fontSize: '0.875rem', color: 'var(--link-color)', wordBreak: 'break-all' }}
                   >
                     {podcastIndexResultUrl}
                   </a>
@@ -1822,31 +1797,33 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                   href="https://podcastindex.org/add"
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{ fontSize: '0.75rem', color: '#3b82f6' }}
+                  style={{ fontSize: '0.75rem', color: 'var(--link-color)' }}
                 >
                   Add feed manually on podcastindex.org →
                 </a>
               </div>
             </div>
           )}
-          {progress && (
-            <div style={{ marginTop: '12px', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
-              {progress.phase === 'tracks'
-                ? `Publishing track ${progress.current} of ${progress.total}: ${progress.trackTitle}`
-                : `Publishing playlist: ${progress.trackTitle}`
-              }
-            </div>
-          )}
+          <LiveStatus>
+            {progress && (
+              <div style={{ marginTop: '12px', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
+                {progress.phase === 'tracks'
+                  ? `Publishing track ${progress.current} of ${progress.total}: ${progress.trackTitle}`
+                  : `Publishing playlist: ${progress.trackTitle}`
+                }
+              </div>
+            )}
 
-          {message && (
-            <div style={{
-              color: message.type === 'error' ? 'var(--error)' : 'var(--success)',
-              marginTop: '12px',
-              fontSize: '0.875rem'
-            }}>
-              {message.text}
-            </div>
-          )}
+            {message && (
+              <div style={{
+                color: message.type === 'error' ? 'var(--error)' : 'var(--success)',
+                marginTop: '12px',
+                fontSize: '0.875rem'
+              }}>
+                {{ error: '⚠ ', success: '✓ ', info: '' }[message.type]}<span>{message.text}</span>
+              </div>
+            )}
+          </LiveStatus>
         </ModalWrapper>
 
       {showHelp && (

@@ -41,14 +41,14 @@ npm run preview
 
 ## CI and lint
 
-- `.github/workflows/ci.yml` runs build, test and lint on every PR and on pushes to `master`; all three block. Vercel's green check is only a build and deploy, not a test run.
+- `.github/workflows/ci.yml` runs build, test and lint on every PR and on pushes to `master`; all three block. It is a PR's only check: Vercel does not build PR branches (see Deployment).
 - **Lint stays at zero.** The Desktop fork lints the same files as a blocking job, and a fix pushed to its sync PR is wiped by the next sync. A rule this repo can't satisfy gets turned off in `eslint.config.js` on purpose, never left failing.
 - An `eslint-disable-next-line` must be the **last** line before the statement it targets; an explanation placed after it silently targets the wrong line. The existing disables carry their reason inline.
 - Actions are pinned to `@v7`. Keep `cache: npm` explicit on `setup-node`: auto-caching needs a `packageManager` field this repo doesn't have, so removing the line would silently stop caching.
 
 ## Environment variables
 
-No `.env.example`; request values from the team. For a one-off script, `vercel env pull <tmpfile> --environment=development` gives working values (the `.env.local` copy can be stale); delete the file after. A new or changed variable reaches only new deployments, so redeploy production after `vercel env add`.
+No `.env.example`; request values from the team. For a one-off script, `vercel env pull <tmpfile> --environment=development` gives working values (the `.env.local` copy can be stale); delete the file after. To give a value to one process with no file, use `vercel env run -- <command>` (not in CLI 48), but it expands a `$` in a value; for the exact value pipe `vercel api` into the command's stdin. A new or changed variable reaches only new deployments, so redeploy production after `vercel env add`.
 
 - `PODCASTINDEX_API_KEY`, `PODCASTINDEX_API_SECRET` — Podcast Index API.
 - `BLOB_READ_WRITE_TOKEN` — read-write key to every hosted feed and the `accounts/` namespace. Vercel's Blob store injects it; rotating updates the var, but deployments must be redeployed. When rotating because of exposure, do **not** take Vercel's "delay expiration of old credentials" option.
@@ -58,6 +58,7 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 - `VITE_CANONICAL_URL` (build-time, client) and `CANONICAL_URL` (server) — canonical origin, default `https://musicsideproject.com`.
 - `PODPING_ENDPOINT_URL`, `PODPING_BEARER_TOKEN` — MSP's hivepinger service; podping is skipped when unset. `PODPING_HIVE_ACCOUNT`, `PODPING_HIVE_RPC_URL` — used only by `/api/podping-verify`.
 - `RESEND_API_KEY`, `MSP_EMAIL_FROM`, `MSP_SESSION_SECRET`, `MSP_EMAIL_HASH_KEY`, `MSP_MAGIC_LINK_TTL_MIN` — email magic-link sign-in; it no-ops when unconfigured. Rotating `MSP_SESSION_SECRET` ends all sessions; rotating `MSP_EMAIL_HASH_KEY` breaks email→feed ownership.
+- `PLACE_SEARCH_URL` — optional; replaces OpenStreetMap Nominatim's search URL behind `/api/place-search` (the Location field's Find), so the service can change without a code change.
 - `HELIPAD_WEBHOOK_TOKEN`, `MSP_BOT_INGEST_TOKEN`, `MSP_BOOST_NAMESPACE`, `CRON_SECRET`, `MSP_LISTENER_HASH_KEY` — boost capture and the chart; see `docs/claude/boosts-and-charts.md`.
 
 ## Deployment
@@ -65,8 +66,10 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 - Vercel project in the team `chadfs-projects`. **musicsideproject.com** (apex + `www`) is canonical and runs `master`; `new.musicsideproject.com` and the legacy `msp.podtards.com` are the same project. DNS is at Squarespace. `msp.podtards.com` must never appear in a newly generated URL.
 - Vercel CLI: commands that act on a deployment need `--scope chadfs-projects` (the CLI's default scope on Chad's Mac mini is a personal account), e.g. `vercel redeploy <url> --target production --scope chadfs-projects`. `vercel env ls/add/pull` work in the repo without it.
 - Vercel installs with `npm install` over the `node_modules` restored from the previous deployment's build cache, not a clean `npm ci`. A lockfile change that removes a package linking the same bin as a kept one deletes that bin: `@vercel/node` 5.10+ drops its `typescript5` alias of `typescript`, which unlinks `.bin/tsc`, so the Vercel build fails with `tsc: command not found` while CI stays green. Check a dependency change with `npm ci` on the old lockfile, then `npm install` with the new one.
+- **Vercel builds only `master` and `ui-batch`** (`vercel.json` `git.deploymentEnabled`; Chad, 2026-12-13: Vercel only hosts, tests run here). Every other branch gets no deployment and no Vercel check, because each build bills at least 2 minutes of 4 vCPUs. Keep `"**": false` and the `true` lines. A preview for one branch: add `"<branch>": true` on that branch only. Never `vercel deploy` from a checkout (it uploads untracked files such as a plain `.env`). Undo: delete the `git` block.
 - Version is `0.1.{commit count - 255}`, computed in `vite.config.ts` (`getAutoVersion()`, which unshallows Vercel's clone); shown in the hamburger menu.
 - `vercel.json` couplings: `functions.maxDuration` is 60 s for the boost ingest/rebuild and 130 s for `api/hosted/*.ts` and `api/pubnotify.ts`, which must stay above the post-save podping wait (`HOSTED_FEED_SETTLE_MS`); everything else runs on the default, so adding work to a guarded endpoint may need a `maxDuration`. The `/assets/(.*)` immutable cache is safe only because Vite hashes those names — don't extend it to `public/`. The `msp.podtards.com` redirect excludes `/api/` so feeds keep their in-function 301. A daily cron calls `/api/boosts/rebuild`.
+- `public/llms.txt` is the guide for AI assistants. A change to a public route, a page or link form, a Nostr kind or relay the app uses, or an agent rule updates it in the same PR. `src/llmsTxt.test.ts` fails when a route, kind or relay it names is gone. Its tag and version lists are made from data, never by hand: see `docs/claude/feed-updates.md`.
 - Never import `src/assets/msp-logo.png` into a component (1.8 MB, rendered at 40 px; use `/msp-logo-192.png`). Don't delete it either: the fork's own `App.tsx` may still use it.
 
 ## Git and PRs
@@ -117,7 +120,7 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 [MSP-2.0-Desktop-App](https://github.com/ChadFarrow/MSP-2.0-Desktop-App) is a Tauri fork. A push to `master` dispatches its **Sync from Web Repo** job (`.github/workflows/notify-desktop.yml` here; pushes that touch only `**.md` or `docs/**` are skipped and wait for the fork's daily 06:00 UTC run). The job merges web `master`, opens a PR with auto-merge, and every merge to the fork's `master` publishes a release to app users. **Read `docs/claude/desktop-fork.md` before changing a file the fork has diverged on, bumping a dependency, or repairing a sync.** The rules that bite most:
 
 - **The sync resolves every conflict in the fork's favour, and git then never re-offers that commit.** A change to a diverged file does not reach the app, and a green sync PR does not mean it did. Diverged files include `App.tsx`, `Editor.tsx`, `SaveModal.tsx`, `feedStore.tsx`, `hostedFeed.ts`, `publisherPublish.ts`, `publisherControl.ts`, `CatalogFeedsSection.tsx`, `App.css`, `package-lock.json` and this `CLAUDE.md` (full list in the doc). Such a change needs a port PR on the fork.
-- A new plain `fetch('/api/…')` in a shared file forks that file (the packaged app has no same-origin `/api` and rewrites calls to `apiFetch()`).
+- A new plain `fetch('/api/…')` in a shared file forks that file (the packaged app has no same-origin `/api` and rewrites calls to `apiFetch()`). In a new file call `apiFetch()` from `src/utils/api.ts`, which works in both.
 - The fork edits tracks in its own `TracksSection.tsx`, so a track-level UI change needs a hand edit there.
 - Code must work across the whole semver range of a dependency, not just this lockfile; the fork's lockfile resolves differently. Port a dependency bump to the fork **before** the upstream PR merges.
 - A new shared file a port depends on is copied byte-identically, or the later sync conflicts and keeps the stale copy.
@@ -130,10 +133,11 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 - **State**: React Context + `useReducer`, no Redux. `src/store/feedStore.tsx` (feed state, saved to localStorage per feed type; actions are the `FeedAction` union), `nostrStore.tsx` (`useNostr()`), `themeStore.tsx`, `experimentalStore.tsx` (`useExperimental()`: `showExperimental` is DEV-only; `showBeta` is the production opt-in).
 - `src/types/feed.ts`: `Album`, `Track`, `Person`, `ValueRecipient`, `PublisherFeed`, `RemoteItem`, `FeedType`, the `createEmpty*` factories and the community-support constants.
 - `src/components/`: `Editor/` (album/video), `Editor/PublisherEditor/`, `modals/`, `admin/`, `charts/`. `src/utils/`: XML parse/generate, Nostr, hosting, checks.
+- `src/pages/`: the pages beside the editor (`/whats-new`, `/charts`, `/auth/verify`). There is no router: `App.tsx` reads the path, and each one needs a rewrite in `vercel.json`, or the live site answers 404. The What's New page is made from `src/data/feedTags.ts` and `feedUpdates.ts`; it opens in its own tab, so the editor keeps an unsaved feed.
 - `api/`: Podcast Index (`pisearch`, `pisubmit`, `pubnotify`), podping (`podping`, `podping-verify`), feed fetching (`proxy-feed`, `verify-feed-url`), hosting (`hosted/`), email auth (`auth/`, `account/`), admin (`admin/`), boosts (`boosts/`), Nostr pointer (`feed/[npub]/[guid]`), shared helpers in `api/_utils/`. `api/` cannot import from `src/`, so a few modules are deliberate mirrors (below).
 - TypeScript strict with `noUnusedLocals`/`noUnusedParameters`; ES modules only; target ES2022. Never commit secrets.
 
-**Adding a field:** add it to the type in `src/types/feed.ts` and its `createEmpty*` factory, add an action to `FeedAction` and handle it in the reducer, then the UI. If it comes from or goes to XML, read `docs/claude/xml-round-trip.md` first.
+**Adding a field:** add it to the type in `src/types/feed.ts` and its `createEmpty*` factory, add an action to `FeedAction` and handle it in the reducer, then the UI. If it comes from or goes to XML, read `docs/claude/xml-round-trip.md` first. A new tag also goes into `src/data/feedTags.ts` and gets a new feed version in `src/data/feedUpdates.ts` (only a new tag does), with the lists made again (`npx vitest run src/data/feedTags.test.ts -u`) in the same PR.
 
 ## Rules that span the codebase
 
@@ -142,15 +146,17 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 - **Any "duplicate this feed" path goes through `regenerateAlbumGuids()`** (or `handleImport`'s `regenerateGuids` flag), so a copy never reuses another feed's track `<guid>`s. The new feed GUID dialog is not such a path: it changes GUIDs of the feed on screen and nothing else.
 - **Only a press changes a track's GUID** (`RENEW_GUIDS`: the Track GUID field's New, the banner over the tracks, or the new feed GUID dialog): apps show a published track with a new GUID as a new episode. The warning for a GUID of another feed must stay silent for an opened feed that keeps its own; see `docs/claude/feed-check.md` ("Track GUIDs of another feed").
 - **Feed XML: an element is either modelled or passed through, never both.** A key added to `KNOWN_CHANNEL_KEYS`/`KNOWN_ITEM_KEYS` without parsing it is deleted on save; an element both passed through and generated is written twice. Values stay strings (`createFeedXmlParser()` is the one parser configuration). `escapeXml` goes on every interpolation, attributes included.
-- **Fetching user-supplied URLs:** `/api/verify-feed-url` must never return response bytes; `/api/proxy-feed` returns only feed-shaped, size-capped bytes with a forced content type. Both check every redirect hop via `api/_utils/safeFetch.ts`. Never add a third-party CORS proxy.
+- **Fetching user-supplied URLs:** `/api/verify-feed-url` must never return response bytes; `/api/media-size` returns a size and a media type, nothing else; `/api/proxy-feed` returns only feed-shaped, size-capped bytes with a forced content type and a sandboxed CSP. All check every redirect hop via `api/_utils/safeFetch.ts`. Never add a third-party CORS proxy.
 - **Every server request names MSP with `USER_AGENT`** (`api/_utils/userAgent.ts`, `MusicSideProjectStudio/0.1 (+https://musicsideproject.com)`). Never write a User-Agent literal in `api/` or `tools/`: `userAgent.test.ts` scans for one. `APP_VERSION` is package.json's major.minor, because `api/` cannot read the build version.
 - **Every `checkRateLimit` key gets an endpoint prefix** (one shared `Map`); limits are per warm lambda, not a security control.
 - **`getFeedUrlError()` is a hard 400** at the PI/podping endpoints, not advice. `src/utils/urlValidation.ts` and `api/_utils/urlValidation.ts` must stay byte-identical apart from the api header (a test enforces it).
 - **A new manual feed-URL input that submits to PI or podping needs five pieces**: `normalizeFeedUrl` in `onChange`, a `getFeedUrlError` gate, a `verifyFeedUrl` pre-flight with the "Submit anyway" latch, `force` + `isGuardRefusal` handling on that same latch, and `normalizeFeedUrl` again at the send site.
+- **A proposed download file name comes from `src/utils/downloadName.ts`.** Made from a title it is always lower case (most web servers are case-sensitive, so a capital breaks a feed address typed by hand). A feed imported from a file or URL keeps that file's exact name (`sourceFileName`), because its owner uploads the download over the old file. That field stays in the browser: never in the XML, a hosted feed or a Nostr event. A template, a new feed and a paste have none.
 - **Every podping trigger passes the feed's `medium`**, or it goes out as `pp_podcast_update`, which MSP's music consumer ignores.
 - **Never read-modify-write a Vercel Blob.** The CDN caches by pathname with a 60 s floor and ignores query strings, so a read after a write is stale. Write immutable records, or write a whole file from complete inputs. (The hosted `.meta.json` and account-index updates still read-modify-write — a known, unfixed risk; see `docs/claude/hosting-and-indexing.md`.)
 - **Nostr signing:** never call `signer.signEvent()`/`getPublicKey()` directly. Use `signEventWithTimeout()`/`getPublicKeyWithTimeout()` and run `checkSignerConnection()` before any user action that signs (`src/utils/nostrSigner.ts`).
 - **Feed-scoped local state in a publisher section must reset on import** (keyed on `FeedState.publisherFeedInstance`, never on the editable `podcastGuid`).
+- **A file size (`enclosureLength`) belongs to one URL**: set a track's URL with `SET_TRACK_ENCLOSURE_URL`, which drops the old size, and report a lookup with `SET_TRACK_MEASURED`. The guess mark (`enclosureLengthGuess`) never goes into the XML.
 - **Async writes dispatch by stable id, never by an array index captured before an `await`** — the user can reorder meanwhile.
 - **Experimental vs beta:** anything behind `showExperimental` never reaches production. Editor features users may try go behind `showBeta`, carry `<BetaTag />` and the `beta-field` class, and get an entry in `BETA_FEATURES` (`BetaBanner.tsx`). With beta off, hide the way to **add** beta data, never data a feed already has.
 - **Community support splits** (`COMMUNITY_SUPPORT_RECIPIENTS`, `isCommunitySupport()` in `src/types/feed.ts`): new feeds get them automatically when the first user address is added; imported feeds get an "Add Community Support" button instead. `isCommunitySupport()` also accepts the older `MSP 2.0` / `chadf@getalby.com` pair on purpose — dropping it would make old feeds look unsplit and add a second MSP split.
@@ -161,14 +167,17 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 - The modal height cap lives on `.modal` (`max-height: 90vh`); `.modal-content` flexes with `min-height: 0`. Don't put a fixed height on `.modal-content`.
 - `.form-input` sets no width, so a row that puts something beside a `.form-grid` overflows on a phone unless the fields can wrap (`flex: 1 1 15rem; min-width: 0`).
 - Collapsible sections use `Section.tsx`.
+- **Everything works by keyboard and has a name for a screen reader.** Name a field with `FieldLabel` (`htmlFor` + the field's `id`, help text in `info`), switch with `Toggle`, open a dialog with `ModalWrapper` (it takes, keeps and returns the focus), and put text that comes and goes in `LiveStatus`, always rendered with the condition inside. A button with only a sign (✕) gets an `aria-label`. Never put an `InfoIcon` inside a `<label>`.
+- **No meaning by color alone**: an error starts with ⚠, a success with ✓, and a link inside a sentence is underlined. Text colors come from the tokens in `App.css`, which hold 4.5:1 in both themes; a field's edge is `--field-border` (3:1), a divider is `--border-color`.
 - The **New** button opens `NewFeedChoiceModal`: Start Blank, or Use Template (`ImportModal` with `templateMode`, imported through `handleTemplateImport`, which regenerates GUIDs and drops hosted credentials and the source's identity tags).
 
 ## Reference docs (read when relevant)
 
 - `docs/claude/api-security.md` — before changing anything in `api/` that fetches a URL, validates a feed URL, rate-limits, sets CORS or checks auth; also the dependency posture and the audited security follow-ups still open.
 - `docs/claude/hosting-and-indexing.md` — hosted feeds, Podcast Index, podping, domains and redirects, email magic-link ownership.
-- `docs/claude/xml-round-trip.md` — parser/generator rules, tags MSP keeps, Listing (block tags), pinned tracks, alternate versions, enclosure size, `podcast:image`, track order, OP3, the corpus round-trip test.
+- `docs/claude/xml-round-trip.md` — parser/generator rules, tags MSP keeps, Listing (block tags), people (`podcast:person` groups and roles), pinned tracks, alternate versions, enclosure size and the guess mark, `podcast:image`, track order, OP3, the corpus round-trip test.
 - `docs/claude/feed-check.md` — the import health report, Save gate rules and the link check.
+- `docs/claude/feed-updates.md` — the feed format stamp in `<generator>` and the banner that tells a returning artist what is new; read it before you change how MSP writes a feed, or add a tag. Also the rules for the lists of tags and versions in `docs/feed-versions.md`, `public/llms.txt` and the What's New page.
 - `docs/claude/publisher-catalog.md` — publisher feeds, link-back rules, several publishers per album, `<podcast:publisher>` shapes.
 - `docs/claude/save-modal-and-beta.md` — Save modal destinations and the experimental/beta gates.
 - `docs/claude/nostr.md` — event kinds, relays, signer and NIP-46 rules.

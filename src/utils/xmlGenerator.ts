@@ -1,8 +1,10 @@
 // MSP 2.0 - XML Generator for Demu RSS Feeds
-import type { Album, Track, Person, ValueBlock, ValueRecipient, Funding, PublisherFeed, RemoteItem, PublisherReference, BaseChannelData, PodcastImage, AlternateEnclosure } from '../types/feed';
-import { DEFAULT_TRANSCRIPT_TYPE } from '../types/feed';
+import type { Album, Track, Person, ValueBlock, ValueRecipient, Funding, PublisherFeed, RemoteItem, PublisherReference, BaseChannelData, PodcastImage, PodcastLocation, AlternateEnclosure } from '../types/feed';
+import { DEFAULT_SUGGESTED_AMOUNT, DEFAULT_TRANSCRIPT_TYPE, LEGACY_SUGGESTED_AMOUNT } from '../types/feed';
 import { formatRFC822Date } from './dateUtils';
 import { publisherParties } from './publisherParties';
+import { MSP_GENERATOR } from './feedFormat';
+import { locationList } from './location';
 
 // Characters XML 1.0 forbids even when escaped: C0 controls other than tab,
 // LF and CR, U+FFFE/U+FFFF, and lone surrogates. One of them makes the whole
@@ -57,61 +59,76 @@ const NAMESPACE_URIS: Record<string, string> = {
   'cc': 'http://creativecommons.org/ns#'
 };
 
+// The prefixes a feed's passthrough uses, and the xmlns declarations it carries itself
+interface UsedNamespaces {
+  prefixes: Set<string>;
+  declared: Record<string, string>;
+}
+
+// podcast and itunes are always declared; xml and xmlns must never be.
+const NEVER_DECLARED = new Set(['podcast', 'itunes', 'xml', 'xmlns']);
+
+const addPrefixOf = (name: string, prefixes: Set<string>): void => {
+  const colonIndex = name.indexOf(':');
+  if (colonIndex <= 0) return;
+  const prefix = name.slice(0, colonIndex);
+  if (!NEVER_DECLARED.has(prefix)) prefixes.add(prefix);
+};
+
 // Collect namespace prefixes from unknown elements recursively
-const collectNamespacePrefixes = (obj: unknown, prefixes: Set<string>): void => {
+const collectNamespacePrefixes = (obj: unknown, used: UsedNamespaces): void => {
   if (!obj || typeof obj !== 'object') return;
 
   if (Array.isArray(obj)) {
     for (const item of obj) {
-      collectNamespacePrefixes(item, prefixes);
+      collectNamespacePrefixes(item, used);
     }
     return;
   }
 
-  const record = obj as Record<string, unknown>;
-  for (const key of Object.keys(record)) {
-    // Check if key has a namespace prefix (e.g., "content:encoded")
-    const colonIndex = key.indexOf(':');
-    if (colonIndex > 0 && !key.startsWith('@_')) {
-      const prefix = key.slice(0, colonIndex);
-      // Only add if it's not already a known namespace (podcast, itunes)
-      if (prefix !== 'podcast' && prefix !== 'itunes') {
-        prefixes.add(prefix);
-      }
-    }
-    // Recurse into nested objects
-    collectNamespacePrefixes(record[key], prefixes);
+  for (const [key, value] of Object.entries(obj)) {
+    // "content:encoded" is an element, "@_rdf:about" an attribute
+    const name = key.startsWith('@_') ? key.slice(2) : key;
+    if (key.startsWith('@_xmlns:')) used.declared[name.slice('xmlns:'.length)] ??= String(value);
+    else addPrefixOf(name, used.prefixes);
+    collectNamespacePrefixes(value, used);
   }
 };
 
 // Collect all namespaces needed for unknown elements in an album
-const collectAlbumNamespaces = (album: Album): Set<string> => {
-  const prefixes = new Set<string>();
+const collectAlbumNamespaces = (album: Album): UsedNamespaces => {
+  const used: UsedNamespaces = { prefixes: new Set(), declared: {} };
 
-  collectNamespacePrefixes(album.unknownChannelElements, prefixes);
-  collectNamespacePrefixes(album.value?.unknownElements, prefixes);
+  collectNamespacePrefixes(album.unknownChannelElements, used);
+  collectNamespacePrefixes(album.value?.unknownElements, used);
 
   for (const track of album.tracks) {
-    collectNamespacePrefixes(track.unknownItemElements, prefixes);
-    collectNamespacePrefixes(track.value?.unknownElements, prefixes);
+    collectNamespacePrefixes(track.unknownItemElements, used);
+    collectNamespacePrefixes(track.value?.unknownElements, used);
     for (const enclosure of track.alternateEnclosures ?? []) {
-      collectNamespacePrefixes(enclosure.unknownElements, prefixes);
+      collectNamespacePrefixes(enclosure.unknownElements, used);
+      for (const { unknownAttributes } of [enclosure, ...enclosure.sources]) {
+        Object.keys(unknownAttributes ?? {}).forEach(name => addPrefixOf(name, used.prefixes));
+      }
     }
   }
 
-  return prefixes;
+  return used;
 };
 
-// Generate xmlns declarations for additional namespaces
-const generateNamespaceDeclarations = (prefixes: Set<string>): string => {
-  const declarations: string[] = [];
-  for (const prefix of prefixes) {
-    const uri = NAMESPACE_URIS[prefix];
-    if (uri) {
-      declarations.push(`xmlns:${prefix}="${uri}"`);
-    }
-  }
-  return declarations.join(' ');
+// Generate xmlns declarations for the prefixes used. One left undeclared makes a
+// namespace-aware reader refuse the whole feed, so every prefix gets a declaration:
+// the source feed's own URI first, then the common one. The last resort is for a
+// draft stored before MSP kept the URIs, or a source that never declared the prefix.
+const generateNamespaceDeclarations = (
+  { prefixes, declared }: UsedNamespaces,
+  source: Record<string, string> | undefined
+): string => {
+  // A Map, so a prefix such as "constructor" cannot reach Object.prototype
+  const uris = new Map(Object.entries({ ...NAMESPACE_URIS, ...declared, ...source }));
+  return [...prefixes]
+    .map(prefix => `xmlns:${prefix}="${escapeXml(uris.get(prefix) || `https://musicsideproject.com/ns/unknown/${prefix}`)}"`)
+    .join(' ');
 };
 
 // Convert parsed XML object back to XML string (for unknown/unsupported elements)
@@ -216,7 +233,9 @@ const hasSelfLinkPassthrough = (elements?: Record<string, unknown>): boolean => 
 
 // Generate person XML - outputs one <podcast:person> tag per role
 const generatePersonXml = (person: Person, level: number): string => {
-  // Generate one tag per role (per Podcasting 2.0 spec)
+  // Generate one tag per role (per Podcasting 2.0 spec). An empty group or role
+  // is an attribute the imported tag did not have: write none, and apps read
+  // the spec default (cast / host), as they did from the source feed.
   return person.roles.map(role => {
     const attrs: string[] = [];
     if (person.href) attrs.push(`href="${escapeXml(person.href)}"`);
@@ -225,9 +244,10 @@ const generatePersonXml = (person: Person, level: number): string => {
     // The person feed of this credit (podcast-namespace #800, not adopted).
     if (person.feedGuid?.trim()) attrs.push(`feedGuid="${escapeXml(person.feedGuid.trim())}"`);
     if (person.feedUrl?.trim()) attrs.push(`feedUrl="${escapeXml(person.feedUrl.trim())}"`);
-    attrs.push(`group="${escapeXml(role.group)}"`);
-    attrs.push(`role="${escapeXml(role.role)}"`);
-    return `${indent(level)}<podcast:person ${attrs.join(' ')}>${escapeXml(person.name)}</podcast:person>`;
+    if (role.group) attrs.push(`group="${escapeXml(role.group)}"`);
+    if (role.role) attrs.push(`role="${escapeXml(role.role)}"`);
+    const attrText = attrs.map(attr => ` ${attr}`).join('');
+    return `${indent(level)}<podcast:person${attrText}>${escapeXml(person.name)}</podcast:person>`;
   }).join('\n');
 };
 
@@ -260,7 +280,9 @@ const generateValueXml = (value: ValueBlock, level: number): string => {
     `type="${value.type}"`,
     `method="${method}"`
   ];
-  if (value.suggested) attrs.push(`suggested="${escapeXml(value.suggested)}"`);
+  // MSP's own old default becomes the new one, also for a draft stored before the change.
+  const suggested = value.suggested === LEGACY_SUGGESTED_AMOUNT ? DEFAULT_SUGGESTED_AMOUNT : value.suggested;
+  if (suggested) attrs.push(`suggested="${escapeXml(suggested)}"`);
 
   lines.push(`${indent(level)}<podcast:value ${attrs.join(' ')}>`);
   value.recipients.forEach(r => lines.push(generateRecipientXml(r, level + 1)));
@@ -409,8 +431,9 @@ const generateCommonChannelElements = (data: BaseChannelData, medium: string, le
   // Language
   lines.push(`${indent(level)}<language>${escapeXml(data.language)}</language>`);
 
-  // Generator - always use MSP 2.0 since we're generating the feed
-  lines.push(`${indent(level)}<generator>MSP 2.0 - Music Side Project Studio</generator>`);
+  // Generator: always MSP's own, with the feed format number (feedFormat.ts), so a
+  // later MSP can tell which changes this feed predates. Never the parsed value.
+  lines.push(`${indent(level)}<generator>${escapeXml(MSP_GENERATOR)}</generator>`);
 
   // Dates
   lines.push(`${indent(level)}<pubDate>${formatRFC822Date(data.pubDate)}</pubDate>`);
@@ -496,6 +519,13 @@ const generateCommonChannelElements = (data: BaseChannelData, medium: string, le
     if (tag) lines.push(`${indent(level)}${tag}`);
   });
 
+  // Locations — a tag without a place name is left out (the spec says the
+  // node value cannot be blank; the Feed check reports it).
+  locationList(data.locations).forEach(loc => {
+    const tag = generateLocationXml(loc);
+    if (tag) lines.push(`${indent(level)}${tag}`);
+  });
+
   // Medium
   lines.push(`${indent(level)}<podcast:medium>${escapeXml(medium)}</podcast:medium>`);
 
@@ -556,6 +586,17 @@ const applyOp3Prefix = (url: string, podcastGuid?: string): string => {
 };
 
 // Generate a single <podcast:image> element (without indentation). Returns null when href is empty.
+const generateLocationXml = (loc: PodcastLocation): string | null => {
+  const text = loc.text.trim();
+  if (!text) return null;
+  const attrs = (['rel', 'geo', 'osm', 'country'] as const)
+    .map(attr => [attr, typeof loc[attr] === 'string' ? loc[attr]!.trim() : ''] as const)
+    .filter(([, value]) => value)
+    .map(([attr, value]) => ` ${attr}="${escapeXml(value)}"`)
+    .join('');
+  return `<podcast:location${attrs}>${escapeXml(text)}</podcast:location>`;
+};
+
 const generatePodcastImageXml = (image: PodcastImage): string | null => {
   if (!image.href) return null;
   const attrs = [`href="${escapeXml(image.href)}"`];
@@ -569,15 +610,16 @@ const generatePodcastImageXml = (image: PodcastImage): string | null => {
 };
 
 // <podcast:pinned> is a proposal, not part of the namespace yet
-// (podcast-namespace discussion #570). Its attribute may be renamed from `guid`
-// to `itemGuid`, or the tag replaced by an item-level <podcast:sortOrder>
-// (#747) — this is the one place that writes it, so a spec change lands here.
-// The parser reads both attribute names.
-// `guid` names a track of this feed, as the proposal does. `feedGuid` names a
+// (podcast-namespace discussion #570). The tag may be replaced by an item-level
+// <podcast:sortOrder> (#747) — this is the one place that writes it, so a spec
+// change lands here.
+// `itemGuid` names a track of this feed, as <podcast:remoteItem itemGuid> names
+// an item and as TrueFans writes the pin. MSP wrote the proposal's first
+// spelling, `guid`, until 2026-12; the parser reads both. `feedGuid` names a
 // catalog feed of a publisher feed, which has no episodes to pin: that is MSP's
 // extension, named like <podcast:remoteItem feedGuid> so no reader takes it for
 // an episode guid.
-export const generatePinnedXml = (attribute: 'guid' | 'feedGuid', value: string): string =>
+export const generatePinnedXml = (attribute: 'itemGuid' | 'feedGuid', value: string): string =>
   `<podcast:pinned ${attribute}="${escapeXml(value)}" />`;
 
 // Generate track/item XML
@@ -664,8 +706,7 @@ export const generateRssFeed = (album: Album): string => {
   lines.push('<?xml version="1.0" encoding="UTF-8"?>');
 
   // Collect additional namespaces needed for unknown elements
-  const additionalNamespaces = collectAlbumNamespaces(album);
-  const additionalNsDecl = generateNamespaceDeclarations(additionalNamespaces);
+  const additionalNsDecl = generateNamespaceDeclarations(collectAlbumNamespaces(album), album.namespaces);
 
   // RSS root with namespaces
   const baseNs = 'xmlns:podcast="https://podcastindex.org/namespace/1.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"';
@@ -685,7 +726,7 @@ export const generateRssFeed = (album: Album): string => {
   // Recommended tracks, in track order
   album.tracks
     .filter(track => track.pinned && track.guid)
-    .forEach(track => lines.push(`${indent(2)}${generatePinnedXml('guid', track.guid)}`));
+    .forEach(track => lines.push(`${indent(2)}${generatePinnedXml('itemGuid', track.guid)}`));
 
   // Unknown/unsupported channel elements (preserved from import)
   if (album.unknownChannelElements) {
@@ -711,10 +752,9 @@ export const generatePublisherRssFeed = (publisher: PublisherFeed): string => {
   lines.push('<?xml version="1.0" encoding="UTF-8"?>');
 
   // Collect additional namespaces needed for unknown elements
-  const prefixes = new Set<string>();
-  if (publisher.unknownChannelElements) {
-    collectNamespacePrefixes(publisher.unknownChannelElements, prefixes);
-  }
+  const used: UsedNamespaces = { prefixes: new Set(), declared: {} };
+  collectNamespacePrefixes(publisher.unknownChannelElements, used);
+  collectNamespacePrefixes(publisher.value?.unknownElements, used);
 
   // <atom:link rel="self"> — the URL the feed claims to live at. Feeds MSP
   // generated never had one, which the W3C validator flags and which costs MSP
@@ -729,9 +769,9 @@ export const generatePublisherRssFeed = (publisher: PublisherFeed): string => {
       : undefined;
   // Must be declared before generateNamespaceDeclarations runs, or the element
   // is emitted against an undeclared prefix and the XML is malformed.
-  if (selfLink) prefixes.add('atom');
+  if (selfLink) used.prefixes.add('atom');
 
-  const additionalNsDecl = generateNamespaceDeclarations(prefixes);
+  const additionalNsDecl = generateNamespaceDeclarations(used, publisher.namespaces);
 
   // RSS root with namespaces
   const baseNs = 'xmlns:podcast="https://podcastindex.org/namespace/1.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"';

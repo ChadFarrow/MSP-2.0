@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { put, list } from '@vercel/blob';
+import { put, del, list } from '@vercel/blob';
 import { randomBytes } from 'crypto';
 import { parseAuthHeader, parseFeedAuthHeader } from '../_utils/adminAuth.js';
 import {
@@ -15,10 +15,32 @@ import { applyCors } from '../_utils/cors.js';
 import { hydrateFeed } from '../_utils/feedHydrate.js';
 import { parseEmailAuthHeader } from '../_utils/emailAuth.js';
 import { addFeedToAccount } from '../_utils/accountStore.js';
+import { listAll, type BlobFile } from '../_utils/blobList.js';
+
+/**
+ * How long after the backup of a delete the GUID stays taken: the CDN's 60 s, and the 130 s
+ * that the delete itself can run at most (maxDuration in vercel.json).
+ */
+const DELETED_FEED_WAIT_MS = 190_000;
 
 // Generate a secure edit token
 function generateEditToken(): string {
   return randomBytes(32).toString('base64url');
+}
+
+/**
+ * The meta files of the feeds that one Nostr key owns. A file that can't be read names
+ * no owner here.
+ */
+async function ownedBy(pubkey: string, metaFiles: BlobFile[]): Promise<BlobFile[]> {
+  const owners = await Promise.all(metaFiles.map(async (file): Promise<string | undefined> => {
+    try {
+      return (await (await fetch(file.url)).json()).ownerPubkey;
+    } catch {
+      return undefined;
+    }
+  }));
+  return metaFiles.filter((_, i) => owners[i] === pubkey);
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -55,8 +77,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     try {
-      const { blobs } = await list({ prefix: 'feeds/' });
-      const metaBlobs = blobs.filter(b => b.pathname.endsWith('.meta.json'));
+      // Every page: a feed has up to 12 files here (XML, meta, 10 backups), so one page
+      // of 1,000 ends before the hundredth busy feed.
+      const blobs = await listAll('feeds/');
+      const allMetaBlobs = blobs.filter(b => b.pathname.endsWith('.meta.json'));
+      // The small meta file says whose a feed is, so nobody else's XML is read and nobody
+      // else's Podcast Index id looked up.
+      const metaBlobs = isAdmin || !userPubkey ? allMetaBlobs : await ownedBy(userPubkey, allMetaBlobs);
       const xmlBlobs = blobs.filter(b => b.pathname.endsWith('.xml') && !b.pathname.includes('.backup.'));
 
       let feeds = await Promise.all(
@@ -137,12 +164,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
+    // Files are read through a CDN that can serve a deleted one for another minute, the
+    // ownership record too. So the GUID of a deleted feed is free again only when no request
+    // can read the earlier record. A delete saves a backup first: the newest one has the time.
+    const backupTimes = blobs
+      .filter(b => b.pathname.startsWith(`feeds/${feedId}.backup.`))
+      .map(b => new Date(b.uploadedAt).getTime());
+    const waitMs = Math.max(...backupTimes) + DELETED_FEED_WAIT_MS - Date.now();
+    if (waitMs > 0) {
+      res.setHeader('Retry-After', Math.ceil(waitMs / 1000).toString());
+      return res.status(503).json({ error: 'A feed with this GUID was deleted a moment ago. Wait a few minutes, then save again.' });
+    }
+
     // Use client-provided token or generate one
     const editToken = (typeof clientToken === 'string' && clientToken.length >= 32)
       ? clientToken
       : generateEditToken();
     const editTokenHash = hashToken(editToken);
 
+    // An identity that is sent has to be good. Creating the feed without the owner that
+    // the caller named would leave its edit token as the only way in, and the caller
+    // would believe the feed is on their account.
+    //
     // Check for Nostr auth - if provided, set owner immediately
     const authHeader = req.headers['authorization'] as string | undefined;
     let ownerPubkey: string | undefined;
@@ -150,10 +193,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (authHeader?.startsWith('Nostr ')) {
       const nostrAuth = await parseFeedAuthHeader(authHeader);
-      if (nostrAuth.valid && nostrAuth.pubkey) {
-        ownerPubkey = nostrAuth.pubkey;
-        linkedAt = Date.now().toString();
+      if (!nostrAuth.valid || !nostrAuth.pubkey) {
+        return res.status(401).json({ error: `Your Nostr sign-in was not accepted (${nostrAuth.error || 'invalid event'}). The feed was not saved.` });
       }
+      ownerPubkey = nostrAuth.pubkey;
+      linkedAt = Date.now().toString();
     }
 
     // Check for an email session - if provided, set the email owner immediately
@@ -163,10 +207,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (emailSessionHeader) {
       const emailAuth = parseEmailAuthHeader(emailSessionHeader);
-      if (emailAuth.valid && emailAuth.emailHash) {
-        ownerEmailHash = emailAuth.emailHash;
-        emailLinkedAt = Date.now().toString();
+      if (!emailAuth.valid || !emailAuth.emailHash) {
+        return res.status(401).json({ error: 'Your email sign-in has ended. Sign in again, then save.' });
       }
+      ownerEmailHash = emailAuth.emailHash;
+      emailLinkedAt = Date.now().toString();
     }
 
     // Store feed XML in Vercel Blob.
@@ -184,6 +229,35 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       allowOverwrite: false
     });
 
+    // Store metadata separately (Vercel Blob doesn't support custom metadata), before
+    // anything slow: a feed without this record cannot be updated or created again.
+    // Never write it again after the notice below: this copy would replace what happened
+    // meanwhile (a linked account, a delete, another person's new feed). The Podcast Index
+    // id goes to the caller only, and the feed list looks it up.
+    try {
+      await put(metaPath, JSON.stringify({
+        editTokenHash,
+        createdAt: Date.now().toString(),
+        title: (typeof title === 'string' ? title : 'Untitled Feed').slice(0, 200),
+        ownerPubkey,
+        linkedAt,
+        ownerEmailHash,
+        emailLinkedAt,
+        ...(isDraft === true && { isDraft: true })
+      }), {
+        access: 'public',
+        contentType: 'application/json',
+        addRandomSuffix: false,
+        allowOverwrite: true
+      });
+    } catch (error) {
+      // Take back what this request wrote, or the next try gets the 409 above. The record
+      // too: the store can hold it although the answer was lost. Both are ours, because
+      // the XML write above fails on a feed that exists.
+      await del([blob.url, metaPath]).catch(() => { /* the first error says more */ });
+      throw error;
+    }
+
     // Build stable URL
     const stableUrl = `${getBaseUrl()}/api/hosted/${feedId}.xml`;
 
@@ -196,24 +270,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       ? null
       : await notifyPodcastIndex(stableUrl, { medium, register: !hasItunesBlock(xml) });
     const podcastIndexId = piResult ? piResult.podcastIndexId : undefined;
-
-    // Store metadata separately (Vercel Blob doesn't support custom metadata)
-    await put(`feeds/${feedId}.meta.json`, JSON.stringify({
-      editTokenHash,
-      createdAt: Date.now().toString(),
-      title: (typeof title === 'string' ? title : 'Untitled Feed').slice(0, 200),
-      ownerPubkey,
-      linkedAt,
-      ownerEmailHash,
-      emailLinkedAt,
-      podcastIndexId,
-      ...(isDraft === true && { isDraft: true })
-    }), {
-      access: 'public',
-      contentType: 'application/json',
-      addRandomSuffix: false,
-      allowOverwrite: true
-    });
 
     // Index the new feed to the email account so it appears in "My Feeds"
     if (ownerEmailHash) {

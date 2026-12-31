@@ -1,24 +1,32 @@
 // MSP 2.0 - Feed Type Definitions (Demu Template Compatible)
+import { MSP_GENERATOR } from '../utils/feedFormat';
 
 // Feed type enum
 export type FeedType = 'album' | 'video' | 'publisher';
 
-// All person groups from Podcasting 2.0 taxonomy + custom 'music' group
+// All person groups of the Podcasting 2.0 taxonomy (podcast-namespace
+// taxonomy.json), in lowercase, + the custom 'music' group. The spec compares
+// group and role case-insensitively; every value MSP writes is lowercase.
 export type PersonGroup =
   | 'music'
-  | 'creative-direction'
+  | 'creative direction'
   | 'cast'
   | 'writing'
-  | 'audio-production'
-  | 'audio-post-production'
+  | 'audio production'
+  | 'audio post-production'
   | 'administration'
   | 'visuals'
   | 'community'
-  | 'misc'
-  | 'video-production'
-  | 'video-post-production';
+  | 'misc.'
+  | 'video production'
+  | 'video post-production';
 
-// A single group+role pair
+// A single group+role pair, as the <podcast:person> tag carries it.
+// Both hold the imported text as written (any case, or a value not in the
+// lists below), and '' when the tag had no such attribute: the generator then
+// writes none, and apps read the spec default (cast / host). They stay
+// required strings, not optional: the Desktop fork's own CreditsSection.tsx
+// indexes PERSON_ROLES[role.group].
 export interface PersonRole {
   group: PersonGroup;
   role: string;
@@ -159,6 +167,18 @@ export interface PodcastImage {
   type?: string;         // MIME, e.g. "image/jpeg"
 }
 
+// Podcasting 2.0 <podcast:location> (channel level). A feed may carry several:
+// typically one rel="creator" (where the music was made) and/or one
+// rel="subject" (what it is about). Rules and the place lookup live in
+// utils/location.ts.
+export interface PodcastLocation {
+  text: string;          // required node value, display name, max 128 chars
+  rel?: string;          // "creator" | "subject"; absent means subject (spec default). Kept verbatim.
+  geo?: string;          // RFC 5870 geo URI, e.g. "geo:30.2672,-97.7431"
+  osm?: string;          // OSM type initial + id, e.g. "R113314"
+  country?: string;      // ISO 3166-1 alpha-2, e.g. "US"
+}
+
 // Suggested purpose tokens (open list per the spec). Single source of truth for the UI dropdown.
 export const PODCAST_IMAGE_PURPOSES: { value: string; label: string; description: string }[] = [
   { value: 'artwork', label: 'Artwork', description: 'Alternate square (1:1) cover' },
@@ -228,7 +248,12 @@ export interface BaseChannelData {
   value: ValueBlock;
   funding: Funding[];
   podcastImages?: PodcastImage[];
+  // Optional so feeds saved before this existed still load.
+  locations?: PodcastLocation[];
   unknownChannelElements?: Record<string, unknown>;
+  // The xmlns prefixes the imported feed declared, prefix to URI (not podcast and
+  // itunes, which MSP always writes). The generator writes the ones it uses.
+  namespaces?: Record<string, string>;
 }
 
 // Publisher reference - allows a feed to link to its parent publisher feed
@@ -239,6 +264,9 @@ export interface PublisherReference {
   // utils/publisherRole.ts. Absent means not stated.
   rel?: string;
 }
+
+/** What a track says about its main file. */
+export type TrackEnclosure = Pick<Track, 'enclosureUrl' | 'enclosureLength' | 'enclosureType' | 'enclosureLengthGuess'>;
 
 export interface Track {
   id: string;
@@ -252,6 +280,13 @@ export interface Track {
   enclosureUrl: string;
   enclosureLength: string;
   enclosureType: string;
+  /**
+   * Editor only, never in the XML. True: enclosureLength is MSP's guess, because
+   * nobody could read the real size. False: measured. Absent: the feed stated it.
+   */
+  enclosureLengthGuess?: boolean;
+  /** Editor only, never in the XML: the file before its URL was edited. See utils/enclosureSize.ts. */
+  originalEnclosure?: TrackEnclosure;
   duration: string;
   explicit: boolean;
   trackArtUrl?: string;
@@ -278,6 +313,10 @@ export interface Track {
 }
 
 export interface Album {
+  // Name of the file this feed was imported from, proposed again for a download
+  // (utils/downloadName.ts). Kept in this browser only, never written to the XML.
+  sourceFileName?: string;
+
   // Basic Info
   title: string;
   author: string;
@@ -317,6 +356,9 @@ export interface Album {
   bannerArtUrl: string;
   podcastImages?: PodcastImage[];
 
+  // Where the artist is from / the album was made (<podcast:location>)
+  locations?: PodcastLocation[];
+
   // Contact
   managingEditor: string;
   webMaster: string;
@@ -339,6 +381,9 @@ export interface Album {
 
   // Unknown/unsupported XML elements (preserved for round-trip)
   unknownChannelElements?: Record<string, unknown>;
+  // The xmlns prefixes the imported feed declared, prefix to URI (not podcast and
+  // itunes, which MSP always writes). The generator writes the ones it uses.
+  namespaces?: Record<string, string>;
 
   // Analytics
   op3: boolean;
@@ -391,6 +436,9 @@ export interface PublisherFeed {
   imageDescription: string;
   podcastImages?: PodcastImage[];
 
+  // Where the artist or label is based (<podcast:location>)
+  locations?: PodcastLocation[];
+
   // Contact
   managingEditor: string;
   webMaster: string;
@@ -404,12 +452,19 @@ export interface PublisherFeed {
 
   // Unknown/unsupported XML elements (preserved for round-trip)
   unknownChannelElements?: Record<string, unknown>;
+  // The xmlns prefixes the imported feed declared, prefix to URI (not podcast and
+  // itunes, which MSP always writes). The generator writes the ones it uses.
+  namespaces?: Record<string, string>;
 
   // Remote items - the feeds this publisher owns
   remoteItems: RemoteItem[];
 
   // URL feed was imported from (used to auto-populate Publisher Feed URL field)
   sourceUrl?: string;
+
+  // Name of the file this feed was imported from, proposed again for a download
+  // (utils/downloadName.ts). Kept in this browser only, never written to the XML.
+  sourceFileName?: string;
 }
 
 // Default empty track (defined first so createEmptyAlbum can use it)
@@ -459,16 +514,30 @@ export const COMMUNITY_SUPPORT_RECIPIENTS = [
   { name: 'Podcastindex.org', address: 'podcastindex@getalby.com' },
 ];
 
-export const createSupportRecipients = (): ValueRecipient[] => [
-  { name: MSP_SUPPORT_RECIPIENT.name, address: MSP_SUPPORT_RECIPIENT.address, split: 1, type: 'lnaddress' },
-  { name: 'Podcastindex.org', address: 'podcastindex@getalby.com', split: 1, type: 'lnaddress' },
-];
+// The support splits that join a value block with its first personal payee. None when
+// `existing` already has one: that payee was cleared or removed and is being entered
+// again, and a second set would double the support share.
+export const createSupportRecipients = (existing: ValueRecipient[] = []): ValueRecipient[] =>
+  existing.some(isCommunitySupport) ? [] : [
+    { name: MSP_SUPPORT_RECIPIENT.name, address: MSP_SUPPORT_RECIPIENT.address, split: 1, type: 'lnaddress' },
+    { name: 'Podcastindex.org', address: 'podcastindex@getalby.com', split: 1, type: 'lnaddress' },
+  ];
 
 // Legacy MSP 1.0 support node. Feeds created by the original musicsideproject.com
 // paid this Lightning *node* pubkey; on import we migrate it to the MSP 2.0
 // lnaddress identity (preserving the split) so support payments keep flowing.
 export const LEGACY_MSP_NODE_PUBKEY =
   '035ad2c954e264004986da2d9499e1732e5175e1dcef2453c921c6cdcc3536e9d8';
+
+// The `suggested` payment of every <podcast:value> that MSP makes: 1 sat, the
+// lowest whole amount. The namespace reads it in bitcoin. No field in MSP sets it.
+// Text, never a number: JavaScript writes the number 0.00000001 as 1e-8.
+// api/example-feed.ts holds a copy.
+export const DEFAULT_SUGGESTED_AMOUNT = '0.00000001';
+
+// What MSP wrote there until 2026-12-28 (about 3,333 sats). No artist chose it, so the
+// generator writes the default above in its place; any other amount stays as it is.
+export const LEGACY_SUGGESTED_AMOUNT = '0.000033333';
 
 // Feeds made before the switch to the sub-wallet pay MSP 2.0 at chadf@getalby.com.
 // Both addresses reach MSP, so that split stays as it is — but it must still count
@@ -537,7 +606,7 @@ export const createEmptyAlbum = (): Album => ({
   description: '',
   link: '',
   language: 'en',
-  generator: 'MSP 2.0 - Music Side Project Studio',
+  generator: MSP_GENERATOR,
   pubDate: new Date().toUTCString(),
   lastBuildDate: new Date().toUTCString(),
   podcastGuid: crypto.randomUUID(),
@@ -558,13 +627,14 @@ export const createEmptyAlbum = (): Album => ({
   imageDescription: '',
   bannerArtUrl: '',
   podcastImages: [],
+  locations: [],
   managingEditor: '',
   webMaster: '',
   persons: [],
   value: {
     type: 'lightning',
     method: 'keysend',
-    suggested: '0.000033333',
+    suggested: DEFAULT_SUGGESTED_AMOUNT,
     recipients: [createEmptyRecipient()]
   },
   funding: [],
@@ -580,7 +650,7 @@ export const createEmptyVideoAlbum = (): Album => ({
   description: '',
   link: '',
   language: 'en',
-  generator: 'MSP 2.0 - Music Side Project Studio',
+  generator: MSP_GENERATOR,
   pubDate: new Date().toUTCString(),
   lastBuildDate: new Date().toUTCString(),
   podcastGuid: crypto.randomUUID(),
@@ -601,13 +671,14 @@ export const createEmptyVideoAlbum = (): Album => ({
   imageDescription: '',
   bannerArtUrl: '',
   podcastImages: [],
+  locations: [],
   managingEditor: '',
   webMaster: '',
   persons: [],
   value: {
     type: 'lightning',
     method: 'keysend',
-    suggested: '0.000033333',
+    suggested: DEFAULT_SUGGESTED_AMOUNT,
     recipients: [createEmptyRecipient()]
   },
   funding: [],
@@ -669,7 +740,7 @@ export const createEmptyPublisherFeed = (): PublisherFeed => ({
   description: '',
   link: '',
   language: 'en',
-  generator: 'MSP 2.0 - Music Side Project Studio',
+  generator: MSP_GENERATOR,
   pubDate: new Date().toUTCString(),
   lastBuildDate: new Date().toUTCString(),
   podcastGuid: crypto.randomUUID(),
@@ -689,13 +760,14 @@ export const createEmptyPublisherFeed = (): PublisherFeed => ({
   imageLink: '',
   imageDescription: '',
   podcastImages: [],
+  locations: [],
   managingEditor: '',
   webMaster: '',
   persons: [],
   value: {
     type: 'lightning',
     method: 'keysend',
-    suggested: '0.000033333',
+    suggested: DEFAULT_SUGGESTED_AMOUNT,
     recipients: [createEmptyRecipient()]
   },
   funding: [],
@@ -718,17 +790,17 @@ export const ITUNES_CATEGORIES = [
 // Person groups - Podcasting 2.0 taxonomy + custom 'music' group
 export const PERSON_GROUPS: { value: PersonGroup; label: string }[] = [
   { value: 'music', label: 'Music' },
-  { value: 'creative-direction', label: 'Creative Direction' },
+  { value: 'creative direction', label: 'Creative Direction' },
   { value: 'cast', label: 'Cast' },
   { value: 'writing', label: 'Writing' },
-  { value: 'audio-production', label: 'Audio Production' },
-  { value: 'audio-post-production', label: 'Audio Post-Production' },
+  { value: 'audio production', label: 'Audio Production' },
+  { value: 'audio post-production', label: 'Audio Post-Production' },
   { value: 'administration', label: 'Administration' },
   { value: 'visuals', label: 'Visuals' },
   { value: 'community', label: 'Community' },
-  { value: 'misc', label: 'Misc.' },
-  { value: 'video-production', label: 'Video Production' },
-  { value: 'video-post-production', label: 'Video Post-Production' }
+  { value: 'misc.', label: 'Misc.' },
+  { value: 'video production', label: 'Video Production' },
+  { value: 'video post-production', label: 'Video Post-Production' }
 ];
 
 // Person roles by group - Podcasting 2.0 taxonomy + custom music roles
@@ -744,7 +816,7 @@ export const PERSON_ROLES: Record<PersonGroup, { value: string; label: string }[
     { value: 'musician', label: 'Musician' }
   ],
   // Official taxonomy groups
-  'creative-direction': [
+  'creative direction': [
     { value: 'director', label: 'Director' },
     { value: 'assistant director', label: 'Assistant Director' },
     { value: 'executive producer', label: 'Executive Producer' },
@@ -782,7 +854,7 @@ export const PERSON_ROLES: Record<PersonGroup, { value: string; label: string }[
     { value: 'transcriber', label: 'Transcriber' },
     { value: 'logger', label: 'Logger' }
   ],
-  'audio-production': [
+  'audio production': [
     { value: 'studio coordinator', label: 'Studio Coordinator' },
     { value: 'technical director', label: 'Technical Director' },
     { value: 'technical manager', label: 'Technical Manager' },
@@ -790,7 +862,7 @@ export const PERSON_ROLES: Record<PersonGroup, { value: string; label: string }[
     { value: 'remote recording engineer', label: 'Remote Recording Engineer' },
     { value: 'post production engineer', label: 'Post Production Engineer' }
   ],
-  'audio-post-production': [
+  'audio post-production': [
     { value: 'audio editor', label: 'Audio Editor' },
     { value: 'sound designer', label: 'Sound Designer' },
     { value: 'foley artist', label: 'Foley Artist' },
@@ -815,21 +887,101 @@ export const PERSON_ROLES: Record<PersonGroup, { value: string; label: string }[
   'community': [
     { value: 'social media manager', label: 'Social Media Manager' }
   ],
-  'misc': [
+  'misc.': [
     { value: 'consultant', label: 'Consultant' },
     { value: 'intern', label: 'Intern' }
   ],
-  'video-production': [
+  'video production': [
     { value: 'camera operator', label: 'Camera Operator' },
     { value: 'lighting designer', label: 'Lighting Designer' },
     { value: 'camera grip', label: 'Camera Grip' },
     { value: 'assistant camera', label: 'Assistant Camera' }
   ],
-  'video-post-production': [
+  'video post-production': [
     { value: 'editor', label: 'Editor' },
     { value: 'assistant editor', label: 'Assistant Editor' }
   ]
 };
+
+// What apps read for a <podcast:person> without the attribute (the spec's defaults).
+export const SPEC_DEFAULT_PERSON_GROUP: PersonGroup = 'cast';
+export const SPEC_DEFAULT_PERSON_ROLE = 'host';
+
+// The hyphen forms MSP wrote until 2026-12. taxonomy.json names these groups
+// with a space ("Creative Direction") and "Misc." with a full stop, so an app
+// that checks a group against the taxonomy knew none of them.
+export const LEGACY_PERSON_GROUPS: Readonly<Record<string, PersonGroup>> = {
+  'creative-direction': 'creative direction',
+  'audio-production': 'audio production',
+  'audio-post-production': 'audio post-production',
+  'misc': 'misc.',
+  'video-production': 'video production',
+  'video-post-production': 'video post-production'
+};
+
+/** An old MSP hyphen group becomes its taxonomy name; any other text stays as written. */
+export function migratePersonGroup(raw: string): PersonGroup {
+  const key = raw.trim().toLowerCase();
+  // hasOwn, not `in`: a group named "constructor" would otherwise read Object's.
+  return (Object.hasOwn(LEGACY_PERSON_GROUPS, key) ? LEGACY_PERSON_GROUPS[key] : raw) as PersonGroup;
+}
+
+/** The known group that `group` names, compared case-insensitively as the spec says. */
+export function findPersonGroup(group: string): PersonGroup | undefined {
+  const key = group.trim().toLowerCase();
+  return PERSON_GROUPS.find(g => g.value === key)?.value;
+}
+
+/** The roles the editor offers: an unset group is the spec's cast, an unknown one gets the music roles. */
+export function personRolesFor(group: string): { value: string; label: string }[] {
+  if (!group.trim()) return PERSON_ROLES[SPEC_DEFAULT_PERSON_GROUP];
+  return PERSON_ROLES[findPersonGroup(group) ?? 'music'];
+}
+
+/**
+ * The role a row gets when the user picks a group: none for Not set (an
+ * unset group with a role reads as cast / that role), else the group's first
+ * role, the music roles' first for a group in no list.
+ */
+export function firstPersonRole(group: string): string {
+  if (!group.trim()) return '';
+  return personRolesFor(group)[0]?.value ?? '';
+}
+
+/** The known role that `role` names within the roles of `group`, compared case-insensitively. */
+export function findPersonRole(group: string, role: string): string | undefined {
+  const key = role.trim().toLowerCase();
+  if (!key) return undefined;
+  return personRolesFor(group).find(r => r.value.toLowerCase() === key)?.value;
+}
+
+export interface PersonSelect {
+  value: string;
+  options: { value: string; label: string }[];
+}
+
+// The group and role selects of a role row. They show what the feed holds: a
+// value in another case selects its known option (the stored text stays as
+// written until the user picks another), a value not in the lists gets an
+// option of its own, and an absent attribute gets "Not set".
+export function personGroupSelect(group: string): PersonSelect {
+  if (!group.trim()) {
+    return { value: '', options: [{ value: '', label: 'Not set (Cast)' }, ...PERSON_GROUPS] };
+  }
+  const known = findPersonGroup(group);
+  if (known) return { value: known, options: PERSON_GROUPS };
+  return { value: group, options: [...PERSON_GROUPS, { value: group, label: `${group} (custom)` }] };
+}
+
+export function personRoleSelect(group: string, role: string): PersonSelect {
+  const roles = personRolesFor(group);
+  if (!role.trim()) {
+    return { value: '', options: [{ value: '', label: 'Not set (Host)' }, ...roles] };
+  }
+  const known = findPersonRole(group, role);
+  if (known) return { value: known, options: roles };
+  return { value: role, options: [...roles, { value: role, label: `${role} (custom)` }] };
+}
 
 // Language codes
 export const LANGUAGES = [

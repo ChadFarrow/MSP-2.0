@@ -3,6 +3,7 @@ import { generatePublisherRssFeed, generateRssFeed } from './xmlGenerator';
 import { isPublisherFeed, parsePublisherRssFeed, parseRssFeed, readFeedIdentity } from './xmlParser';
 import { albumStorage, STORAGE_KEYS } from './storage';
 import { lookupLinkedFeed } from './personFeedLookup';
+import { inspectFeedXml } from './feedInspect';
 import { createEmptyAlbum, createEmptyPublisherFeed, createEmptyTrack } from '../types/feed';
 
 // Person feeds: podcast-namespace discussion #800 (feedGuid/feedUrl on
@@ -72,9 +73,9 @@ describe('feedGuid and feedUrl on a credit', () => {
   it('writes neither attribute when the credit has none', () => {
     const album = createEmptyAlbum();
     album.title = 't';
-    album.persons = [{ name: 'Max Master', roles: [{ group: 'audio-post-production', role: 'mastering engineer' }] }];
+    album.persons = [{ name: 'Max Master', roles: [{ group: 'audio post-production', role: 'mastering engineer' }] }];
     const xml = generateRssFeed(album);
-    expect(xml).toContain('<podcast:person group="audio-post-production" role="mastering engineer">Max Master</podcast:person>');
+    expect(xml).toContain('<podcast:person group="audio post-production" role="mastering engineer">Max Master</podcast:person>');
     expect(xml).not.toContain('feedGuid=""');
     expect(xml).not.toContain('feedUrl=');
   });
@@ -172,6 +173,10 @@ describe('a person feed (medium person)', () => {
 
     // A second round trip changes nothing.
     expect(generatePublisherRssFeed(parsePublisherRssFeed(xml))).toBe(xml);
+  });
+
+  it('the import check does not say that MSP changes its medium', () => {
+    expect(inspectFeedXml(MARZAL).map(issue => issue.code)).not.toContain('medium-changed');
   });
 
   it('a publisher feed still saves as publisher', () => {

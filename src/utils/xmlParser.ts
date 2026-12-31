@@ -1,7 +1,7 @@
 // MSP 2.0 - XML Parser for importing Demu RSS Feeds
 import { XMLParser } from 'fast-xml-parser';
-import type { Album, Track, Person, PersonGroup, ValueRecipient, ValueBlock, Funding, PublisherFeed, RemoteItem, PublisherReference, BaseChannelData, PodcastImage, AlternateEnclosure, AlternateEnclosureSource, ServiceBlock } from '../types/feed';
-import { createEmptyTrack, LEGACY_MSP_NODE_PUBKEY, MSP_SUPPORT_RECIPIENT, DEFAULT_TRANSCRIPT_TYPE } from '../types/feed';
+import type { Album, Track, Person, PersonGroup, ValueRecipient, ValueBlock, Funding, PublisherFeed, RemoteItem, PublisherReference, BaseChannelData, PodcastImage, PodcastLocation, AlternateEnclosure, AlternateEnclosureSource, ServiceBlock } from '../types/feed';
+import { createEmptyTrack, DEFAULT_SUGGESTED_AMOUNT, LEGACY_MSP_NODE_PUBKEY, MSP_SUPPORT_RECIPIENT, DEFAULT_TRANSCRIPT_TYPE, migratePersonGroup } from '../types/feed';
 import { fromParties, samePublisher } from './publisherParties';
 import { areValueBlocksStrictEqual, arePersonsEqual } from './comparison';
 import { detectAddressType } from './addressUtils';
@@ -64,7 +64,10 @@ const KNOWN_CHANNEL_KEYS = new Set([
   // 'podcast:txt' is deliberately absent. Listing it made every txt tag vanish on
   // import (verification tokens included) when only the npub one is modelled;
   // parseRssFeed consumes that one entry and the rest round-trip as unknown.
-  'podcast:image'
+  'podcast:image',
+  // Channel-level locations are modelled (parseLocations). Item-level ones are
+  // not, and KNOWN_ITEM_KEYS leaves the key out so they round-trip.
+  'podcast:location'
 ]);
 
 // Album and video feeds don't model channel-level remoteItems (a podroll), so
@@ -141,6 +144,7 @@ export const parseRssFeed = (xmlString: string): Album => {
     bannerArtUrl: '',
     op3: false,
     unknownChannelElements: captureUnknownElements(channel, ALBUM_CHANNEL_KEYS),
+    namespaces: parseNamespaces(result.rss, channel),
     tracks: []
   };
 
@@ -276,8 +280,8 @@ export const parseRssFeed = (xmlString: string): Album => {
     }
   }
 
-  // Recommended tracks. Both `guid` (the proposal) and `itemGuid` (the rename
-  // discussed on it) are read.
+  // Recommended tracks. Both `itemGuid` (what MSP writes, as TrueFans does) and
+  // `guid` (the proposal's first spelling, which MSP wrote until 2026-12) are read.
   const tracksByGuid = new Map(album.tracks.filter(track => track.guid).map(track => [track.guid, track]));
   album.unknownChannelElements = consumePins(
     channel,
@@ -352,6 +356,60 @@ function parsePodcastImages(parent: unknown): PodcastImage[] {
       return image;
     })
     .filter(img => img.href);
+}
+
+// Parse every channel-level <podcast:location>. The spec allows several (a
+// creator and a subject, say). Attribute values are kept verbatim, an unknown
+// rel included; an empty attribute is dropped. A tag with no text is kept with
+// text '' so the Feed check can say the generator leaves it out.
+function parseLocations(parent: unknown): PodcastLocation[] {
+  if (!parent || typeof parent !== 'object') return [];
+  const raw = (parent as Record<string, unknown>)['podcast:location'];
+  if (raw === undefined || raw === null) return [];
+  const arr = Array.isArray(raw) ? raw : [raw];
+  return arr.map((node): PodcastLocation => {
+    const location: PodcastLocation = { text: getText(node).trim() };
+    for (const attr of ['rel', 'geo', 'osm', 'country'] as const) {
+      const value = getAttr(node, attr).trim();
+      if (value) location[attr] = value;
+    }
+    return location;
+  });
+}
+
+/**
+ * A draft saved before MSP modelled channel <podcast:location> holds those tags
+ * in its passthrough. Move them into `locations`, or a location typed in the
+ * editor is written beside them and the feed carries the tag twice. Safe on
+ * every load: a second run changes nothing. Does not mutate the input.
+ */
+export function migrateStoredLocations<T extends Pick<BaseChannelData, 'locations' | 'unknownChannelElements'>>(feed: T): T {
+  const passthrough = feed.unknownChannelElements;
+  if (!passthrough || typeof passthrough !== 'object' || !('podcast:location' in passthrough)) return feed;
+  const moved = parseLocations(passthrough);
+  const rest = { ...passthrough };
+  delete rest['podcast:location'];
+  return {
+    ...feed,
+    locations: [...(Array.isArray(feed.locations) ? feed.locations : []), ...moved],
+    unknownChannelElements: Object.keys(rest).length > 0 ? rest : undefined,
+  };
+}
+
+// The xmlns prefixes the feed declares on <rss> and <channel>. An element or
+// attribute that rides on a passthrough keeps its prefix, so the saved feed has to
+// declare it too. podcast and itunes are left out: the generator always writes them.
+function parseNamespaces(...nodes: unknown[]): Record<string, string> | undefined {
+  const namespaces: Record<string, string> = {};
+  for (const node of nodes) {
+    if (!node || typeof node !== 'object') continue;
+    for (const [key, uri] of Object.entries(node)) {
+      if (!key.startsWith('@_xmlns:') || !uri) continue;
+      const prefix = key.slice('@_xmlns:'.length);
+      if (prefix !== 'podcast' && prefix !== 'itunes') namespaces[prefix] = String(uri);
+    }
+  }
+  return Object.keys(namespaces).length > 0 ? namespaces : undefined;
 }
 
 // Capture unknown elements from a parsed XML object
@@ -459,10 +517,15 @@ interface ParsedPersonTag {
   role: string;
 }
 
-// Parse a single person tag from XML
+// Parse a single person tag from XML. group and role keep the feed's text as
+// written, and '' when the attribute is absent or blank: the spec reads that
+// as cast / host, so filling in music / band changed an imported feed on save.
+// Only MSP's old hyphen groups become their taxonomy names.
 function parsePersonTag(node: unknown): ParsedPersonTag | null {
   if (!node) return null;
 
+  const group = getAttr(node, 'group');
+  const role = getAttr(node, 'role');
   return {
     name: getText(node),
     href: getAttr(node, 'href') || undefined,
@@ -471,8 +534,8 @@ function parsePersonTag(node: unknown): ParsedPersonTag | null {
     // The person feed this credit points to (#800). Read so a parse→save keeps it.
     feedGuid: getAttr(node, 'feedGuid') || undefined,
     feedUrl: getAttr(node, 'feedUrl') || undefined,
-    group: (getAttr(node, 'group') || 'music') as PersonGroup,
-    role: getAttr(node, 'role') || 'band'
+    group: migratePersonGroup(group.trim() ? group : ''),
+    role: role.trim() ? role : ''
   };
 }
 
@@ -732,7 +795,9 @@ function parseCommonChannelElements(channel: Record<string, unknown>): Omit<Base
   const description = getText(channel.description) || '';
   const link = getText(channel.link) || '';
   const language = getText(channel.language) || 'en';
-  const generator = getText(channel.generator) || 'MSP 2.0';
+  // Kept as the feed has it, "" when absent: readFeedFormat() tells MSP's own
+  // feeds and their format from it, so no default may look like MSP's.
+  const generator = getText(channel.generator) || '';
   const pubDate = getText(channel.pubDate) || new Date().toUTCString();
   const lastBuildDate = getText(channel.lastBuildDate) || new Date().toUTCString();
 
@@ -785,7 +850,7 @@ function parseCommonChannelElements(channel: Record<string, unknown>): Omit<Base
   const valueNode = channel['podcast:value'];
   const value: ValueBlock = valueNode
     ? parseValueBlock(valueNode)
-    : { type: 'lightning', method: 'keysend', suggested: '0.000033333', recipients: [] };
+    : { type: 'lightning', method: 'keysend', suggested: DEFAULT_SUGGESTED_AMOUNT, recipients: [] };
 
   // Funding
   const fundingNode = channel['podcast:funding'];
@@ -821,6 +886,7 @@ function parseCommonChannelElements(channel: Record<string, unknown>): Omit<Base
     imageLink,
     imageDescription,
     podcastImages: parsePodcastImages(channel),
+    locations: parseLocations(channel),
     managingEditor,
     webMaster,
     persons,
@@ -1226,6 +1292,7 @@ export const parsePublisherRssFeed = (xmlString: string): PublisherFeed => {
     ...common,
     medium: getText(channel['podcast:medium']) === 'person' ? 'person' : 'publisher',
     unknownChannelElements: captureUnknownElements(channel, KNOWN_CHANNEL_KEYS),
+    namespaces: parseNamespaces(result.rss, channel),
     remoteItems: []
   };
 
@@ -1245,7 +1312,7 @@ export const parsePublisherRssFeed = (xmlString: string): PublisherFeed => {
   }
 
   // Recommended albums: MSP's <podcast:pinned feedGuid>, since a publisher feed
-  // has no episodes for the proposal's `guid` to name. A `guid` pin is left alone.
+  // has no episodes for an `itemGuid` to name. An `itemGuid` or `guid` pin is left alone.
   // A feedUrl-only item has feedGuid '', which every pin without the attribute
   // would otherwise match.
   const itemsByFeedGuid = new Map(feed.remoteItems.filter(item => item.feedGuid).map(item => [item.feedGuid, item]));

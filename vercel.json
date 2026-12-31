@@ -1,4 +1,11 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "**": false,
+      "master": true,
+      "ui-batch": true
+    }
+  },
   "redirects": [
     {
       "source": "/((?!api/).*)",
@@ -23,6 +30,10 @@
     },
     {
       "source": "/charts",
+      "destination": "/"
+    },
+    {
+      "source": "/whats-new",
       "destination": "/"
     }
   ],

@@ -31,13 +31,13 @@ export function PublisherEditor() {
 
   if (!publisherFeed) {
     return (
-      <div className="main-content">
+      <main className="main-content">
         <div className="editor-panel">
           <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-secondary)' }}>
             No publisher feed loaded. Create a new publisher feed or import an existing one.
           </div>
         </div>
-      </div>
+      </main>
     );
   }
 
@@ -52,10 +52,10 @@ export function PublisherEditor() {
   const showPublishSection = !isPersonFeed && shouldShowPublishSection(publisherFeed.remoteItems);
 
   return (
-    <div className="main-content">
+    <main className="main-content">
       <div className="editor-panel">
         <FeedCheckPanel />
-        <PublisherInfoSection publisherFeed={publisherFeed} dispatch={dispatch} />
+        <PublisherInfoSection publisherFeed={publisherFeed} dispatch={dispatch} feedInstance={publisherFeedInstance} />
         <PublisherArtworkSection publisherFeed={publisherFeed} dispatch={dispatch} />
         <PublisherPeopleSection publisherFeed={publisherFeed} dispatch={dispatch} />
         <CatalogFeedsSection publisherFeed={publisherFeed} dispatch={dispatch} linkBack={linkBack} />
@@ -65,6 +65,6 @@ export function PublisherEditor() {
         {!isPersonFeed && <DownloadCatalogSection publisherFeed={publisherFeed} feedInstance={publisherFeedInstance} linkBack={linkBack} />}
         {showPublishSection && <PublishSection publisherFeed={publisherFeed} linkBack={linkBack} />}
       </div>
-    </div>
+    </main>
   );
 }

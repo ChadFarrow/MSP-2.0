@@ -5,12 +5,13 @@ import type { Album, Track, Person, PersonRole, ValueRecipient, Funding, Publish
 import { createEmptyAlbum, createEmptyTrack, createEmptyPerson, createEmptyPersonRole, createEmptyRecipient, createEmptyFunding, createEmptyPublisherFeed, createEmptyRemoteItem, createEmptyVideoAlbum, createSupportRecipients, isCommunitySupport, hasUserRecipients, fillPersonalSplitDefault, rebalancePersonalForSupport } from '../types/feed';
 import { albumStorage, videoStorage, publisherStorage, feedTypeStorage, knownFeedsStorage } from '../utils/storage';
 import { rememberOpenedFeed, rememberReplacedFeed, type KnownFeed } from '../utils/knownFeeds';
-import { nextTrackPubDate, resequenceTrackDates, trackOrderIssue } from '../utils/trackOrder';
+import { newTrackPubDate, nextTrackNumber, ordersByTrackNumber, renumberTracks, resequenceTrackDates, sortByTrackNumber, trackOrderIssue } from '../utils/trackOrder';
 import { catalogRole, withRole } from '../utils/publisherRole';
 import { bindSourceFindings, type FeedIssue, type FeedSnapshot } from '../utils/feedChecks';
 import { collectLinkTargets, runLinkCheck, LINK_CHECK_LIMIT, type LinkResult, type LinkTarget } from '../utils/linkCheck';
 import { probeLink } from '../utils/mediaProbe';
 import { withMeasured, type MeasuredField } from '../utils/alternateEnclosure';
+import { enclosureUrlChange, withEnclosureMeasured, type MeasuredEnclosure } from '../utils/enclosureSize';
 import { withPartyGuid } from '../utils/publisherParties';
 
 export type { FeedType };
@@ -33,6 +34,11 @@ export type FeedAction =
   | { type: 'REMOVE_FUNDING'; payload: number }
   | { type: 'ADD_TRACK'; payload?: Track }
   | { type: 'UPDATE_TRACK'; payload: { index: number; track: Partial<Track> } }
+  // A track's media URL, by track id: a pasted Nostr address resolves late. A new
+  // URL drops the old file's size (see enclosureUrlChange).
+  | { type: 'SET_TRACK_ENCLOSURE_URL'; payload: { trackId: string; url: string; enclosureType: string; duration?: string } }
+  // A duration or size lookup that lands late: by track id and URL, never by index (see withEnclosureMeasured).
+  | { type: 'SET_TRACK_MEASURED'; payload: { trackId: string; url: string } & MeasuredEnclosure }
   // New GUIDs the user asked for: the feed's, some tracks' (by track id), or both.
   // Nothing else changes a track's GUID (see TrackGuidField).
   | { type: 'RENEW_GUIDS'; payload: { podcastGuid?: string; trackGuids?: Record<string, string> } }
@@ -46,6 +52,7 @@ export type FeedAction =
   | { type: 'REMOVE_TRACK'; payload: number }
   | { type: 'REORDER_TRACKS'; payload: { fromIndex: number; toIndex: number } }
   | { type: 'FIX_TRACK_ORDER' }
+  | { type: 'SET_TRACK_NUMBER'; payload: { index: number; episode: number | undefined } }
   | { type: 'ADD_TRACK_PERSON'; payload: { trackIndex: number; person?: Person } }
   | { type: 'UPDATE_TRACK_PERSON'; payload: { trackIndex: number; personIndex: number; person: Person } }
   | { type: 'REMOVE_TRACK_PERSON'; payload: { trackIndex: number; personIndex: number } }
@@ -127,7 +134,7 @@ export const emptyFeedCheck = (runSeq = 0): FeedCheckState => ({
 });
 
 // Initial state - try to load from localStorage first
-const initialState: FeedState = {
+export const initialState: FeedState = {
   feedType: feedTypeStorage.load(),
   album: albumStorage.load() || createEmptyAlbum(),
   videoFeed: videoStorage.load() || null,
@@ -152,6 +159,22 @@ function updateActiveFeed(state: FeedState, albumUpdate: Album): FeedState {
     return { ...state, videoFeed: albumUpdate, isDirty: true };
   }
   return { ...state, album: albumUpdate, isDirty: true };
+}
+
+// Change one track by id, in whichever feed has it: a lookup can land after the
+// user switched between Album and Video. Unchanged state when the track is gone
+// or `change` returns null.
+function updateTrackById(state: FeedState, trackId: string, change: (track: Track) => Partial<Track> | null): FeedState {
+  for (const slot of ['album', 'videoFeed'] as const) {
+    const feed = state[slot];
+    const track = feed?.tracks.find(t => t.id === trackId);
+    if (!feed || !track) continue;
+    const patch = change(track);
+    if (!patch) return state;
+    const tracks = feed.tracks.map(t => (t.id === trackId ? { ...t, ...patch } : t));
+    return { ...state, [slot]: { ...feed, tracks }, isDirty: true };
+  }
+  return state;
 }
 
 // What the Feed check reads: the feed the user is looking at.
@@ -278,7 +301,7 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
         !isCommunitySupport(newRecipient) &&
         !hasUserRecipients(currentRecipients);
       const newRecipients = shouldAddSupport
-        ? [...filteredRecipients, newRecipient, ...createSupportRecipients()]
+        ? [...filteredRecipients, newRecipient, ...createSupportRecipients(filteredRecipients)]
         : [...filteredRecipients, newRecipient];
       return updateActiveFeed(state, {
         ...activeAlbum,
@@ -300,7 +323,7 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
       const nowHasUserRecipients = hasUserRecipients(updatedRecipients);
       const shouldAddSupport = !hadUserRecipients && nowHasUserRecipients;
       const withSupport = shouldAddSupport
-        ? [...updatedRecipients, ...createSupportRecipients()]
+        ? [...updatedRecipients, ...createSupportRecipients(updatedRecipients)]
         : updatedRecipients;
       const finalRecipients = applyUpdateSplitRules(withSupport, action.payload.index, updatedRecipient);
       return updateActiveFeed(state, {
@@ -346,15 +369,19 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
       });
 
     case 'ADD_TRACK': {
-      const newTrack = action.payload || createEmptyTrack(activeAlbum.tracks.length + 1);
-      // Stamp the date here rather than in createEmptyTrack: a track created "now" is *newer*
-      // than the ones above it, and newest-first consumers then play the album backwards.
-      // Overriding the payload keeps every dispatch site correct, not just the reducer default.
+      const payload = action.payload || createEmptyTrack(activeAlbum.tracks.length + 1);
+      // Music: the next free number, so an album of singles (2, 4, 6) gets 7, not 4.
+      const newTrack = ordersByTrackNumber(activeAlbum.medium) && payload.episode === undefined
+        ? { ...payload, trackNumber: nextTrackNumber(activeAlbum.tracks) }
+        : payload;
+      // Stamp the date here, overriding the payload, so every dispatch site agrees. Music: the
+      // current time, the track's release; apps order by track number. Video: older than the
+      // oldest video, because apps play a video feed newest-first.
       return updateActiveFeed(state, {
         ...activeAlbum,
         tracks: [
           ...activeAlbum.tracks,
-          { ...newTrack, pubDate: nextTrackPubDate(activeAlbum.tracks, activeAlbum.pubDate) }
+          { ...newTrack, pubDate: newTrackPubDate(activeAlbum.medium, activeAlbum.tracks, activeAlbum.pubDate) }
         ]
       });
     }
@@ -367,11 +394,27 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
         )
       });
 
+    case 'SET_TRACK_ENCLOSURE_URL': {
+      const { trackId, url, enclosureType, duration } = action.payload;
+      return updateTrackById(state, trackId, track => ({
+        ...enclosureUrlChange(track, url, enclosureType),
+        ...(duration ? { duration } : {})
+      }));
+    }
+
+    case 'SET_TRACK_MEASURED': {
+      const { trackId, url, ...found } = action.payload;
+      return updateTrackById(state, trackId, track => withEnclosureMeasured(track, url, found));
+    }
+
     case 'RENEW_GUIDS': {
       const { podcastGuid, trackGuids = {} } = action.payload;
       const next = updateActiveFeed(state, {
         ...activeAlbum,
         ...(podcastGuid === undefined ? {} : { podcastGuid }),
+        // Feed and track GUIDs together make a new album out of this one, and its
+        // download must not replace the old album's file (NewFeedGuidModal).
+        ...(podcastGuid !== undefined && action.payload.trackGuids ? { sourceFileName: undefined } : {}),
         tracks: activeAlbum.tracks.map(t => (trackGuids[t.id] ? { ...t, guid: trackGuids[t.id] } : t))
       });
       // Under a new feed GUID this is another feed, and any track GUID it keeps
@@ -409,20 +452,31 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
       });
     }
 
-    case 'REMOVE_TRACK':
+    case 'REMOVE_TRACK': {
+      const tracks = activeAlbum.tracks.filter((_, i) => i !== action.payload);
+      // Music: a track keeps its own number (singles 4 and 6 stay 4 and 6 without 2), and one
+      // the user has not numbered follows the track above it. Video: the number is the position.
+      const byNumber = ordersByTrackNumber(activeAlbum.medium);
+      let previous = 0;
       return updateActiveFeed(state, {
         ...activeAlbum,
-        tracks: activeAlbum.tracks
-          .filter((_, i) => i !== action.payload)
-          .map((t, i) => ({ ...t, trackNumber: i + 1 }))
+        tracks: tracks.map((t, i) => {
+          previous = byNumber ? t.episode ?? previous + 1 : i + 1;
+          return { ...t, trackNumber: previous };
+        })
       });
+    }
 
     case 'REORDER_TRACKS': {
       const tracks = [...activeAlbum.tracks];
       const [removed] = tracks.splice(action.payload.fromIndex, 1);
       tracks.splice(action.payload.toIndex, 0, removed);
+      // Music: the album's own numbers follow the new order, and each track keeps its release
+      // date. Video: dates have to follow the new order or the reorder is invisible to apps.
+      if (ordersByTrackNumber(activeAlbum.medium)) {
+        return updateActiveFeed(state, { ...activeAlbum, tracks: renumberTracks(tracks) });
+      }
       const renumbered = tracks.map((t, i) => ({ ...t, trackNumber: i + 1, episode: i + 1 }));
-      // Dates have to follow the new order or the reorder is invisible to podcast apps.
       return updateActiveFeed(state, {
         ...activeAlbum,
         tracks: resequenceTrackDates(renumbered, activeAlbum.pubDate)
@@ -430,12 +484,45 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
     }
 
     case 'FIX_TRACK_ORDER': {
-      // An imported newest-first feed needs flipping; everything else just needs its dates
-      // lined up with the order already on screen.
-      const tracks = trackOrderIssue(activeAlbum.tracks) === 'reversed'
+      // Music: the track numbers are the order, so sort by them (a reversed import flips) and
+      // part any tie. Video: flip a reversed import, then line the dates up with the list.
+      if (ordersByTrackNumber(activeAlbum.medium)) {
+        return updateActiveFeed(state, {
+          ...activeAlbum,
+          tracks: renumberTracks(sortByTrackNumber(activeAlbum.tracks))
+        });
+      }
+      const tracks = trackOrderIssue(activeAlbum.tracks, activeAlbum.medium) === 'reversed'
         ? [...activeAlbum.tracks].reverse()
         : activeAlbum.tracks;
       const renumbered = tracks.map((t, i) => ({ ...t, trackNumber: i + 1, episode: i + 1 }));
+      return updateActiveFeed(state, {
+        ...activeAlbum,
+        tracks: resequenceTrackDates(renumbered, activeAlbum.pubDate)
+      });
+    }
+
+    case 'SET_TRACK_NUMBER': {
+      // The Track # field, on every keystroke.
+      const { index, episode } = action.payload;
+      const tracks = activeAlbum.tracks.map((t, i) => (i === index ? { ...t, episode } : t));
+      if (ordersByTrackNumber(activeAlbum.medium)) {
+        // Music: the artist names the track's number (Chad, 2026-12-20: "you might release
+        // track two, track four, track six"); the list moves the track to its place and no
+        // other number or date changes.
+        if (episode === undefined) return updateActiveFeed(state, { ...activeAlbum, tracks });
+        const numbered = tracks.map((t, i) => (i === index ? { ...t, trackNumber: episode } : t));
+        return updateActiveFeed(state, { ...activeAlbum, tracks: sortByTrackNumber(numbered) });
+      }
+      // Video: the number is the position; move the video there and line the dates up.
+      const toIndex = episode === undefined ? -1 : episode - 1;
+      if (toIndex < 0 || toIndex >= tracks.length || toIndex === index) {
+        return updateActiveFeed(state, { ...activeAlbum, tracks });
+      }
+      const moved = [...tracks];
+      const [removed] = moved.splice(index, 1);
+      moved.splice(toIndex, 0, removed);
+      const renumbered = moved.map((t, i) => ({ ...t, trackNumber: i + 1, episode: i + 1 }));
       return updateActiveFeed(state, {
         ...activeAlbum,
         tracks: resequenceTrackDates(renumbered, activeAlbum.pubDate)
@@ -549,7 +636,7 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
           !isCommunitySupport(newRecipient) &&
           !hasUserRecipients(currentRecipients);
         const newRecipients = shouldAddSupport
-          ? [...filteredRecipients, newRecipient, ...createSupportRecipients()]
+          ? [...filteredRecipients, newRecipient, ...createSupportRecipients(filteredRecipients)]
           : [...filteredRecipients, newRecipient];
         tracks[action.payload.trackIndex] = {
           ...track,
@@ -576,7 +663,7 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
         const nowHasUserRecipients = hasUserRecipients(updatedRecipients);
         const shouldAddSupport = !hadUserRecipients && nowHasUserRecipients;
         const withSupport = shouldAddSupport
-          ? [...updatedRecipients, ...createSupportRecipients()]
+          ? [...updatedRecipients, ...createSupportRecipients(updatedRecipients)]
           : updatedRecipients;
         const finalRecipients = applyUpdateSplitRules(withSupport, action.payload.recipientIndex, updatedRecipient);
         tracks[action.payload.trackIndex] = {
@@ -735,7 +822,7 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
         !isCommunitySupport(newRecipient) &&
         !hasUserRecipients(currentRecipients);
       const newRecipients = shouldAddSupport
-        ? [...filteredRecipients, newRecipient, ...createSupportRecipients()]
+        ? [...filteredRecipients, newRecipient, ...createSupportRecipients(filteredRecipients)]
         : [...filteredRecipients, newRecipient];
       return {
         ...state,
@@ -762,7 +849,7 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
       const nowHasUserRecipients = hasUserRecipients(updatedRecipients);
       const shouldAddSupport = !hadUserRecipients && nowHasUserRecipients;
       const withSupport = shouldAddSupport
-        ? [...updatedRecipients, ...createSupportRecipients()]
+        ? [...updatedRecipients, ...createSupportRecipients(updatedRecipients)]
         : updatedRecipients;
       const finalRecipients = applyUpdateSplitRules(withSupport, action.payload.index, updatedRecipient);
       return {

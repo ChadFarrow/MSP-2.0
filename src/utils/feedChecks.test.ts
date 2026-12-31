@@ -60,7 +60,8 @@ const track = (partial: Partial<Track> = {}, n = 1): Track => ({
   title: `Song ${n}`,
   duration: '00:03:45',
   enclosureUrl: `https://example.com/${n}.mp3`,
-  enclosureLength: '3600000',
+  // Not a size MSP would guess for this duration (3,600,000).
+  enclosureLength: '4100000',
   ...partial
 });
 
@@ -214,6 +215,22 @@ describe('getShouldFixIssues', () => {
     expect(issues[0].trackId).toBe(album.tracks[0].id);
   });
 
+  it('flags a file size that is a guess, until it is measured, and never blocks a save for it', () => {
+    const album = goodAlbum();
+    const size = (fields: Partial<Track>) => {
+      album.tracks[0] = { ...album.tracks[0], ...fields };
+      return getShouldFixIssues(albumFeed(album)).filter(i => i.code === 'track-size-guess');
+    };
+    expect(size({ enclosureLength: '3373227', enclosureLengthGuess: true })).toEqual([expect.objectContaining({
+      level: 'should', area: 'tracks', trackId: album.tracks[0].id,
+      message: expect.stringContaining('File size 3.4 MB: this size is a guess.')
+    })]);
+    expect(getSaveBlockers(albumFeed(album), 'hostedCreate')).toEqual([]);
+    expect(size({ enclosureLength: '41667743', enclosureLengthGuess: false })).toEqual([]);
+    // An empty size is the Save gate's.
+    expect(size({ enclosureLength: '', enclosureLengthGuess: true })).toEqual([]);
+  });
+
   it('flags the second of two tracks sharing a GUID', () => {
     const album = goodAlbum();
     album.tracks[1].guid = album.tracks[0].guid;
@@ -358,7 +375,22 @@ describe('getShouldFixIssues', () => {
     album.tracks.reverse();
     const issues = getShouldFixIssues(albumFeed(album));
     expect(codes(issues)).toEqual(['track-order']);
+    expect(issues[0].message).toContain('Fix track numbers');
+  });
+
+  it('points a video feed at the pub date fix', () => {
+    const album = { ...goodAlbum(), medium: 'video' as const };
+    album.tracks.reverse();
+    const issues = getShouldFixIssues(albumFeed(album));
+    expect(codes(issues)).toEqual(['track-order']);
     expect(issues[0].message).toContain('Fix pub dates');
+  });
+
+  it('does not flag a music track whose date is newer than the tracks above it', () => {
+    // A track added later carries its real release date; apps order an album by track number.
+    const album = goodAlbum();
+    album.tracks[album.tracks.length - 1].pubDate = 'Sun, 20 Dec 2026 17:41:06 GMT';
+    expect(getShouldFixIssues(albumFeed(album))).toEqual([]);
   });
 
   it('never flags an empty field the Save gate already reports', () => {

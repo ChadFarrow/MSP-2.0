@@ -1,9 +1,9 @@
 import type { Person, PersonGroup, PublisherFeed } from '../../../types/feed';
-import { PERSON_GROUPS, PERSON_ROLES, createEmptyPerson, createEmptyPersonRole } from '../../../types/feed';
+import { createEmptyPerson, createEmptyPersonRole, firstPersonRole, personGroupSelect, personRoleSelect } from '../../../types/feed';
 import type { FeedAction } from '../../../store/feedStore';
 import { FIELD_INFO } from '../../../data/fieldInfo';
 import { useExperimental } from '../../../store/experimentalStore';
-import { InfoIcon } from '../../InfoIcon';
+import { FieldLabel } from '../../FieldLabel';
 import { BetaTag } from '../../BetaTag';
 import { Section } from '../../Section';
 import { PersonFeedFields } from '../../PersonFeedFields';
@@ -41,12 +41,13 @@ export function PublisherPeopleSection({ publisherFeed, dispatch }: PublisherPeo
       </p>
       <div className="repeatable-list">
         {persons.map((person, personIndex) => (
-          <div key={personIndex} className="repeatable-item">
+          <div key={personIndex} className="repeatable-item" role="group" aria-label={`Person ${personIndex + 1}`}>
             <div className="repeatable-item-content">
               <div className="form-grid">
                 <div className="form-group">
-                  <label className="form-label">Name<InfoIcon text={FIELD_INFO.personName} /></label>
+                  <FieldLabel htmlFor={`publisher-person-${personIndex}-name`} info={FIELD_INFO.personName}>Name</FieldLabel>
                   <input
+                    id={`publisher-person-${personIndex}-name`}
                     type="text"
                     className="form-input"
                     placeholder="Person name"
@@ -55,8 +56,9 @@ export function PublisherPeopleSection({ publisherFeed, dispatch }: PublisherPeo
                   />
                 </div>
                 <div className="form-group">
-                  <label className="form-label">Website<InfoIcon text={FIELD_INFO.personHref} /></label>
+                  <FieldLabel htmlFor={`publisher-person-${personIndex}-href`} info={FIELD_INFO.personHref}>Website</FieldLabel>
                   <input
+                    id={`publisher-person-${personIndex}-href`}
                     type="url"
                     className="form-input"
                     placeholder="https://..."
@@ -65,8 +67,9 @@ export function PublisherPeopleSection({ publisherFeed, dispatch }: PublisherPeo
                   />
                 </div>
                 <div className="form-group">
-                  <label className="form-label">Photo URL<InfoIcon text={FIELD_INFO.personImg} /></label>
+                  <FieldLabel htmlFor={`publisher-person-${personIndex}-img`} info={FIELD_INFO.personImg}>Photo URL</FieldLabel>
                   <input
+                    id={`publisher-person-${personIndex}-img`}
                     type="url"
                     className="form-input"
                     placeholder="https://..."
@@ -80,7 +83,7 @@ export function PublisherPeopleSection({ publisherFeed, dispatch }: PublisherPeo
                 )}
               </div>
               <div style={{ marginTop: '12px' }}>
-                <label className="form-label">Roles<InfoIcon text={FIELD_INFO.personRole} /></label>
+                <FieldLabel info={FIELD_INFO.personRole}>Roles</FieldLabel>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '8px' }}>
                   {person.roles.map((role, roleIndex) => (
                     <div key={roleIndex} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
@@ -88,40 +91,38 @@ export function PublisherPeopleSection({ publisherFeed, dispatch }: PublisherPeo
                         className="form-select"
                         aria-label="Role group"
                         style={{ minWidth: '180px' }}
-                        value={role.group}
+                        value={personGroupSelect(role.group).value}
                         onChange={e => {
                           const group = e.target.value as PersonGroup;
                           const roles = person.roles.map((r, i) =>
-                            i === roleIndex ? { group, role: PERSON_ROLES[group]?.[0]?.value || 'band' } : r
+                            i === roleIndex ? { group, role: firstPersonRole(group) } : r
                           );
                           update(personIndex, { ...person, roles });
                         }}
                       >
-                        {[...PERSON_GROUPS.map(g => g.value), ...(PERSON_GROUPS.some(g => g.value === role.group) ? [] : [role.group])].map(g => (
-                          <option key={g} value={g}>{PERSON_GROUPS.find(x => x.value === g)?.label ?? g}</option>
+                        {personGroupSelect(role.group).options.map(g => (
+                          <option key={g.value} value={g.value}>{g.label}</option>
                         ))}
                       </select>
                       <select
                         className="form-select"
                         aria-label="Role"
                         style={{ minWidth: '200px' }}
-                        value={role.role}
+                        value={personRoleSelect(role.group, role.role).value}
                         onChange={e => {
                           const roles = person.roles.map((r, i) => (i === roleIndex ? { ...r, role: e.target.value } : r));
                           update(personIndex, { ...person, roles });
                         }}
                       >
-                        {/* An imported role outside MSP's list stays selectable, so it is never rewritten. */}
-                        {[...(PERSON_ROLES[role.group] || PERSON_ROLES.music)]
-                          .concat((PERSON_ROLES[role.group] || PERSON_ROLES.music).some(r => r.value === role.role) ? [] : [{ value: role.role, label: role.role }])
-                          .map(r => (
-                            <option key={r.value} value={r.value}>{r.label}</option>
-                          ))}
+                        {personRoleSelect(role.group, role.role).options.map(r => (
+                          <option key={r.value} value={r.value}>{r.label}</option>
+                        ))}
                       </select>
                       {person.roles.length > 1 && (
                         <button
                           className="btn btn-icon btn-danger"
                           title="Remove role"
+                          aria-label={`Remove role ${roleIndex + 1}`}
                           onClick={() => update(personIndex, { ...person, roles: person.roles.filter((_, i) => i !== roleIndex) })}
                         >
                           &#10005;
@@ -142,6 +143,7 @@ export function PublisherPeopleSection({ publisherFeed, dispatch }: PublisherPeo
               <button
                 className="btn btn-icon btn-danger"
                 title="Remove person"
+                aria-label={`Remove person ${personIndex + 1}`}
                 onClick={() => setPersons(persons.filter((_, i) => i !== personIndex))}
               >
                 &#10005;

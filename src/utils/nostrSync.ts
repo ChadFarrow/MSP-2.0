@@ -1,4 +1,5 @@
 import type { Album, Track, Person, ValueRecipient, PublisherFeed } from '../types/feed';
+import { SPEC_DEFAULT_PERSON_ROLE } from '../types/feed';
 import type { NostrEvent, SavedAlbumInfo, NostrMusicTrackInfo, NostrMusicAlbumGroup, PublishedTrackRef } from '../types/nostr';
 import { generateRssFeed, generatePublisherRssFeed } from './xmlGenerator';
 import { parseRssFeed } from './xmlParser';
@@ -7,11 +8,12 @@ import {
   DEFAULT_RELAYS,
   MUSIC_RELAYS,
   connectRelay,
-  collectEvents,
+  requestEvents,
   publishEventToRelays
 } from './nostrRelay';
 import { hasSigner, signEventWithTimeout, getPublicKeyWithTimeout } from './nostrSigner';
 import { parseNostrMusicEvent } from './nostrMusicConverter';
+import { isLightningAddress, isNostrKey } from './addressUtils';
 
 // Re-export for backward compatibility
 export { DEFAULT_RELAYS, MUSIC_RELAYS };
@@ -58,16 +60,11 @@ export async function fetchNostrProfile(
         // stall the whole fetch — and the identity card — until it gives up.
         const ws = await connectRelay(relayUrl, 3000, 1);
         try {
-          const subId = Math.random().toString(36).substring(7);
-          const filter = {
+          return await requestEvents(ws, {
             kinds: [0],
             authors: [pubkey],
             limit: 1
-          };
-
-          ws.send(JSON.stringify(['REQ', subId, filter]));
-          const events = await collectEvents(ws, subId, 3000);
-          return events;
+          }, 3000);
         } finally {
           ws.close();
         }
@@ -231,15 +228,10 @@ export async function loadAlbumsFromNostr(
         // would stall the whole fan-out read until it gives up.
         const ws = await connectRelay(relayUrl, 3000, 1);
         try {
-          const subId = Math.random().toString(36).substring(7);
-          const filter = {
+          return await requestEvents(ws, {
             kinds: [RSS_FEED_KIND],
             authors: [pubkey]
-          };
-
-          ws.send(JSON.stringify(['REQ', subId, filter]));
-          const events = await collectEvents(ws, subId);
-          return events;
+          });
         } finally {
           ws.close();
         }
@@ -312,16 +304,11 @@ export async function loadAlbumByDTag(
         // would stall the whole fan-out read until it gives up.
         const ws = await connectRelay(relayUrl, 3000, 1);
         try {
-          const subId = Math.random().toString(36).substring(7);
-          const filter = {
+          return await requestEvents(ws, {
             kinds: [RSS_FEED_KIND],
             authors: [pubkey],
             '#d': [dTag]
-          };
-
-          ws.send(JSON.stringify(['REQ', subId, filter]));
-          const events = await collectEvents(ws, subId);
-          return events;
+          });
         } finally {
           ws.close();
         }
@@ -407,15 +394,10 @@ export async function fetchNostrMusicTracks(
         // would stall the whole fan-out read until it gives up.
         const ws = await connectRelay(relayUrl, 3000, 1);
         try {
-          const subId = Math.random().toString(36).substring(7);
-          const filter = {
+          return await requestEvents(ws, {
             kinds: [MUSIC_TRACK_KIND],
             authors: [pubkey]
-          };
-
-          ws.send(JSON.stringify(['REQ', subId, filter]));
-          const events = await collectEvents(ws, subId);
-          return events;
+          });
         } finally {
           ws.close();
         }
@@ -469,20 +451,10 @@ export async function fetchNostrMusicTracks(
 // Convert persons array to Credits section string
 function formatCreditsFromPersons(persons: Person[]): string {
   if (!persons || persons.length === 0) return '';
-  // For each person, list all their roles
+  // For each person, list all their roles; a tag with no role means host (the spec)
   return persons
-    .map(p => `${p.name}: ${p.roles.map(r => r.role).join(', ')}`)
+    .map(p => `${p.name}: ${p.roles.map(r => r.role || SPEC_DEFAULT_PERSON_ROLE).join(', ')}`)
     .join('\n');
-}
-
-// Check if a string is a valid hex pubkey (64 hex characters)
-function isValidHexPubkey(str: string): boolean {
-  return /^[0-9a-fA-F]{64}$/.test(str);
-}
-
-// Check if a string is a valid lightning address (user@domain)
-function isValidLightningAddress(str: string): boolean {
-  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(str);
 }
 
 // Convert value recipients to zap tags (supports lightning addresses and hex pubkeys)
@@ -490,10 +462,10 @@ function buildZapTags(recipients: ValueRecipient[], defaultRelay: string): strin
   if (!recipients || recipients.length === 0) return [];
 
   return recipients
-    .filter(r => r.address && r.split > 0 && (isValidLightningAddress(r.address) || isValidHexPubkey(r.address)))
+    .filter(r => r.address && r.split > 0 && (isLightningAddress(r.address) || isNostrKey(r.address)))
     .map(r => {
       // For lightning addresses, use simpler format without relay
-      if (isValidLightningAddress(r.address)) {
+      if (isLightningAddress(r.address)) {
         return ['zap', r.address, String(r.split)];
       }
       // For hex pubkeys, include relay

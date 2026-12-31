@@ -10,8 +10,11 @@ import { createEmptyAlbum, createEmptyPublisherFeed, createEmptyVideoAlbum } fro
 import { pendingHostedStorage, hostedFeedStorage } from './utils/storage';
 import { generateTestAlbum } from './utils/testData';
 import { regenerateAlbumGuids, withoutIdentityPassthrough } from './utils/regenerateGuids';
+import { fileNameOfFile, fileNameOfUrl } from './utils/downloadName';
 import { listingFlags } from './utils/listing';
 import { resolveMediaSize, hhmmssToSeconds } from './utils/audioUtils';
+import { tracksToMeasure } from './utils/enclosureSize';
+import { LINK_CHECK_CONCURRENCY } from './utils/linkCheck';
 import { describeImportError, inspectFeedXml } from './utils/feedInspect';
 import { NostrLoginButton } from './components/NostrLoginButton';
 import { ImportModal } from './components/modals/ImportModal';
@@ -24,10 +27,12 @@ import { NewFeedChoiceModal } from './components/modals/NewFeedChoiceModal';
 import { WelcomeModal } from './components/modals/WelcomeModal';
 import { TUTORIAL_VIDEO_URL } from './data/tutorial';
 import { BetaBanner } from './components/BetaBanner';
+import { FeedUpdatesBanner } from './components/FeedUpdatesBanner';
 import { Editor } from './components/Editor/Editor';
 import { PublisherEditor } from './components/Editor/PublisherEditor';
 import { AdminPage } from './components/admin/AdminPage';
 import { VerifyMagicLink } from './pages/VerifyMagicLink';
+import { WhatsNewPage } from './pages/WhatsNewPage';
 import { ChartsPage } from './pages/ChartsPage';
 import type { Album, Track } from './types/feed';
 // The 40px header logo. Points at the 192px file in public/ rather than importing
@@ -77,6 +82,7 @@ function AppContent() {
   const [isTemplateMode, setIsTemplateMode] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const dropdownTriggerRef = useRef<HTMLButtonElement>(null);
   const { state: nostrState, logout: nostrLogout } = useNostr();
 
   // Podcast Index page id for the current feed — populated only when the feed is
@@ -166,22 +172,32 @@ function AppContent() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Imported feeds routinely arrive with no usable enclosure length — the parser drops
-  // `0` and generator placeholders like MSP's old literal `33`. Measure the real sizes
-  // in the background so the feed is publishable without hand-typing byte counts.
-  // Dispatched by index like the Editor's own async duration/size handlers.
-  const backfillEnclosureSizes = (tracks: Track[]) => {
-    tracks.forEach((track, index) => {
-      if (track.enclosureLength || !track.enclosureUrl?.startsWith('http')) return;
-      void resolveMediaSize(track.enclosureUrl, hhmmssToSeconds(track.duration)).then(bytes => {
-        dispatch({ type: 'UPDATE_TRACK', payload: { index, track: { enclosureLength: String(bytes) } } });
-      });
-    });
+  // A feed just opened can lack a file size (the parser drops `0` and generator
+  // placeholders like MSP's old literal `33`) or carry one that MSP guessed when it
+  // was made. Measure those files in the background, a few at a time, so the feed is
+  // publishable without hand-typing byte counts and a wrong size gets corrected.
+  const measureOpenedSizes = (tracks: Track[]) => {
+    const queue = tracksToMeasure(tracks);
+    const worker = async () => {
+      for (let track = queue.shift(); track; track = queue.shift()) {
+        const { id: trackId, enclosureUrl: url } = track;
+        // A guess never replaces a size the feed states (withEnclosureMeasured).
+        const size = await resolveMediaSize(url, hhmmssToSeconds(track.duration));
+        dispatch({ type: 'SET_TRACK_MEASURED', payload: { trackId, url, size } });
+      }
+    };
+    for (let i = 0; i < LINK_CHECK_CONCURRENCY; i++) void worker();
   };
 
   // regenerateGuids: used by the template/"duplicate this feed" flow so a new feed
   // gets fresh feed + per-track GUIDs instead of inheriting the source's identities.
-  const handleImport = (xml: string, sourceUrl?: string, regenerateGuids = false) => {
+  const handleImport = (xml: string, sourceUrl?: string, fileName?: string, regenerateGuids = false) => {
+    // The name this feed's own file has on its server, proposed again for a
+    // download. A template is a new feed, so it takes its name from its title.
+    const sourceFileName = regenerateGuids ? undefined
+      : fileName ? fileNameOfFile(fileName)
+      : sourceUrl ? fileNameOfUrl(sourceUrl)
+      : undefined;
     // Open the Feed check on the feed just swapped in, with what the source XML
     // says. Dispatched after SET_*, so findings bind to the new feed's tracks.
     // A template gets new GUIDs, so it is not the feed that owns the source's.
@@ -202,13 +218,16 @@ function AppContent() {
         // Only the feed GUID is renewed for templates — remoteItems reference real
         // external feeds and must keep their feedGuids. A template is a new feed, so
         // it must not inherit the source feed's URL, self link, verification tags or
-        // listing either (it starts Listed, as regenerateAlbumGuids does).
+        // listing either (it starts Listed, as regenerateAlbumGuids does), nor
+        // its places (<podcast:location>), which say where its artist is based.
         if (regenerateGuids) {
           publisherFeed.podcastGuid = crypto.randomUUID();
+          publisherFeed.locations = [];
           delete publisherFeed.sourceUrl;
           publisherFeed.unknownChannelElements = withoutIdentityPassthrough(publisherFeed.unknownChannelElements);
           Object.assign(publisherFeed, listingFlags('listed'));
         }
+        publisherFeed.sourceFileName = sourceFileName;
         dispatch({ type: 'SET_PUBLISHER_FEED', payload: publisherFeed });
         openFeedCheck();
         return;
@@ -217,14 +236,16 @@ function AppContent() {
       // Check if this is a video feed
       if (isVideoFeed(xml)) {
         const videoFeed = parseRssFeed(xml);
+        videoFeed.sourceFileName = sourceFileName;
         dispatch({ type: 'SET_VIDEO_FEED', payload: regenerateGuids ? regenerateAlbumGuids(videoFeed) : videoFeed });
         openFeedCheck();
-        backfillEnclosureSizes(videoFeed.tracks);
+        measureOpenedSizes(videoFeed.tracks);
         return;
       }
 
       // Parse as regular album feed
       const album = parseRssFeed(xml);
+      album.sourceFileName = sourceFileName;
 
       // Warn if not a music feed
       if (album.medium !== 'music') {
@@ -240,7 +261,7 @@ function AppContent() {
 
       dispatch({ type: 'SET_ALBUM', payload: regenerateGuids ? regenerateAlbumGuids(album) : album });
       openFeedCheck();
-      backfillEnclosureSizes(album.tracks);
+      measureOpenedSizes(album.tracks);
     } catch (err) {
       // Thrown, not alert()ed: every caller (ImportModal's handlers, SaveModal's
       // Import & Restore) already catches and shows the message inline, and an
@@ -258,7 +279,7 @@ function AppContent() {
     if (hasFeedGuid) dispatch({ type: 'CLAIM_TRACK_GUIDS' });
     // No source XML on the Nostr paths, so only the live checks and links.
     dispatch({ type: 'OPEN_FEED_CHECK' });
-    backfillEnclosureSizes(album.tracks);
+    measureOpenedSizes(album.tracks);
   };
 
   const handleNew = (feedType: FeedType = 'album') => {
@@ -289,7 +310,7 @@ function AppContent() {
   const handleTemplateImport = (xml: string) => {
     // Import without sourceUrl so hosted link isn't set; regenerate feed + track
     // GUIDs so the template doesn't clone the source feed's track identities.
-    handleImport(xml, undefined, true);
+    handleImport(xml, undefined, undefined, true);
     pendingHostedStorage.clear();
   };
 
@@ -297,6 +318,7 @@ function AppContent() {
     pendingHostedStorage.clear();
     dispatch({ type: 'SET_ALBUM', payload: regenerateAlbumGuids(album) });
     dispatch({ type: 'OPEN_FEED_CHECK' });
+    measureOpenedSizes(album.tracks);
   };
 
   const handleSwitchFeedType = (feedType: FeedType) => {
@@ -323,6 +345,7 @@ function AppContent() {
             {/* Feed Type Dropdown */}
             <select
               className="feed-type-select"
+              aria-label="Feed type"
               value={state.feedType}
               onChange={(e) => handleSwitchFeedType(e.target.value as FeedType)}
             >
@@ -333,8 +356,20 @@ function AppContent() {
           </div>
           <div className="header-actions">
             <NostrLoginButton />
-            <div className="header-dropdown" ref={dropdownRef}>
+            <div
+              className="header-dropdown"
+              ref={dropdownRef}
+              onKeyDown={e => {
+                if (e.key !== 'Escape' || !showDropdown) return;
+                setShowDropdown(false);
+                dropdownTriggerRef.current?.focus();
+              }}
+              onBlur={e => {
+                if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setShowDropdown(false);
+              }}
+            >
               <button
+                ref={dropdownTriggerRef}
                 className="btn btn-secondary btn-small dropdown-trigger"
                 onClick={() => setShowDropdown(!showDropdown)}
                 aria-expanded={showDropdown}
@@ -343,13 +378,26 @@ function AppContent() {
                 ☰
               </button>
               {showDropdown && (
-                <div className="dropdown-menu">
+                // Each item closes the menu. The focus goes back to its button, so that
+                // a dialog that the item opened can return it there too.
+                <div className="dropdown-menu" onClick={() => dropdownTriggerRef.current?.focus()}>
                   <button
                     className="dropdown-item"
                     onClick={() => { setShowInfoModal(true); setShowDropdown(false); }}
                   >
                     ℹ️ Info
                   </button>
+                  {/* In its own tab, so the editor keeps a feed that is not saved yet.
+                      rel="opener" lets the page close that tab again (WhatsNewPage.tsx). */}
+                  <a
+                    className="dropdown-item"
+                    href="/whats-new"
+                    target="_blank"
+                    rel="opener"
+                    onClick={() => setShowDropdown(false)}
+                  >
+                    ✨ What's New
+                  </a>
                   <a
                     className="dropdown-item"
                     href={TUTORIAL_VIDEO_URL}
@@ -440,6 +488,7 @@ function AppContent() {
           </div>
         </header>
         <BetaBanner />
+        <FeedUpdatesBanner />
         {state.feedType === 'publisher' ? <PublisherEditor /> : <Editor key={`${state.feedType}-${state.album?.podcastGuid}-${state.videoFeed?.podcastGuid}`} />}
         <div className="bottom-toolbar">
           <button
@@ -447,7 +496,7 @@ function AppContent() {
             onClick={() => handleNew(state.feedType)}
             title={`New ${state.feedType === 'publisher' ? 'Publisher' : state.feedType === 'video' ? 'Video Feed' : 'Album'}`}
           >
-            <span className="bottom-toolbar-icon">📂</span>
+            <span className="bottom-toolbar-icon" aria-hidden="true">📂</span>
             <span className="bottom-toolbar-label">New</span>
           </button>
           <button
@@ -455,7 +504,7 @@ function AppContent() {
             onClick={() => setShowImportModal(true)}
             title="Import"
           >
-            <span className="bottom-toolbar-icon">📥</span>
+            <span className="bottom-toolbar-icon" aria-hidden="true">📥</span>
             <span className="bottom-toolbar-label">Import</span>
           </button>
           <button
@@ -463,7 +512,7 @@ function AppContent() {
             onClick={() => setShowSaveModal(true)}
             title="Save"
           >
-            <span className="bottom-toolbar-icon">💾</span>
+            <span className="bottom-toolbar-icon" aria-hidden="true">💾</span>
             <span className="bottom-toolbar-label">Save</span>
           </button>
           <button
@@ -471,7 +520,7 @@ function AppContent() {
             onClick={() => setShowPodpingModal(true)}
             title="Send Podping"
           >
-            <span className="bottom-toolbar-icon">📡</span>
+            <span className="bottom-toolbar-icon" aria-hidden="true">📡</span>
             <span className="bottom-toolbar-label">Podping</span>
           </button>
           <button
@@ -479,7 +528,7 @@ function AppContent() {
             onClick={() => setShowPreviewModal(true)}
             title="View Feed"
           >
-            <span className="bottom-toolbar-icon">👁️</span>
+            <span className="bottom-toolbar-icon" aria-hidden="true">👁️</span>
             <span className="bottom-toolbar-label">View Feed</span>
           </button>
           <button
@@ -578,11 +627,20 @@ function App() {
   const isAdminRoute = window.location.pathname === '/admin';
   const isChartsRoute = window.location.pathname === '/charts';
   const isVerifyRoute = window.location.pathname === '/auth/verify';
+  const isWhatsNewRoute = window.location.pathname === '/whats-new';
 
   if (isVerifyRoute) {
     return (
       <ThemeProvider>
         <VerifyMagicLink />
+      </ThemeProvider>
+    );
+  }
+
+  if (isWhatsNewRoute) {
+    return (
+      <ThemeProvider>
+        <WhatsNewPage />
       </ThemeProvider>
     );
   }

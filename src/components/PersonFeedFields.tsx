@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { Person } from '../types/feed';
 import { FIELD_INFO } from '../data/fieldInfo';
-import { InfoIcon } from './InfoIcon';
 import { BetaTag } from './BetaTag';
+import { FieldLabel } from './FieldLabel';
+import { LiveStatus } from './LiveStatus';
 import { isCreditTargetMedium, lookupLinkedFeed } from '../utils/personFeedLookup';
 
 interface PersonFeedFieldsProps {
@@ -18,6 +19,7 @@ interface PersonFeedFieldsProps {
  * what MSP writes.
  */
 export function PersonFeedFields({ person, onChange }: PersonFeedFieldsProps) {
+  const id = useId();
   const [status, setStatus] = useState<{ text: string; warn: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -46,9 +48,10 @@ export function PersonFeedFields({ person, onChange }: PersonFeedFieldsProps) {
   return (
     <>
       <div className="form-group beta-field">
-        <label className="form-label">Person feed URL <BetaTag /><InfoIcon text={FIELD_INFO.personFeedUrl} /></label>
+        <FieldLabel htmlFor={`${id}-url`} info={FIELD_INFO.personFeedUrl}>Person feed URL <BetaTag /></FieldLabel>
         <div style={{ display: 'flex', gap: '8px' }}>
           <input
+            id={`${id}-url`}
             type="url"
             className="form-input"
             style={{ flex: 1, minWidth: 0 }}
@@ -65,15 +68,18 @@ export function PersonFeedFields({ person, onChange }: PersonFeedFieldsProps) {
             {busy ? 'Finding…' : 'Find GUID'}
           </button>
         </div>
-        {status && (
-          <p style={{ color: status.warn ? 'var(--warning)' : 'var(--text-secondary)', fontSize: '12px', marginTop: '4px' }}>
-            {status.text}
-          </p>
-        )}
+        <LiveStatus>
+          {status && (
+            <p style={{ color: status.warn ? 'var(--warning)' : 'var(--text-secondary)', fontSize: '12px', marginTop: '4px' }}>
+              {status.warn ? '⚠ ' : ''}{status.text}
+            </p>
+          )}
+        </LiveStatus>
       </div>
       <div className="form-group beta-field">
-        <label className="form-label">Person feed GUID <BetaTag /><InfoIcon text={FIELD_INFO.personFeedGuid} /></label>
+        <FieldLabel htmlFor={`${id}-guid`} info={FIELD_INFO.personFeedGuid}>Person feed GUID <BetaTag /></FieldLabel>
         <input
+          id={`${id}-guid`}
           type="text"
           className="form-input"
           placeholder="podcast:guid of the person feed"

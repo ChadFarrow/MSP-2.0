@@ -2,16 +2,12 @@ import { useState, useEffect, useRef } from 'react';
 import type { PublisherFeed } from '../../../types/feed';
 import { getFeedUrlError, normalizeFeedUrl } from '../../../utils/urlValidation';
 import { verifyFeedUrl, isGuardRefusal, FORCED_SUBMIT_NOTE } from '../../../utils/verifyFeedUrl';
+import { LiveStatus } from '../../LiveStatus';
 import { Section } from '../../Section';
 import { generatePublisherRssFeed, downloadXml } from '../../../utils/xmlGenerator';
-import {
-  createHostedFeed,
-  createHostedFeedWithNostr,
-  buildHostedUrl,
-  generateEditToken,
-  saveHostedFeedInfo,
-  getHostedFeedInfo
-} from '../../../utils/hostedFeed';
+import { safeFileName, toFileNamePart } from '../../../utils/downloadName';
+import { buildHostedUrl, getHostedFeedInfo } from '../../../utils/hostedFeed';
+import { createFeedAsSignedIn } from '../../../utils/publisherPublish';
 import { hasSigner, checkSignerConnection } from '../../../utils/nostrSigner';
 import { useNostr } from '../../../store/nostrStore';
 
@@ -61,10 +57,9 @@ export function PublisherFeedReminderSection({ publisherFeed, feedInstance }: Pu
     try {
       const xml = generatePublisherRssFeed({ ...publisherFeed, lastBuildDate: new Date().toUTCString() });
       const title = publisherFeed.title || 'Publisher Feed';
-      const editToken = generateEditToken();
-      const shouldLinkNostr = nostrState.isLoggedIn && nostrState.user?.pubkey && hasSigner();
+      const nostrPubkey = nostrState.isLoggedIn ? nostrState.user?.pubkey : undefined;
 
-      if (shouldLinkNostr) {
+      if (nostrPubkey && hasSigner()) {
         const health = await checkSignerConnection();
         if (!health.connected) {
           setResult({ success: false, message: health.error ?? 'Nostr signer is not connected.' });
@@ -73,28 +68,7 @@ export function PublisherFeedReminderSection({ publisherFeed, feedInstance }: Pu
         }
       }
 
-      let response;
-      if (shouldLinkNostr) {
-        response = await createHostedFeedWithNostr(xml, title, podcastGuid, editToken);
-        saveHostedFeedInfo(podcastGuid, {
-          feedId: response.feedId,
-          editToken,
-          createdAt: Date.now(),
-          lastUpdated: Date.now(),
-          ownerPubkey: nostrState.user?.pubkey,
-          linkedAt: Date.now()
-        });
-      } else {
-        response = await createHostedFeed(xml, title, podcastGuid, editToken);
-        saveHostedFeedInfo(podcastGuid, {
-          feedId: response.feedId,
-          editToken,
-          createdAt: Date.now(),
-          lastUpdated: Date.now()
-        });
-      }
-
-      const feedUrl = response.url;
+      const { url: feedUrl } = await createFeedAsSignedIn(xml, title, podcastGuid, nostrPubkey);
 
       // Auto-submit to Podcast Index. feedUrl came back from createHostedFeed, so
       // it's MSP-hosted and the reachability guard skips it — no refusal to handle.
@@ -131,12 +105,8 @@ export function PublisherFeedReminderSection({ publisherFeed, feedInstance }: Pu
 
   const handleDownload = () => {
     const xml = generatePublisherRssFeed({ ...publisherFeed, lastBuildDate: new Date().toUTCString() });
-    const safeTitle = (publisherFeed.title || 'publisher-feed')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '')
-      .slice(0, 50);
-    downloadXml(xml, `${safeTitle}.xml`);
+    const safeTitle = toFileNamePart(publisherFeed.title, { fallback: 'publisher-feed' });
+    downloadXml(xml, safeFileName(publisherFeed.sourceFileName) ?? `${safeTitle}.xml`);
   };
 
   const handleSubmitToPodcastIndex = async () => {
@@ -234,6 +204,9 @@ export function PublisherFeedReminderSection({ publisherFeed, feedInstance }: Pu
           <div style={{ display: 'flex', gap: '8px' }}>
             <input
               type="text"
+              aria-label="Publisher feed URL to submit"
+              aria-invalid={!!selfHostedUrlError}
+              aria-describedby="reminder-url-status"
               value={selfHostedUrl}
               onChange={(e) => {
                 setSelfHostedUrl(normalizeFeedUrl(e.target.value));
@@ -245,7 +218,7 @@ export function PublisherFeedReminderSection({ publisherFeed, feedInstance }: Pu
                 flex: 1,
                 padding: '8px 12px',
                 borderRadius: '4px',
-                border: `1px solid ${selfHostedUrlError ? 'var(--error, #ef4444)' : 'var(--border-color)'}`,
+                border: `1px solid ${selfHostedUrlError ? 'var(--error, #ef4444)' : 'var(--field-border, var(--border-color))'}`,
                 backgroundColor: 'var(--bg-secondary)',
                 color: 'var(--text-primary)',
                 fontSize: '13px',
@@ -260,21 +233,23 @@ export function PublisherFeedReminderSection({ publisherFeed, feedInstance }: Pu
               {isSubmitting ? 'Submitting...' : bypassVerify ? 'Submit anyway' : 'Submit to PI'}
             </button>
           </div>
-          {selfHostedUrlError && (
-            <p style={{ color: 'var(--error, #ef4444)', fontSize: '13px', marginTop: '6px', marginBottom: 0 }}>
-              {selfHostedUrlError}
-            </p>
-          )}
-          {piResult && (
-            <p style={{
-              color: piResult.success ? 'var(--success-color, #22c55e)' : 'var(--danger-color, #ef4444)',
-              fontSize: '13px',
-              marginTop: '8px',
-              margin: '8px 0 0 0'
-            }}>
-              {piResult.success ? '✓ ' : ''}{piResult.message}
-            </p>
-          )}
+          <LiveStatus id="reminder-url-status">
+            {selfHostedUrlError && (
+              <p style={{ color: 'var(--error, #ef4444)', fontSize: '13px', marginTop: '6px', marginBottom: 0 }}>
+                ⚠ {selfHostedUrlError}
+              </p>
+            )}
+            {piResult && (
+              <p style={{
+                color: piResult.success ? 'var(--success-color, #22c55e)' : 'var(--danger-color, #ef4444)',
+                fontSize: '13px',
+                marginTop: '8px',
+                margin: '8px 0 0 0'
+              }}>
+                {piResult.success ? '✓ ' : '⚠ '}{piResult.message}
+              </p>
+            )}
+          </LiveStatus>
         </div>
 
         {isAlreadyHosted && existingInfo && (
@@ -284,39 +259,41 @@ export function PublisherFeedReminderSection({ publisherFeed, feedInstance }: Pu
               href={buildHostedUrl(existingInfo.feedId)}
               target="_blank"
               rel="noopener noreferrer"
-              style={{ color: '#ff9900' }}
+              style={{ color: 'var(--warning)', textDecoration: 'underline' }}
             >
               {buildHostedUrl(existingInfo.feedId)}
             </a>
           </p>
         )}
 
-        {result && (
-          <p style={{
-            color: result.success ? 'var(--success-color, #22c55e)' : 'var(--danger-color, #ef4444)',
-            fontSize: '13px',
-            marginTop: '8px'
-          }}>
-            {result.success ? '✓ ' : ''}{result.message}
-            {result.url && (
-              <>
-                {' '}
-                <a
-                  href={result.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ color: '#ff9900' }}
-                >
-                  View Feed
-                </a>
-              </>
-            )}
-          </p>
-        )}
+        <LiveStatus>
+          {result && (
+            <p style={{
+              color: result.success ? 'var(--success-color, #22c55e)' : 'var(--danger-color, #ef4444)',
+              fontSize: '13px',
+              marginTop: '8px'
+            }}>
+              {result.success ? '✓ ' : '⚠ '}{result.message}
+              {result.url && (
+                <>
+                  {' '}
+                  <a
+                    href={result.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ color: 'var(--warning)', textDecoration: 'underline' }}
+                  >
+                    View Feed
+                  </a>
+                </>
+              )}
+            </p>
+          )}
+        </LiveStatus>
 
         {!podcastGuid && (
           <p style={{ color: 'var(--danger-color, #ef4444)', fontSize: '13px', marginTop: '8px' }}>
-            Please set a Publisher GUID in the Publisher Info section first.
+            ⚠ Please set a Publisher GUID in the Publisher Info section first.
           </p>
         )}
       </div>

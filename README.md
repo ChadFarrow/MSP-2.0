@@ -6,7 +6,7 @@ A web-based RSS feed editor for creating Podcasting 2.0 compatible music album f
 
 ### Album Mode
 - Create and edit podcast RSS feeds for music albums
-- Podcasting 2.0 namespace support (podcast:person, podcast:value, podcast:funding, etc.)
+- Podcasting 2.0 tags: credits, Lightning splits, funding links, location, lyrics and more. [Every tag MSP supports, and what each feed version added](docs/feed-versions.md)
 - Value 4 Value (V4V) Lightning payment splits
 - Per-track value recipient overrides
 - Funding links for listener support (Patreon, Ko-fi, etc.)
@@ -14,7 +14,7 @@ A web-based RSS feed editor for creating Podcasting 2.0 compatible music album f
 - Additional artwork via `<podcast:image>` — banners, canvas backgrounds, social cards at feed and track level, with dimensions auto-detected from the image
 - Track lyrics via `<podcast:transcript>` (SubRip, VTT, JSON and plain text)
 - Enclosure file sizes measured automatically (HEAD request, falling back to a duration-based estimate)
-- Track order kept in sync with pub dates — podcast apps sort newest-first, so track 1 carries the newest date. Imported feeds that are out of order get a one-click fix rather than a silent rewrite
+- Track order set by track number (`<podcast:season>` + `<podcast:episode>`), the way music apps order an album, so each track keeps its real release date and a new track is dated the day it is added. Video feeds keep track 1 on the newest date. Imported feeds that are out of order get a one-click fix rather than a silent rewrite
 - Import/export feeds as XML
 - Local storage persistence
 
@@ -134,7 +134,7 @@ src/
 │   ├── regenerateGuids.ts          # Fresh GUIDs for template imports
 │   ├── storage.ts                  # localStorage utilities
 │   ├── testData.ts                 # Dev-mode sample album generator
-│   ├── trackOrder.ts               # Track order ↔ pubDate sequencing
+│   ├── trackOrder.ts               # Track order: track numbers (music), pubDates (video)
 │   ├── urlValidation.ts            # Feed URL normalization + rules
 │   ├── valueValidation.ts          # Value block guardrails
 │   ├── verifyFeedUrl.ts            # Feed reachability pre-flight
@@ -153,7 +153,7 @@ api/
 │   ├── emailAuth.ts                # Email session JWTs + email hashing
 │   ├── feedHydrate.ts              # Shared hosted-feed hydration
 │   ├── feedProbe.ts                # Shared feed reachability probe
-│   ├── feedReachability.ts         # Submit guard (refuses blocked feeds)
+│   ├── feedReachability.ts         # Submit guard (refuses blocked or missing feeds)
 │   ├── feedUtils.ts                # Shared feed utilities (PI + Podping)
 │   ├── podcastIndex.ts             # Podcast Index auth headers
 │   ├── rateLimiter.ts              # In-memory IP rate limiter
@@ -181,6 +181,7 @@ api/
 ├── pisubmit.ts                     # Podcast Index feed submission
 ├── podping.ts                      # Manual podping broadcast (rate-limited)
 ├── podping-verify.ts               # Check a podping landed on Hive
+├── media-size.ts                   # Size of a media file the browser can't read
 ├── proxy-feed.ts                   # Feed proxy for CORS
 ├── pubnotify.ts                    # Podcast Index pub notification
 └── verify-feed-url.ts              # Feed reachability check
@@ -247,7 +248,7 @@ There are nine destinations. Album and Video mode see all nine; Publisher mode s
 same list minus **Publish to Nostr Music**.
 
 - **Local Storage** - Save to your browser's local storage. Data persists until you clear browser data.
-- **Download XML** - Download the RSS feed as an XML file to your computer.
+- **Download XML** - Download the RSS feed as an XML file to your computer. A feed imported from a file or a URL keeps that file's name, so you can upload it over the old one.
 - **Copy to Clipboard** - Copy the RSS XML to your clipboard for pasting elsewhere.
 - **Host on MSP** - Host your feed on MSP servers. Get a permanent subscribable URL (`https://musicsideproject.com/api/hosted/{feedId}.xml`) to use in any podcast app. Sign in with email or Nostr so the feed is owned by your account and editable from any device. Enable **Draft mode** to host without notifying Podcast Index or sending a podping.
 - **Submit to PodcastIndex** - Submit a feed URL to Podcast Index so it gets indexed and becomes discoverable in apps like Fountain, Castamatic, and others.

@@ -10,10 +10,14 @@
 import type { Album, FeedType, PublisherFeed, Track } from '../types/feed';
 import { getValueRecipientErrors } from './valueValidation';
 import { hhmmssToSeconds } from './audioUtils';
+import { ARTWORK_MAX_PX, ARTWORK_MIN_PX } from './artworkSize';
+import { formatMegabytes, isGuessedSize } from './enclosureSize';
+import { largerImage } from './largerImage';
 import { trackOrderIssue } from './trackOrder';
 import { editsAlternateVersions, isVideoType, NON_WEB_SOURCE_RE } from './alternateEnclosure';
 import { getPlatformHost } from './publisherControl';
 import { describeGuidMatch, trackGuidMatches, type KnownFeed } from './knownFeeds';
+import { locationList, locationProblems } from './location';
 import { collectLinkTargets, summarizeLinks, type LinkResult, type LinkSummary, type LinkTarget } from './linkCheck';
 
 export type IssueLevel = 'must' | 'should' | 'outdated';
@@ -38,6 +42,7 @@ export type IssueCode =
   | 'catalog-missing-guid'
   // Should fix — live rules
   | 'duration-zero'
+  | 'track-size-guess'
   | 'guid-duplicate'
   | 'guid-other-feed'
   | 'url-whitespace'
@@ -51,6 +56,7 @@ export type IssueCode =
   | 'channel-link-missing'
   | 'track-order'
   | 'publisher-item-platform'
+  | 'location-invalid'
   // Should fix — link check
   | 'link-broken'
   | 'artwork-not-square'
@@ -124,6 +130,19 @@ export function isUuidGuid(guid: string): boolean {
 
 const blank = (value: string | undefined): boolean => !value?.trim();
 
+// One item per problem, named by the place name (locations have no stable id,
+// and the fields sit in the Info section).
+function locationIssues(locations: unknown): FeedIssue[] {
+  return locationList(locations).flatMap(loc =>
+    locationProblems(loc).map((problem): FeedIssue => ({
+      code: 'location-invalid',
+      level: 'should',
+      area: 'feed',
+      message: `Location${loc.text.trim() ? ` "${loc.text.trim().slice(0, 40)}"` : ''}: ${problem}`,
+    }))
+  );
+}
+
 function isPublisherSnapshot(feed: FeedSnapshot): feed is FeedSnapshot & { publisherFeed: PublisherFeed } {
   return feed.feedType === 'publisher' && !!feed.publisherFeed;
 }
@@ -138,8 +157,9 @@ export function getSaveBlockers(feed: FeedSnapshot, target: SaveTarget): FeedIss
     issues.push({ code, level: 'must', area, saveLabel, message, ...(trackId ? { trackId } : {}) });
   };
   const addRecipientErrors = (recipients: Album['value']['recipients'] | undefined, saveLabelPrefix: string, area: IssueArea, trackId?: string) => {
-    const saveLabels = getValueRecipientErrors(recipients, saveLabelPrefix);
-    const messages = getValueRecipientErrors(recipients, 'Value recipient');
+    const nostrKeysPaid = target === 'nostrMusic';
+    const saveLabels = getValueRecipientErrors(recipients, saveLabelPrefix, nostrKeysPaid);
+    const messages = getValueRecipientErrors(recipients, 'Value recipient', nostrKeysPaid);
     saveLabels.forEach((saveLabel, i) => add('recipient-split', area, saveLabel, `${messages[i]}.`, trackId));
   };
   const addGuidRules = (guid: string, label: string) => {
@@ -248,6 +268,7 @@ export function getShouldFixIssues(feed: FeedSnapshot): FeedIssue[] {
     if (blank(publisher.link)) {
       should('channel-link-missing', 'feed', 'Website is empty. RSS 2.0 requires a channel <link>, so validators report the feed as invalid without one.');
     }
+    issues.push(...locationIssues(publisher.locations));
     issues.push(...urlIssues(publisher.imageUrl, 'Publisher artwork URL', 'artwork'));
     // One item for all of them: RemoteItem has no stable id, so per-album items
     // couldn't follow a reorder. Each row in Catalog Feeds carries the detail.
@@ -271,6 +292,7 @@ export function getShouldFixIssues(feed: FeedSnapshot): FeedIssue[] {
   if (blank(album.link)) {
     should('channel-link-missing', 'feed', 'Website is empty. RSS 2.0 requires a channel <link>, so validators report the feed as invalid without one.');
   }
+  issues.push(...locationIssues(album.locations));
   issues.push(...urlIssues(album.imageUrl, 'Album art URL', 'artwork'));
 
   const firstWithGuid = new Map<string, number>();
@@ -278,6 +300,10 @@ export function getShouldFixIssues(feed: FeedSnapshot): FeedIssue[] {
   album.tracks.forEach((track, i) => {
     if (!blank(track.duration) && hhmmssToSeconds(track.duration) === null) {
       should('duration-zero', 'tracks', `Duration is ${track.duration.trim()}. Enter the real length (HH:MM:SS); apps show 0:00 and some skip the ${itemWord}.`, track.id);
+    }
+
+    if (isGuessedSize(track)) {
+      should('track-size-guess', 'tracks', `File size ${formatMegabytes(track.enclosureLength)}: this size is a guess. MSP could not read the real size of the file. Apps can show the wrong download size.`, track.id);
     }
 
     const guid = track.guid?.trim();
@@ -332,19 +358,17 @@ export function getShouldFixIssues(feed: FeedSnapshot): FeedIssue[] {
     }
   });
 
-  const order = trackOrderIssue(album.tracks);
+  const order = trackOrderIssue(album.tracks, album.medium);
   if (order === 'reversed') {
     should('track-order', 'tracks', `The ${itemWord}s look like they are in reverse order. Use "Reverse order" at the top of the ${isVideo ? 'Videos' : 'Tracks'} section.`);
+  } else if (order === 'numbers') {
+    should('track-order', 'tracks', `Track numbers don't match the track order, so apps may play them out of order. Use "Fix track numbers" at the top of the Tracks section.`);
   } else if (order === 'dates') {
     should('track-order', 'tracks', `Pub dates don't match the ${itemWord} order, so apps may play them out of order. Use "Fix pub dates" at the top of the ${isVideo ? 'Videos' : 'Tracks'} section.`);
   }
 
   return issues;
 }
-
-// Apple Podcasts' cover-art rule, which other apps follow: square, 1400–3000 px.
-export const ARTWORK_MIN_PX = 1400;
-export const ARTWORK_MAX_PX = 3000;
 
 /**
  * Link-check results as issues, for the feed's CURRENT links only — a result
@@ -384,7 +408,7 @@ export function linkIssues(targets: LinkTarget[], links: Record<string, LinkResu
     if (result.width !== result.height) {
       issues.push({ ...where, code: 'artwork-not-square', level: 'should', message: `${label} is ${size}. Apps crop or letterbox art that isn't square; use a square image of ${ARTWORK_MIN_PX}–${ARTWORK_MAX_PX} px.` });
     } else if (result.width < ARTWORK_MIN_PX || result.width > ARTWORK_MAX_PX) {
-      issues.push({ ...where, code: 'artwork-size', level: 'should', message: `${label} is ${size}. Apple Podcasts and others want ${ARTWORK_MIN_PX}–${ARTWORK_MAX_PX} px square.` });
+      issues.push({ ...where, code: 'artwork-size', level: 'should', message: `${label} is ${size}. Apple Podcasts and others want ${ARTWORK_MIN_PX}–${ARTWORK_MAX_PX} px square.${largerImage(target.url) ? ' If Bandzoogle has a larger copy, MSP offers it under the image URL.' : ''}` });
     }
   }
   return issues;

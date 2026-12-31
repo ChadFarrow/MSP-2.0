@@ -107,13 +107,14 @@ export function inspectFeedXml(xml: string): FeedIssue[] {
     if (!channel || typeof channel !== 'object') return issues;
 
     const medium = text(channel['podcast:medium']).trim();
-    const isPublisher = medium === 'publisher';
+    // A person feed (#800) has the publisher shape and opens in that editor (isPublisherFeed).
+    const isPublisher = medium === 'publisher' || medium === 'person';
     const isVideo = medium === 'video';
     const itemWord = isVideo ? 'video' : 'track';
     const items = asArray(channel.item);
 
     if (isPublisher) {
-      inspectPublisher(channel, items, add);
+      inspectPublisher(channel, items, medium, add);
     } else {
       inspectAlbum(channel, medium, add);
     }
@@ -155,10 +156,10 @@ function inspectAlbum(channel: XmlNode, medium: string, add: Add) {
   }
 }
 
-function inspectPublisher(channel: XmlNode, items: unknown[], add: Add) {
+function inspectPublisher(channel: XmlNode, items: unknown[], medium: string, add: Add) {
   if (items.length > 0) {
     add('should', 'publisher-items-dropped', 'file',
-      `This publisher feed has ${count(items.length, '<item>')}. A publisher feed lists albums, not tracks, so MSP leaves them out when you save.`);
+      `This ${medium} feed has ${count(items.length, '<item>')}. A ${medium} feed lists albums, not tracks, so MSP leaves them out when you save.`);
   }
   const titledAsText = asArray(channel['podcast:remoteItem']).filter(item => !attr(item, 'title') && text(item).trim());
   if (titledAsText.length > 0) {

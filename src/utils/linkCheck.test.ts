@@ -179,6 +179,14 @@ describe('linkIssues', () => {
     expect(art(1400, 1500)[0]).toMatchObject({ area: 'artwork', message: expect.stringContaining('1400×1500') });
   });
 
+  it('says that a small Bandzoogle picture may have a larger copy', () => {
+    const url = `https://images.zoogletools.com/s:x/cover.jpg/!!/b:${btoa('[["resize",660],["max"]]')}/meta:x.jpg`;
+    const feed = snapshot(album({ tracks: [], imageUrl: url }));
+    const [issue] = linkIssues(collectLinkTargets(feed), { [url]: { status: 'ok', width: 660, height: 660 } }, feed);
+    expect(issue).toMatchObject({ code: 'artwork-size', message: expect.stringContaining('If Bandzoogle has a larger copy') });
+    expect(art(660, 660)[0].message).not.toContain('Bandzoogle');
+  });
+
   it('never size-checks extra podcast:images', () => {
     const a = album({ tracks: [], podcastImages: [{ href: 'https://example.com/banner.jpg' }] });
     const feed = snapshot(a);
@@ -224,7 +232,8 @@ describe('checkFeed', () => {
   });
 
   it('lists issues in editor order: file, feed, artwork, then tracks by position', () => {
-    const a = album({ link: '', tracks: [track(1), track(2, { duration: '00:00:00' })] });
+    // Track 2 repeats number 1, so the list gets a track-order issue.
+    const a = album({ link: '', tracks: [track(1), track(2, { duration: '00:00:00', episode: 1 })] });
     const report = checkFeed(snapshot(a), [
       { code: 'transcripts-multiple', level: 'should', area: 'tracks', message: '', trackId: a.tracks[0].id },
       { code: 'xml-malformed', level: 'should', area: 'file', message: '' }

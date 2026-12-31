@@ -2,7 +2,9 @@ import type { PublisherFeed } from '../../../types/feed';
 import { LANGUAGES } from '../../../types/feed';
 import type { FeedAction } from '../../../store/feedStore';
 import { FIELD_INFO } from '../../../data/fieldInfo';
+import { FieldLabel } from '../../FieldLabel';
 import { InfoIcon } from '../../InfoIcon';
+import { LocationFields } from '../../LocationFields';
 import { ListingSelect } from '../../ListingSelect';
 import { Section } from '../../Section';
 import { Toggle } from '../../Toggle';
@@ -12,21 +14,24 @@ import { useExperimental } from '../../../store/experimentalStore';
 interface PublisherInfoSectionProps {
   publisherFeed: PublisherFeed;
   dispatch: React.Dispatch<FeedAction>;
+  /** FeedState.publisherFeedInstance: changes on New and on an import. */
+  feedInstance: number;
 }
 
-export function PublisherInfoSection({ publisherFeed, dispatch }: PublisherInfoSectionProps) {
+export function PublisherInfoSection({ publisherFeed, dispatch, feedInstance }: PublisherInfoSectionProps) {
   const { showBeta } = useExperimental();
   const isPersonFeed = publisherFeed.medium === 'person';
   return (
-    <Section title={isPersonFeed ? 'Person Feed Info' : 'Publisher Info'} icon="&#127970;">
+    <Section id="section-publisher-info" title={isPersonFeed ? 'Person Feed Info' : 'Publisher Info'} icon="&#127970;">
       <div className="form-grid">
         {/* Beta: a person feed (podcast-namespace discussion #800, not adopted) has
             the publisher shape, so this editor builds it. Shown when the feed
             already is one, so the toggle never hides what MSP writes. */}
         {(showBeta || isPersonFeed) && (
           <div className="form-group beta-field">
-            <label className="form-label">Feed kind <BetaTag /><InfoIcon text={FIELD_INFO.feedKind} /></label>
+            <FieldLabel htmlFor="publisher-feedKind" info={FIELD_INFO.feedKind}>Feed kind <BetaTag /></FieldLabel>
             <select
+              id="publisher-feedKind"
               className="form-select"
               value={isPersonFeed ? 'person' : 'publisher'}
               onChange={e => dispatch({ type: 'UPDATE_PUBLISHER_FEED', payload: { medium: e.target.value === 'person' ? 'person' : 'publisher' } })}
@@ -37,8 +42,10 @@ export function PublisherInfoSection({ publisherFeed, dispatch }: PublisherInfoS
           </div>
         )}
         <div className="form-group">
-          <label className="form-label">{isPersonFeed ? 'Person Name' : 'Artist Name'} <span className="required">*</span><InfoIcon text={FIELD_INFO.publisherName} /></label>
+          <FieldLabel htmlFor="publisher-author" info={FIELD_INFO.publisherName}>{isPersonFeed ? 'Person Name' : 'Artist Name'} <span className="required" aria-hidden="true">*</span></FieldLabel>
           <input
+            id="publisher-author"
+            aria-required="true"
             type="text"
             className="form-input"
             placeholder="Enter publisher or label name"
@@ -47,8 +54,10 @@ export function PublisherInfoSection({ publisherFeed, dispatch }: PublisherInfoS
           />
         </div>
         <div className="form-group">
-          <label className="form-label">{isPersonFeed ? 'Feed Title' : 'Catalog Title'} <span className="required">*</span><InfoIcon text={FIELD_INFO.catalogTitle} /></label>
+          <FieldLabel htmlFor="publisher-title" info={FIELD_INFO.catalogTitle}>{isPersonFeed ? 'Feed Title' : 'Catalog Title'} <span className="required" aria-hidden="true">*</span></FieldLabel>
           <input
+            id="publisher-title"
+            aria-required="true"
             type="text"
             className="form-input"
             placeholder="Enter catalog title"
@@ -57,8 +66,9 @@ export function PublisherInfoSection({ publisherFeed, dispatch }: PublisherInfoS
           />
         </div>
         <div className="form-group">
-          <label className="form-label">Website<InfoIcon text={FIELD_INFO.link} /></label>
+          <FieldLabel htmlFor="publisher-link" info={FIELD_INFO.link}>Website</FieldLabel>
           <input
+            id="publisher-link"
             type="url"
             className="form-input"
             placeholder="https://yourlabel.com"
@@ -67,8 +77,10 @@ export function PublisherInfoSection({ publisherFeed, dispatch }: PublisherInfoS
           />
         </div>
         <div className="form-group">
-          <label className="form-label">Language <span className="required">*</span><InfoIcon text={FIELD_INFO.language} /></label>
+          <FieldLabel htmlFor="publisher-language" info={FIELD_INFO.language}>Language <span className="required" aria-hidden="true">*</span></FieldLabel>
           <select
+            id="publisher-language"
+            aria-required="true"
             className="form-select"
             value={publisherFeed.language || 'en'}
             onChange={e => dispatch({ type: 'UPDATE_PUBLISHER_FEED', payload: { language: e.target.value } })}
@@ -79,18 +91,30 @@ export function PublisherInfoSection({ publisherFeed, dispatch }: PublisherInfoS
           </select>
         </div>
         <div className="form-group full-width">
-          <label className="form-label">Description <span className="required">*</span><InfoIcon text={FIELD_INFO.description} /></label>
+          <FieldLabel htmlFor="publisher-description" info={FIELD_INFO.description}>Description <span className="required" aria-hidden="true">*</span></FieldLabel>
           <textarea
+            id="publisher-description"
+            aria-required="true"
             className="form-textarea"
             placeholder="Describe your label, catalog, or publishing entity..."
             value={publisherFeed.description || ''}
             onChange={e => dispatch({ type: 'UPDATE_PUBLISHER_FEED', payload: { description: e.target.value } })}
           />
         </div>
+        {/* <podcast:location>, as in the album editor. Keyed on the feed
+            instance, so search results of the last feed do not stay. */}
+        <LocationFields
+          key={feedInstance}
+          locations={publisherFeed.locations}
+          language={publisherFeed.language}
+          onChange={locations => dispatch({ type: 'UPDATE_PUBLISHER_FEED', payload: { locations } })}
+        />
         <div className="form-group">
-          <label className="form-label">Publisher GUID <span className="required">*</span><InfoIcon text={FIELD_INFO.podcastGuid} /></label>
+          <FieldLabel htmlFor="publisher-podcastGuid" info={FIELD_INFO.podcastGuid}>Publisher GUID <span className="required" aria-hidden="true">*</span></FieldLabel>
           <div style={{ display: 'flex', gap: '8px' }}>
             <input
+              id="publisher-podcastGuid"
+              aria-required="true"
               type="text"
               className="form-input"
               placeholder="Auto-generated UUID"
@@ -104,7 +128,15 @@ export function PublisherInfoSection({ publisherFeed, dispatch }: PublisherInfoS
               title="Generate new GUID"
               onClick={() => {
                 if (confirm('Generate a new GUID? This will create a new feed identity. Only do this if you are using this feed as a template for a new publisher feed.')) {
-                  dispatch({ type: 'UPDATE_PUBLISHER_FEED', payload: { podcastGuid: crypto.randomUUID() } });
+                  dispatch({
+                    type: 'UPDATE_PUBLISHER_FEED',
+                    payload: {
+                      podcastGuid: crypto.randomUUID(),
+                      // A new feed must not be uploaded over the old one's file. A feed
+                      // that had no GUID is still the same feed.
+                      ...(publisherFeed.podcastGuid.trim() ? { sourceFileName: undefined } : {})
+                    }
+                  });
                 }
               }}
             >
@@ -121,12 +153,13 @@ export function PublisherInfoSection({ publisherFeed, dispatch }: PublisherInfoS
           />
         </div>
         <div className="form-group">
-          <label className="form-label">Listing<InfoIcon text={FIELD_INFO.listing} /></label>
-          <ListingSelect value={publisherFeed} onChange={flags => dispatch({ type: 'UPDATE_PUBLISHER_FEED', payload: flags })} />
+          <FieldLabel htmlFor="publisher-listing" info={FIELD_INFO.listing}>Listing</FieldLabel>
+          <ListingSelect id="publisher-listing" value={publisherFeed} onChange={flags => dispatch({ type: 'UPDATE_PUBLISHER_FEED', payload: flags })} />
         </div>
         <div className="form-group">
-          <label className="form-label">Keywords<InfoIcon text={FIELD_INFO.keywords} /></label>
+          <FieldLabel htmlFor="publisher-keywords" info={FIELD_INFO.keywords}>Keywords</FieldLabel>
           <input
+            id="publisher-keywords"
             type="text"
             className="form-input"
             placeholder="label, publisher, music, indie"
@@ -135,8 +168,9 @@ export function PublisherInfoSection({ publisherFeed, dispatch }: PublisherInfoS
           />
         </div>
         <div className="form-group">
-          <label className="form-label">Owner Name<InfoIcon text={FIELD_INFO.ownerName} /></label>
+          <FieldLabel htmlFor="publisher-ownerName" info={FIELD_INFO.ownerName}>Owner Name</FieldLabel>
           <input
+            id="publisher-ownerName"
             type="text"
             className="form-input"
             placeholder="Your name or company name"
@@ -145,8 +179,9 @@ export function PublisherInfoSection({ publisherFeed, dispatch }: PublisherInfoS
           />
         </div>
         <div className="form-group">
-          <label className="form-label">Owner Email<InfoIcon text={FIELD_INFO.ownerEmail} /></label>
+          <FieldLabel htmlFor="publisher-ownerEmail" info={FIELD_INFO.ownerEmail}>Owner Email</FieldLabel>
           <input
+            id="publisher-ownerEmail"
             type="email"
             className="form-input"
             placeholder="contact@yourlabel.com"

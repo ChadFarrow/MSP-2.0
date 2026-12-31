@@ -19,6 +19,8 @@ Read this before changing a file the Desktop App forked, adding an `/api` call, 
 
 A packaged desktop build has no same-origin `/api`, so the fork rewrites each `fetch('/api/...')` to `apiFetch()` (`src/utils/api.ts`) and from then on owns its own copy of that file. A new `/api` call in a shared file therefore forks that file. An edit on a line next to the fork's `apiFetch` import conflicts, and the sync keeps the fork's whole file: keep new imports at least one unchanged line away from it.
 
+`src/utils/api.ts` here is a one-line `apiFetch()` over `fetch`; the fork keeps its own (the sync resolves that file in its favour). A new file that calls `apiFetch('/api/...')` from `./api` therefore syncs as-is and works there with no port (`mediaSizeApi.ts`).
+
 ## Diverged files
 
 Compute the current list (it also shows files of web commits the fork has not merged yet):
@@ -44,7 +46,7 @@ Snapshot (Nov 2026):
 - Merge the port after the upstream PR merges, check `git diff <web master> -- <new files>` is empty, then re-run Sync from Web Repo.
 - Exception: a dependency bump lands in the fork first. The lockfiles have diverged, so a bump's `package-lock.json` hunks keep the fork's copy while `package.json` merges, and `npm ci` fails in every job of the sync PR.
 - Simulate before trusting a port: merge web `master` into the fork branch, `git checkout --ours` each conflicted path, then build and test.
-- The fork has jsdom component tests (`src/test/setup.ts` mocks `localStorage`); this repo has none. A port that adds a context hook to a component must wrap it in its provider there (e.g. `ExperimentalProvider` in `TracksSection.test.tsx`).
+- The fork has jsdom component tests (`src/test/setup.ts` mocks `localStorage`); this repo has none. Its Playwright E2E also checks layout: `e2e/responsive.spec.ts` asks 36 px of height of the first 5 visible `button, .btn` at 768 px, so a small control high in Album Info fails the port (the Location link at 26 px, desktop #140). Size it here, in the shared file. A port that adds a context hook to a component must wrap it in its provider there (e.g. `ExperimentalProvider` in `TracksSection.test.tsx`).
 
 ## Reconcile instead of many ports
 

@@ -23,6 +23,10 @@ export const FIELD_INFO = {
   imageDescription: "Optional description of the artwork or album.",
   publisherLogoUrl: "Direct link to your publisher/label logo. Best results: square (1:1 ratio), 3000×3000 px recommended (1400×1400 minimum), JPG or PNG. Ensure the image's CORS policy allows all origins and headers.",
 
+  // Location (podcast:location)
+  location: "Where you are based or where you made this music, such as \"Essex, UK\" or your studio. Apps that support it can show the place, so listeners can find music from near them. The feed is public: for a home address, Find offers to use only the town.",
+  locationSubject: "Optional. A place your music is about, such as a city, a landmark or a venue. Apps can show it apart from where you are based.",
+
   // Additional Images (podcast:image)
   podcastImages: "Optional extra artwork beyond your main cover, published as Podcasting 2.0 <podcast:image> tags. Lets apps show different art in different places — e.g. a wide background on Now Playing screens, a banner, or a social share card. Your cover art above is still the default; these are alternatives apps can choose from.",
   podcastImagePurpose: "Tells apps how to use this image (see each option's description in the dropdown). Auto-suggested from the image's shape — change it, or pick Custom to enter your own token(s).",
@@ -37,7 +41,7 @@ export const FIELD_INFO = {
   personFeedUrl: "Proposal, not adopted (podcast-namespace #800): the URL of this person's own feed (medium person), or the publisher feed of a band or stage name. Find reads its GUID from the feed. Written as feedUrl on the credit. Leave it empty if the person has no feed.",
   personFeedGuid: "Proposal, not adopted (podcast-namespace #800): the podcast:guid of that feed. Apps confirm the credit only when that feed lists this release back. Written as feedGuid on the credit.",
   personGroup: "Category: music (performers), writing (songwriters), production (producers/engineers).",
-  personRole: "Roles from the Podcasting 2.0 taxonomy. The first role is Primary and shown by apps that only display one role. Add multiple roles per person as needed.",
+  personRole: "Roles from the Podcasting 2.0 taxonomy. The first role is Primary and shown by apps that only display one role. Add multiple roles per person as needed. Not set means the feed gives no group or role; apps then use Cast and Host.",
 
   // Value Block
   recipientName: "Name of the payment recipient.",
@@ -64,9 +68,11 @@ export const FIELD_INFO = {
   trackTitle: "The song title.",
   trackDescription: "Optional description or notes about the track.",
   trackDuration: "Total duration in HH:MM:SS format. Required for podcast apps.",
-  trackPubDate: "Publication date/time for this track. Filled in automatically and kept in order for you — podcast apps sort newest-first, so track 1 gets the newest date and the album plays top to bottom. Only change this if a track has a real release date of its own; setting them out of order will play the album out of order.",
+  trackPubDate: "Release date and time of this track. A new track gets the current time, so apps can show it as new; change it if the track came out on another day. Apps play the album by Track # (Episode), not by this date.",
+  videoPubDate: "Publication date/time for this video. Filled in automatically and kept in order for you — podcast apps sort newest-first, so video 1 gets the newest date and the feed plays top to bottom. Only change this if a video has a real release date of its own; setting them out of order will play the videos out of order.",
   trackSeason: "Season number for grouping tracks (e.g., 1 for first album). Optional.",
-  trackEpisode: "Episode number for this track. Defaults to track order if not set.",
+  trackEpisode: "The track number, written as <podcast:episode>. Music apps play an album in this order, so tracks released on different days still play in album order. Defaults to the next free number.",
+  videoEpisode: "The video's place in the list, written as <podcast:episode>. Typing a number moves the video there. Defaults to its position in the list.",
   enclosureUrl: "Direct link to the audio file. MP3 is preferred — smaller file size saves bandwidth for listeners. Other formats (flac, wav, m4a, aac, ogg, opus, aiff) are also supported. Ensure CORS policy allows access.",
   enclosureLength: "File size in bytes. Filled in automatically from the audio file when its host allows it; podcast apps use it to show download size.",
   trackArtUrl: "Optional track-specific artwork. If empty, album art is used.",

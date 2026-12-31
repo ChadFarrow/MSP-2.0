@@ -1,8 +1,11 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import type { PublisherFeed } from '../../../types/feed';
+import { FieldLabel } from '../../FieldLabel';
+import { LiveStatus } from '../../LiveStatus';
 import { Section } from '../../Section';
 import { fetchFeedFromUrl, parseRssFeed } from '../../../utils/xmlParser';
 import { generateRssFeed, downloadXml } from '../../../utils/xmlGenerator';
+import { REUPLOAD_NOTE, catalogFiles } from '../../../utils/downloadName';
 import { getHostedFeedInfo, buildHostedUrl } from '../../../utils/hostedFeed';
 import { getFeedUrlError, normalizeFeedUrl } from '../../../utils/urlValidation';
 import { verifyFeedUrl, isGuardRefusal, FORCED_SUBMIT_NOTE } from '../../../utils/verifyFeedUrl';
@@ -176,6 +179,9 @@ export function DownloadCatalogSection({ publisherFeed, feedInstance, linkBack }
     return () => clearTimeout(timeoutId);
   }, [publisherFeedUrl, piCheckNonce]);
 
+  // One list for Download, Download All and the rows, so a row names the file it gives.
+  const files = useMemo(() => catalogFiles(publisherFeed.remoteItems), [publisherFeed.remoteItems]);
+
   const handleDownloadFeed = async (index: number) => {
     const item = publisherFeed.remoteItems[index];
     if (!item.feedUrl) return;
@@ -204,12 +210,7 @@ export function DownloadCatalogSection({ publisherFeed, feedInstance, linkBack }
       // Generate new XML with publisher reference
       const newXml = generateRssFeed(album);
 
-      const safeTitle = (item.title || item.feedGuid || 'feed')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '')
-        .slice(0, 50);
-      downloadXml(newXml, `${safeTitle}-with-publisher.xml`);
+      downloadXml(newXml, files[index].fileName);
     } catch (err) {
       alert(`Failed to download feed: ${err instanceof Error ? err.message : 'Unknown error'}`);
     } finally {
@@ -254,12 +255,7 @@ export function DownloadCatalogSection({ publisherFeed, feedInstance, linkBack }
         // Generate new XML with publisher reference
         const newXml = generateRssFeed(album);
 
-        const safeTitle = (item.title || item.feedGuid || 'feed')
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, '-')
-          .replace(/^-|-$/g, '')
-          .slice(0, 50);
-        downloadXml(newXml, `${safeTitle}-with-publisher.xml`);
+        downloadXml(newXml, files[i].fileName);
         // Small delay between downloads
         await new Promise(resolve => setTimeout(resolve, 500));
       } catch (err) {
@@ -297,15 +293,19 @@ export function DownloadCatalogSection({ publisherFeed, feedInstance, linkBack }
           borderRadius: '4px',
           fontSize: '13px'
         }}>&lt;podcast:publisher&gt;</code> tag automatically added, linking them to this publisher feed.
-        These feeds will need to be re-uploaded to wherever you're currently hosting them.
+        These feeds will need to be re-uploaded to wherever you're currently hosting them. {REUPLOAD_NOTE}
         <strong style={{ display: 'block', marginTop: '8px', color: 'var(--text-primary)' }}>
           Note: Your publisher feed must also be submitted to the Podcast Index for the reference to resolve.
         </strong>
       </p>
 
       <div className="form-group" style={{ marginBottom: '16px' }}>
-        <label className="form-label">Publisher Feed URL <span className="required">*</span></label>
+        <FieldLabel htmlFor="download-publisherUrl">Publisher Feed URL <span className="required" aria-hidden="true">*</span></FieldLabel>
         <input
+          id="download-publisherUrl"
+          aria-required="true"
+          aria-invalid={!!publisherFeedUrlError}
+          aria-describedby="download-publisherUrl-status"
           type="url"
           className="form-input"
           placeholder="https://example.com/publisher-feed.xml"
@@ -322,47 +322,49 @@ export function DownloadCatalogSection({ publisherFeed, feedInstance, linkBack }
         </p>
         {/* This URL is written into every catalog feed's <podcast:publisher> tag,
             so a malformed one propagates well beyond the Podcast Index submission. */}
-        {publisherFeedUrlError && (
-          <p style={{ color: 'var(--error, #ef4444)', fontSize: '12px', marginTop: '4px' }}>
-            {publisherFeedUrlError}
-          </p>
-        )}
-        {urlValidation === 'checking' && (
-          <p style={{ color: 'var(--text-secondary)', fontSize: '12px', marginTop: '4px' }}>
-            Checking Podcast Index...
-          </p>
-        )}
-        {urlValidation === 'found' && (
-          <p style={{ color: 'var(--success-color, #22c55e)', fontSize: '12px', marginTop: '4px' }}>
-            ✓ Found in Podcast Index
-          </p>
-        )}
-        {urlValidation === 'not-found' && (
-          <div style={{ marginTop: '8px' }}>
-            <p style={{ color: 'var(--warning-color, #f59e0b)', fontSize: '12px', marginBottom: '8px' }}>
-              ⚠ Not found in Podcast Index. The feed must be hosted and publicly accessible before submitting.
+        <LiveStatus id="download-publisherUrl-status" atomic={false}>
+          {publisherFeedUrlError && (
+            <p style={{ color: 'var(--error, #ef4444)', fontSize: '12px', marginTop: '4px' }}>
+              ⚠ {publisherFeedUrlError}
             </p>
-            <button
-              className="btn btn-secondary"
-              onClick={handleSubmitToPI}
-              disabled={isSubmitting || !publisherFeedUrl || !!publisherFeedUrlError}
-              style={{ padding: '6px 12px', fontSize: '13px' }}
-            >
-              {isSubmitting
-                ? 'Submitting...'
-                : bypassVerify ? 'Submit anyway' : 'Submit to Podcast Index'}
-            </button>
-            {submitResult && (
-              <p style={{
-                color: submitResult.success ? 'var(--success-color, #22c55e)' : 'var(--danger-color, #ef4444)',
-                fontSize: '12px',
-                marginTop: '8px'
-              }}>
-                {submitResult.message}
+          )}
+          {urlValidation === 'checking' && (
+            <p style={{ color: 'var(--text-secondary)', fontSize: '12px', marginTop: '4px' }}>
+              Checking Podcast Index...
+            </p>
+          )}
+          {urlValidation === 'found' && (
+            <p style={{ color: 'var(--success-color, #22c55e)', fontSize: '12px', marginTop: '4px' }}>
+              ✓ Found in Podcast Index
+            </p>
+          )}
+          {urlValidation === 'not-found' && (
+            <div style={{ marginTop: '8px' }}>
+              <p style={{ color: 'var(--warning-color, #f59e0b)', fontSize: '12px', marginBottom: '8px' }}>
+                ⚠ Not found in Podcast Index. The feed must be hosted and publicly accessible before submitting.
               </p>
-            )}
-          </div>
-        )}
+              <button
+                className="btn btn-secondary"
+                onClick={handleSubmitToPI}
+                disabled={isSubmitting || !publisherFeedUrl || !!publisherFeedUrlError}
+                style={{ padding: '6px 12px', fontSize: '13px' }}
+              >
+                {isSubmitting
+                  ? 'Submitting...'
+                  : bypassVerify ? 'Submit anyway' : 'Submit to Podcast Index'}
+              </button>
+              {submitResult && (
+                <p style={{
+                  color: submitResult.success ? 'var(--success-color, #22c55e)' : 'var(--danger-color, #ef4444)',
+                  fontSize: '12px',
+                  marginTop: '8px'
+                }}>
+                  {submitResult.success ? '✓' : '⚠'} {submitResult.message}
+                </p>
+              )}
+            </div>
+          )}
+        </LiveStatus>
       </div>
 
       {(!hasPublisherGuid || !publisherFeedUrl.trim() || !hasCatalogFeeds) && (
@@ -428,11 +430,17 @@ export function DownloadCatalogSection({ publisherFeed, feedInstance, linkBack }
                   onError={e => (e.target as HTMLImageElement).style.display = 'none'}
                 />
               )}
-              <div style={{ flex: 1 }}>
+              <div style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
                 <div style={{ fontWeight: 500 }}>{item.title || 'Untitled'}</div>
                 <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
                   {item.feedGuid}
                 </div>
+                {item.feedUrl && (
+                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                    File: {files[index].fileName}
+                    {files[index].uploadAs && <><br />Upload it as {files[index].uploadAs}, over {item.feedUrl}</>}
+                  </div>
+                )}
                 {(() => {
                   // A copy of these would be no use (platform) or would take the
                   // album from the publisher it names now (other), so say so here.

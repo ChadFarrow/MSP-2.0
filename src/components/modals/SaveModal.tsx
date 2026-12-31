@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { generateRssFeed, generatePublisherRssFeed, downloadXml, copyToClipboard } from '../../utils/xmlGenerator';
 import { REUPLOAD_NOTE, feedFileName } from '../../utils/downloadName';
 import { saveFeedToNostr, publishNostrMusicTracks, deleteNostrMusicTracks } from '../../utils/nostrSync';
@@ -32,6 +32,7 @@ import { albumStorage, videoStorage, publisherStorage, pendingHostedStorage } fr
 import { getEmailSession, isEmailLoggedIn } from '../../utils/emailSession';
 import { EmailLoginModal } from '../auth/EmailLoginModal';
 import { SignInPrompt } from '../auth/SignInPrompt';
+import { createAutoClose } from './autoClose';
 import { NostrConnectModal } from './NostrConnectModal';
 import { useNostr } from '../../store/nostrStore';
 import { useExperimental } from '../../store/experimentalStore';
@@ -211,17 +212,11 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     return false;
   };
 
-  // The auto-close after a save ends with this dialog. A timer that outlived it, or
-  // a slow save that finished after it, closed the next Save dialog.
-  const isOpen = useRef(false);
-  const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [autoClose] = useState(createAutoClose);
   useEffect(() => {
-    isOpen.current = true;
-    return () => {
-      isOpen.current = false;
-      clearTimeout(closeTimer.current);
-    };
-  }, []);
+    autoClose.open();
+    return () => autoClose.end();
+  }, [autoClose]);
 
   // Generate token when selecting hosted mode for a new feed
   useEffect(() => {
@@ -531,9 +526,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     // Helper to show success and auto-close
     const showSuccessAndClose = (text: string, delay = 1500) => {
       setMessage({ type: 'success', text });
-      if (!isOpen.current) return;
-      clearTimeout(closeTimer.current);
-      closeTimer.current = setTimeout(() => onClose(), delay);
+      autoClose.start(onClose, delay);
     };
 
     try {

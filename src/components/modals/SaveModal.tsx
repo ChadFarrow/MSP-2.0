@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { generateRssFeed, generatePublisherRssFeed, downloadXml, copyToClipboard } from '../../utils/xmlGenerator';
 import { REUPLOAD_NOTE, feedFileName } from '../../utils/downloadName';
 import { saveFeedToNostr, publishNostrMusicTracks, deleteNostrMusicTracks } from '../../utils/nostrSync';
@@ -210,6 +210,18 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     if (mode === 'podcastIndex' && (!podcastIndexSubmitUrl.trim() || !!podcastIndexUrlError)) return true;
     return false;
   };
+
+  // The auto-close after a save ends with this dialog. A timer that outlived it, or
+  // a slow save that finished after it, closed the next Save dialog.
+  const isOpen = useRef(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    isOpen.current = true;
+    return () => {
+      isOpen.current = false;
+      clearTimeout(closeTimer.current);
+    };
+  }, []);
 
   // Generate token when selecting hosted mode for a new feed
   useEffect(() => {
@@ -519,7 +531,9 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     // Helper to show success and auto-close
     const showSuccessAndClose = (text: string, delay = 1500) => {
       setMessage({ type: 'success', text });
-      setTimeout(() => onClose(), delay);
+      if (!isOpen.current) return;
+      clearTimeout(closeTimer.current);
+      closeTimer.current = setTimeout(() => onClose(), delay);
     };
 
     try {

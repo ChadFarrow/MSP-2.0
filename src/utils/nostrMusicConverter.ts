@@ -1,6 +1,6 @@
 import type { Album, Track, ValueRecipient, ValueBlock, Person, PersonGroup } from '../types/feed';
 import type { NostrMusicTrackInfo, NostrMusicAlbumGroup, NostrZapSplit, NostrEvent } from '../types/nostr';
-import { COMMUNITY_SUPPORT_RECIPIENTS, createEmptyAlbum, createEmptyTrack, DEFAULT_SUGGESTED_AMOUNT } from '../types/feed';
+import { COMMUNITY_SUPPORT_RECIPIENTS, createEmptyAlbum, createEmptyTrack, DEFAULT_SUGGESTED_AMOUNT, isOldMspSupport, MSP_SUPPORT_RECIPIENT } from '../types/feed';
 import { fetchNostrProfile } from './nostrSync';
 import { areValueBlocksStrictEqual } from './comparison';
 import { parseReleasedDate } from './dateUtils';
@@ -76,6 +76,8 @@ const text = (value: unknown): string => (typeof value === 'string' ? value.trim
 // the address empty: the editor takes such a row for a blank one and may drop it.
 async function resolvePayee(zapped: string, fetchProfiles: boolean): Promise<Payee> {
   if (isLightningAddress(zapped)) {
+    // A zap tag has no name, so only the old address that was MSP's alone moves here.
+    if (isOldMspSupport('', zapped)) return { ...MSP_SUPPORT_RECIPIENT, type: 'lnaddress' };
     const support = COMMUNITY_SUPPORT_RECIPIENTS.find(r => r.address === zapped);
     return { name: support?.name ?? zapped, address: zapped, type: 'lnaddress' };
   }

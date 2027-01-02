@@ -76,8 +76,6 @@ const text = (value: unknown): string => (typeof value === 'string' ? value.trim
 // the address empty: the editor takes such a row for a blank one and may drop it.
 async function resolvePayee(zapped: string, fetchProfiles: boolean): Promise<Payee> {
   if (isLightningAddress(zapped)) {
-    // A zap tag has no name, so only the old address that was MSP's alone moves here.
-    if (isOldMspSupport('', zapped)) return { ...MSP_SUPPORT_RECIPIENT, type: 'lnaddress' };
     const support = COMMUNITY_SUPPORT_RECIPIENTS.find(r => r.address === zapped);
     return { name: support?.name ?? zapped, address: zapped, type: 'lnaddress' };
   }
@@ -292,7 +290,8 @@ export function parseNostrMusicEvent(event: NostrEvent): NostrMusicTrackInfo | n
     .map(t => {
       const noRelay = t.length === 3 && isLightningAddress(t[1]);
       return {
-        pubkey: t[1] || '',
+        // A tag has no name, so only the old address that was MSP's alone moves to the address of today.
+        pubkey: isOldMspSupport('', t[1]) ? MSP_SUPPORT_RECIPIENT.address : t[1] || '',
         relay: (!noRelay && t[2]) || undefined,
         splitPercentage: parseInt(noRelay ? t[2] : t[3]) || 0
       };
